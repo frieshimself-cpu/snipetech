@@ -69,6 +69,17 @@ median of exactly −3 % is the cost alone.
 - **The 15 busy coins** (minute candles only, before costs): Jellykit +494 %, GMazirEF +77 %, 22xfCgu2 +62 %, 2SiBzEAT
   +41 %; the other 11 between −3 % and −92 %. A lottery: the mean is positive only with Jellykit in it.
 
+## Looking for a formula (owner, 2 Dec: "there must be a formula to only snipe the coins worth")
+
+On the same 48, with only what is known at the claim, winners (10, up after an hour) against losers: claim size
+(median 0.66 against 0.93 SOL), market cap ($6.9k against $7.7k), coin age, whether it had left the curve (3 of 10
+against 15 of 38) and the X account's id length (an age proxy; 9 digits both) do not separate them; every claim was on
+platform 2 (X). Only the trading in the 10 minutes before the claim differs (median $6,500 against $400), but it also
+picks the worst losers: coins with $5k or more in those 10 minutes (17) were a median −54 % an hour after, and their
+mean is positive only with Jellykit in it (−28 % without it). Activity predicts a big move, not its direction. A real
+search needs months of claims (much faster with a Helius key), the X accounts' follower counts (a TwitterAPI.io key),
+and a rule chosen on older claims and tested on newer ones it has not seen. Asked the owner on 2 Dec; not started.
+
 ## Limits
 
 - 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than
