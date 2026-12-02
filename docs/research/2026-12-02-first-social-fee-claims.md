@@ -3,6 +3,13 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Answer, updated 2 Dec night: the size of the claim picks the best ones.** First claims of 0.4 SOL or more draw a crowd;
+smaller ones do not (+3 % to +6 % a trade, barely above break-even). Bought first in the next block, sold 10 s later, the
+claims of 0.4 SOL or more made +24 % a trade from September to December, and claims of 3 SOL or more +36 %. Bought bigger on
+bigger claims (1, 2, 5 or 10 SOL), that is about +1.9 SOL a day on the September-December average, +3.4 SOL in the claim's
+own block. November was a weak month (+0.3 and +1.2 SOL a day). Repeat claims and the claim bots' other trades add nothing.
+Section "Making the most of it" below.
+
 **Answer, updated 2 Dec evening: being first after the claim and selling within seconds pays; buying later, or holding for
 minutes, loses.** On all 787 first claims since April (Dune, every trade in chain order), a buy that lands in the claim's
 own block, or first in the next block, sold 5 s later, made +15 % to +24 % a trade from September to December (median +3 %
@@ -218,6 +225,136 @@ lands later gets another price. **Correction:** in chat, before these numbers, t
 called reachable only by seeing the claim coming; the claim moves no price, so it is what the first buyer after it pays.
 Scripts and data: the session's scratchpad `dune/` (`order.py`, `order_analyze2.py`, `order_wallets.py`,
 `order_landing2.py`).
+
+## Making the most of it: which claims, how long, how big (owner, 2 Dec night)
+
+The owner: "Ok now find a way to make as much as we possibly can keep looking for ways to filter the best ones".
+**Answer: buy only first claims of 0.4 SOL or more, sell 10 s after landing instead of 5, and buy bigger on bigger
+claims.** Where our buy probably lands (first in the next block), that takes the September to December average from
++0.47 SOL a day (every claim, 1 SOL, 5 s) to about +1.9 SOL a day; in the claim's own block, from +0.84 to about +3.4.
+There are no more events to add: repeat claims lose, and the claim bots' other trades stopped paying in October.
+
+Same data and method as the section above (787 first claims in chain order, our buy simulated on the pool, 3 % round
+trip, train April to August, test September to 2 December). Cut points were fixed on train and read once on test.
+
+**1. The filter: how much SOL the claim takes.** The claim transaction pays the coin's fees into the claim address and
+claims them in one go (of the 466 first claims that paid out in their own block, 465 did it in the claim's own
+transaction; checked on Dune), so the amount is known the moment the claim is seen. OKTech's ClaimSniper has a minimum
+for it (`claimMinSol`). By the SOL claimed (a buy first in the next block, or in the claim's block within 50
+transactions; 1 SOL, sold 5 s after landing, refused 5 % above the claim price):
+
+| SOL claimed | claims a day (test) | SOL bought by others in the 5 s after (test, mean) | next block, train / test | claim's block, train / test |
+|---|---|---|---|---|
+| under 0.4 | 1.07 | 1.8 | +2.5 % / +6.3 % | +2.2 % / +6.5 % |
+| 0.4 to 1 | 0.85 | 9.1 | +14.5 % / +13.3 % | +19.2 % / +16.7 % |
+| 1 to 1.55 | 0.40 | 11.1 | +34.9 % / +15.6 % | +27.3 % / +23.2 % |
+| 1.55 to 3 | 0.48 | 12.5 | +15.9 % / +18.0 % | +39.0 % / +20.1 % |
+| 3 to 10 | 0.58 | 22.9 | +67.6 % / +33.0 % | +79.8 % / +41.8 % |
+| 10 or more | 0.54 | 51.6 | +28.6 % / +31.7 % | +96.4 % / +60.8 % |
+
+- It holds inside every third of market cap and every third of trading in the 10 minutes before, in both periods
+  (sold 10 s after landing, claims of 1.55 SOL or more: +25 % to +43 % on test in each market-cap third; claims under
+  0.4 SOL: +1 % to +6 %).
+  Claims of 1.55 SOL or more were positive in every month from May (claim's block, mean +34 % to +98 %).
+- Nothing else picks better once the claim's size is known. Tried with cut points fixed on train: market cap, trades,
+  traders and USD in the 10 minutes and the hour before, the run-up, the coin's age, the GitHub account's age (its id),
+  the hour of day, a shared fee, curve or PumpSwap. Older coins (2 hours or more) did better inside the big claims on
+  test (+35 % against +24 %), not on train; the GitHub account's age added nothing.
+- The bots that make money here already filter this way. Of their first-claim trades, 83 % (`8GRAFGxf…`), 100 %
+  (`3nG9zBc6…`, `92cwTJoG…`), 89 % (`5SSQ6xxU…`) were on claims of 1 SOL or more, against 48 % of all first claims, and
+  none of `8GRAFGxf…`'s were under 0.4 SOL. Its own return (SOL back over SOL in, before fees) rises with the claim: +12 %
+  (0.4 to 1 SOL, 20 coins), +28 % (1 to 3, 34), +30 % (3 to 10, 35), +71 % (10 or more, 27). Picking big claims is not
+  enough on its own: two bots that did (`3GtCCotc…`, `AzFHHnVp…`) lost 95 % and 66 % of what they put in (how they traded
+  was not examined).
+
+**2. The exit: one sale 10 s after landing.** Claims of 0.4 SOL or more, 1 SOL, refused 20 % above the claim price; mean
+a trade, train / test:
+
+| exit | claim's block | first in the next block | last in the next block |
+|---|---|---|---|
+| sold 5 s after landing | +45.4 % / +29.9 % | +20.7 % / +19.9 % | +10.5 % / +11.9 % |
+| sold 10 s after landing | +56.4 % / +30.9 % | +28.4 % / +23.7 % | +19.1 % / +17.8 % |
+| a third at 3, 8 and 20 s | +50.0 % / +27.8 % | +26.5 % / +19.4 % | +16.5 % / +13.1 % |
+| ten equal sales over 21 s (the 20 SOL bot's way) | +51.3 % / +28.1 % | +26.2 % / +19.8 % | +16.6 % / +13.5 % |
+| sold when 15 % below the peak since the buy, at most 30 s | +49.7 % / +32.7 % | +29.7 % / +24.1 % | +19.4 % / +17.4 % |
+| sold after the first sale of 3 SOL or more, at most 30 s | +51.9 % / +29.6 % | +30.1 % / +21.1 % | +23.3 % / +15.2 % |
+
+Each extra sale is charged 0.2 % more. Selling 2 s after landing is too early everywhere; 20 to 60 s did better on train
+(August's long runs) and worse on test. 10 s is the best or close to it in both periods, and it is one OKTech setting
+(the sell-all timer).
+
+**3. The price limit (slippage).** From 5 % to 50 % above the claim price the SOL a day barely moves (claims of 1.55 SOL
+or more, first in the next block, 1 SOL, sold 5 s after landing, test: +0.27, +0.28, +0.28, +0.29 and +0.28 SOL a day at
+5, 10, 20, 35 and 50 %).
+A wider limit buys more claims at a lower average. 20 % is used below.
+
+**4. The size.** Our own buy moves the pool (simulated), so the percentage falls with size, but the SOL made a trade
+keeps rising to 20 SOL in every claim band (test, first in the next block, per trade: claims of 0.4 to 1 SOL, +0.13 SOL
+at 1 SOL a buy, +0.57 at 5, +0.94 at 10; claims of 3 to 10 SOL, +0.33, +1.41 and +2.38). Past a few SOL this is too kind:
+the median pool at a claim of 0.4 SOL or more holds about 62 SOL on its SOL side (half of them between 45 and 84), so a
+10 SOL buy lifts the price about 35 % (1 SOL, 3 %; 5 SOL, 17 %), and the bots behind us,
+with their own price limits, would buy less than they did; the simulation assumes they buy as before. So the size goes
+with the claim: 1 SOL on a claim of 0.4 to 1 SOL, 2 on 1 to 3, 5 on 3 to 10, 10 on 10 or more, each step confirmed live
+before the next.
+
+**5. The money a day.** The rule: first claims of 0.4 SOL or more, buy refused 20 % above the claim price, sold 10 s
+after landing. Test (September to 2 December, 92 days):
+
+| our buy lands | buys | mean | median | mean without the best 10 | 95 % lower bound | SOL a day, 1 SOL a buy | SOL a day, 1/2/5/10 SOL by claim | the same, November alone |
+|---|---|---|---|---|---|---|---|---|
+| in the claim's block, within 50 transactions | 238 | +30.9 % | +18.0 % | +23.2 % | +25.5 % | +0.80 | +3.42 | +1.17 |
+| first in the next block | 196 | +23.7 % | +12.3 % | +17.4 % | +19.2 % | +0.50 | +1.91 | +0.32 |
+| last in the next block | 170 | +17.8 % | +9.4 % | +11.6 % | +13.4 % | +0.33 | +1.15 | +0.24 |
+| last in the block 3 blocks later | 161 | +14.0 % | +6.9 % | +8.2 % | +10.0 % | +0.24 | +0.92 | +0.24 |
+
+Train (April to August) in the same order: +56.4 %, +28.4 %, +19.1 % and +14.1 % a trade; +4.10, +1.06, +0.53 and +0.42
+SOL a day sized by claim. At $72 a SOL (2 Dec): first in the next block, about $140 a day on the September-December
+average and about $25 in November; in the claim's own block, about $245 and $85. The worst test day at these sizes:
+−2.9 SOL (−3.9 if the buy lands last in the next block).
+
+**6. November was weak.** First claims fell from 176 in October to 57 in November; those of 0.4 SOL or more from 4.5 a
+day to 1.6. The return a trade fell too: first in the next block, +10.7 % (31 buys) against +20 % to +39 % in the other
+months; in the claim's block +19.6 %. The crowd itself did not shrink (a median 20.7 SOL bought in the 5 s after a claim,
+against 7 to 24 SOL before). December's first two days: 7 first claims, 5 of 0.4 SOL or more. The number of claims, not
+the method, sets the money: in a month like October the rule makes about 4 to 6 SOL a day (+4.33 first in the next
+block, +5.59 in the claim's block), in a month like November about 0.3 to 1.2.
+
+**7. No more events.**
+
+- Repeat claims (the same account claiming again). A sample of 2,442 (every second and third claim, 250 of each later
+  band; 2,129 transactions, as some carry two claims) pulled in chain order the same way (245 Dune credits). As a group
+  −1.5 % a trade first in the next block (test). Half to two thirds of them draw no buy at all in the 5 s after. A claim
+  10 minutes or more after the account's previous one loses about the round trip's cost (−1 % to −3 %); claims within a
+  minute of the previous one belong to the first claim's moment. Even the busiest coins' repeat claims only break even
+  (−0.4 %, 50 buys).
+- The claim bots' other trades, counted in SOL-priced trades only: on coins with no claim near their buy, `3nG9zBc6…`
+  made +3,351 SOL on 1,814 coins, `Hsu75uJh…` +1,851, `5SSQ6xxU…` +1,184, `92cwTJoG…` +781, `Aq3hx2wx…` +395, most
+  positions closed within a minute. All of it faded: `3nG9zBc6…` +897 SOL in May, +17 in November; `Hsu75uJh…`
+  +701 in August, −52 in November; `92cwTJoG…` −372 in November. Not worth finding out what triggered them.
+  `8GRAFGxf…`'s first-claim trades did not fade: +150 SOL in September, +363 in October, +160 in November (26 claims).
+
+**8. What it takes in OKTech.** ClaimSniper with "First Claim Only", `claimMinSol` 0.4, 20 % slippage, a 10 s sell-all
+timer. OKTech takes one size a sniper; a second sniper with `claimMinSol` 3 would add the bigger buy on the big claims
+(whether two snipers both fire on one claim is to be checked). The 0.1 SOL landing test (playbook § 2e) is re-set to
+these settings.
+
+**The honest ceiling.** At the landing we probably get (in the next block), sized 1 to 10 SOL by the claim, the rule
+makes about 1 to 2 SOL a day on the September-December average, 3 to 4 in a month like October and 0.2 to 0.3 in a
+month like November. In the claim's own block, which takes seeing the claim while its block is made (the 20 SOL bot's
+setup): about 3.4 a day on average, 5.6 in October, 1.2 in November. The number of claims
+(1.6 to 4.5 a day that qualify) and the crowd each one draws (10 to 50 SOL) set the ceiling: tens to a few hundred
+dollars a day, not thousands.
+
+**Limits of this section.** The 0.4 and 1.55 SOL cut points are the train thirds; the 10 s hold and the 20 % limit were
+picked looking at both periods (each is the best or near it in both); the size steps are a judgment from the pool's
+depth, not fitted. Our buy changes nobody's behaviour in the simulation. November rests on 47 claims. The repeat-claim
+coin is the last one paid into the address before the claim (most addresses have one coin). Scripts: the scratchpad's
+`dune/` (`rep_analyze.py`, `rep_filters.py`, `rep_gap.py`, `fc_features.py`, `fc_claimsol.py`, `fc_size_exit.py`,
+`fc_portfolio.py`, `fc_final.py`, `fc_verify.py`, `dist_sametx.py`, `bots_analyze_sol.py`, `bots_other.py`,
+`bot_vs_claimsize.py`). Dune credits for this section: about 245; about 940 of the trial's 2,500 used in all.
+
+**Correction.** Playbook § 2e said "claims of 0.5 SOL or more did worse". That was a buy a block or more after the claim
+held for an hour (the first section); for a buy in the first seconds sold seconds later, bigger claims are much better.
 
 ## Limits
 

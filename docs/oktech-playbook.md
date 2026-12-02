@@ -485,7 +485,8 @@ If the first-claim rows have a positive lower bound over 30 or more unseen claim
 **Measured 2 Dec 2026 (`research/2026-12-02-first-social-fee-claims.md`): not met.** 48 first social claims in 14 days,
 from the public chain: an hour after the claim, median −10 % after a 3 % round trip, 10 of 48 up, lower bound −29 %. A bot
 in the first block after the claim (exact trades, 33 coins): median −3 % at 5 minutes, −8 % at an hour, 2 of 25 up.
-Claims of 0.5 SOL or more did worse. No live test.
+Claims of 0.5 SOL or more did worse. No live test. (That was a buy a block or more after the claim held for minutes; for
+a buy in the first seconds sold seconds later, bigger claims are much better: see the next paragraph but one.)
 
 **Measured again 2 Dec 2026, evening (the same note, "Get there first"): met for a buy that lands in the claim's own
 block or first in the next block and sells about 5 s later**, not for one that lands later or holds. All 787 first
@@ -496,6 +497,20 @@ in Sep-Dec before fees); one trade behind it loses. The test the rule above call
 20 SOL bot), a 5 s sell-all timer, about 10 claims, stopped at 2 SOL lost a day, written into live-recipe.md before it
 starts. What it measures: how many blocks, and how many transactions, after the claim OKTech's buy lands. It waits for
 the owner's yes; the server and its OKTech key are gone, so it is set up on OKTech's own page.
+
+**Measured a third time, 2 Dec 2026, night (the same note, "Making the most of it"): the claim's size is the filter.**
+The claim transaction pays the fees in and claims them in one go, so its SOL is known at once. Claims under 0.4 SOL draw
+almost no crowd (+3 % to +6 % a trade); claims of 0.4 SOL or more, bought first in the next block and sold 10 s after
+landing, made +24 % a trade on September to December (196 buys, 95 % lower bound +19 %); 3 SOL or more, +36 %. The
+bots that make money here pick the same claims. Selling at 10 s beats 5 s in both periods; splitting the sale adds
+nothing; the price limit barely matters between 5 % and 50 %. The rule, as OKTech settings: `mode: "claimsniper"`,
+"First Claim Only", `claimMinSol` 0.4, 20 % slippage, a 10 s sell-all timer; the size by the claim (1 SOL on 0.4 to 1,
+2 on 1 to 3, 5 on 3 to 10, 10 on 10 or more; OKTech takes one size a sniper, so a second sniper with `claimMinSol` 3 would
+add the bigger buy, if two snipers both fire on one claim). About +1.9 SOL a day first in the next block on the
+September-December average (+0.3 in November), +3.4 in the claim's own block (+1.2 in November). **The landing test above
+is re-set to these settings:** `claimMinSol` 0.4, 20 % slippage, a 10 s sell-all timer, 0.1 SOL a buy, about 10 claims
+(four to six days at 1.6 to 2.8 a day), stopped at 2 SOL lost a day, written into live-recipe.md before it starts. It
+still waits for the owner's yes.
 
 ### (f) Dev-wallet snipes with the dev filters
 

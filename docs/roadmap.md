@@ -6,6 +6,24 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 2 Dec, night: the claim's size picks the best first claims; about +1.9 SOL a day at the next block, less in November
+
+- **The owner:** "find a way to make as much as we possibly can keep looking for ways to filter the best ones"
+  (`research/2026-12-02-first-social-fee-claims.md`, "Making the most of it").
+- **The filter is the SOL the claim takes**, known the moment the claim is seen (the claim transaction pays the fees in
+  and claims them in one go). Under 0.4 SOL: almost no crowd, +3 % to +6 % a trade. 0.4 SOL or more, first in the next
+  block, sold 10 s after landing: +24 % a trade on September to December (lower bound +19 %); 3 SOL or more +36 %.
+  It holds inside every market-cap and activity band, and the bots that make money here pick the same claims. Nothing
+  else tried (market cap, trading before, run-up, coin age, GitHub account age, hour) adds to it.
+- **Exit and size:** one sale 10 s after landing beats 5 s in both periods; splitting the sale adds nothing. Bigger buys on
+  bigger claims (1, 2, 5, 10 SOL): about +1.9 SOL a day first in the next block on the September-December average,
+  +3.4 in the claim's own block. **November was weak:** a third of October's claims and half the return a trade, +0.3 and
+  +1.2 SOL a day.
+- **No more events:** repeat claims lose (−1.5 % a trade; most draw no buyer), and the claim bots' other trades, once worth
+  thousands of SOL, stopped paying in October. The ceiling is set by 1.6 to 4.5 qualifying claims a day.
+- The 0.1 SOL OKTech landing test is re-set to these settings (`claimMinSol` 0.4, 20 % slippage, 10 s timer; playbook
+  § 2e) and still waits for the owner's yes.
+
 ## 2 Dec, evening: first after a first fee claim pays, sold within seconds; one bot already does it
 
 - **The owner:** "the way we win is get there first and sell when the crowd buys". All 787 first social fee claims since
