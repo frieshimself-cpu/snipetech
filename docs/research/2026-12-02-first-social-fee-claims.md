@@ -3,7 +3,15 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
-**Answer: they are genuine sometimes, but a bot that buys them loses money. Of the 48 accounts whose first claim fell in
+**Answer, updated 2 Dec evening: being first after the claim and selling within seconds pays; buying later, or holding for
+minutes, loses.** On all 787 first claims since April (Dune, every trade in chain order), a buy that lands in the claim's
+own block, or first in the next block, sold 5 s later, made +15 % to +24 % a trade from September to December (median +3 %
+to +7 %, 95 % lower bound +12 % to +19 %), and every month since May was positive. One bot (`8GRAFGxf…`) already does
+exactly this at about 20 SOL a claim: +354 SOL from September to December before its fees. One trade behind it loses.
+Where our own buy would land is not known; a 0.1 SOL OKTech test settles it (section "Get there first" below). The
+first answer, kept below, stands for the bot it described: one that buys a block or more after the first reaction.
+
+**First answer (2 Dec, midday): they are genuine sometimes, but a bot that buys them loses money. Of the 48 accounts whose first claim fell in
 the 14 days to 2 Dec, an hour after the claim only 10 were up, and the median was −10 % after a 3 % round-trip cost.
 Reading the exact trades for 33 of them, a bot buying in the first block after the claim made a median −3 % at 5
 minutes and −8 % at an hour, with 2 of 25 up after the hour. Jellykit was the best of the 48 (+494 % an hour after its
@@ -137,6 +145,79 @@ was worse than buying everything (mean −10.6 % against −4.9 % at a 60 s entr
 median −15 %, after it had looked good on half the data); the dip rule with buyers or a listed wallet about zero on 25 to
 29 trades. The winners since September are not told apart by anything seen before the claim or in the first minute
 after it.
+
+## Get there first and sell into the crowd (owner, 2 Dec evening)
+
+The owner: "Nah the way we win is get there first and sell when the crowd buys". **Right: that is where the money in
+first claims is, and one bot already takes it.** The claim moves no price; the crowd buys in the seconds after it.
+
+**How it was measured.** Every pump.fun and PumpSwap trade from the first claim's own block to 120 s after it, in chain
+order (block, then place in the block), for the 787 first claims above (164 Dune credits); the claim's own place in its
+block from the claim list. Prices are the spot after each trade (on a constant-product pool a trade's average price is
+the geometric mean of the spot before and after it; chained from the last trade before the claim). Our own buy is
+simulated on the pool (the curve's or PumpSwap's constant product, chosen by price), 3 % charged for the round trip's
+fees and tips. Train April to August, test September onward. One coin left out (a trade at 3,400 times the claim price).
+
+**What happens at the claim** (test, 360 first claims, 3.9 a day):
+
+- The claim moves nothing: from the block before to just after the claim, median 0.0 %. A trade in the claim's own
+  block before it: 21 of 360. So the price just before the claim is the price the first buyer after it pays.
+- The first trade after the claim: in the claim's own block in 99, the next block in 57, 2 to 5 blocks later in 41, 6 or
+  more blocks later in 150, none within 120 s in 13. 84 % of these first trades are buys, a median 1.55 SOL.
+
+**The bot that does it: `8GRAFGxfEWsqFpwe6yWDVeZ5hZWgPnZ4w4ew9DVD7Hf4`** (not on the owner's Axiom list).
+
+- September to December: it bought in 73 of the 360 first claims, a median 19.8 SOL in one buy; the first buyer after
+  the claim in 71 of them; in the claim's own block in 55 (a median 85 transactions after the claim, at least 4), the
+  next block in 18.
+- It sold everything within 120 s every time, its first sale a median 3 s after the claim: 1,302 SOL in, 1,656 SOL back,
+  +354 SOL in 92 days before its fees (about 37 SOL at 1.25 % a side) and its tips. April to August: 42 claims, 744 SOL
+  in, 1,200 back.
+- A few others do the same on a smaller scale (Sep-Dec: `5SSQ6xxU…` 10 claims, 105 SOL in, 132 back; `Aq3hx2wx…` 16, 110
+  in, 118 back).
+- Right behind it is the worst place: one trade behind it, sold 3, 5 or 10 s later, mean −2.7 %, −2.3 % and −7.4 %
+  (median −8.6 %, −1.3 % and −9.6 %; test). Where it bought, a buyer ahead of it made a median +50 % at 3 to 5 s.
+
+**For us, by where our buy lands** (test; 1 SOL a buy, sold 5 s after it lands, the buy refused when the price is
+already 5 % above the claim price, which keeps us out from behind the 20 SOL bot):
+
+| our buy lands | buys | mean | median | mean without the best 10 | 95 % lower bound | SOL a day at 1 / 3 / 10 SOL a buy |
+|---|---|---|---|---|---|---|
+| in the claim's block, within 50 transactions of it | 328 | +23.5 % | +6.6 % | +16.7 % | +18.9 % | +0.84 / +2.30 / +5.88 |
+| in the claim's block, 150 transactions after it | 299 | +17.9 % | +4.3 % | +12.0 % | +13.8 % | +0.58 / +1.59 / +4.01 |
+| first in the next block | 280 | +15.5 % | +3.0 % | +10.0 % | +11.8 % | +0.47 / +1.29 / +3.24 |
+| last in the next block | 241 | +9.8 % | −0.3 % | +4.8 % | +6.4 % | +0.26 / +0.69 / +1.66 |
+| last in the block 3 blocks later | 216 | +7.0 % | −2.7 % | +2.5 % | +3.8 % | +0.17 / +0.44 / +0.98 |
+
+Train (April to August, 2.8 a day) has the same order: +30.8 %, +23.0 %, +14.1 %, +6.3 % and +4.8 % a trade. By month, a
+buy in the claim's block within 50 transactions (mean / median): May +14 % / −1 %, June +25 % / +6 %, July +21 % / +13 %,
+August +50 % / +26 %, September +28 % / 0 %, October +20 % / +9 %, November +24 % / +13 %, December (5) +20 % / +14 %. Selling
+3 s or 10 s after landing gives the same picture as 5 s; holding a minute or more is the losing trade of the sections above.
+
+**What it takes.** A buy in the claim's block or first in the next means seeing the claim while its block is being made
+(the leader's shreds; an ordinary feed sees a transaction after its block) and sending straight to that leader. The bot
+above reacts within about 85 transactions, a fraction of a second. Blocks lasted about 0.4 s until August, 0.29 s in
+September and 0.215 s since October (from these trades), so "the next block" is now a fifth of a second.
+
+**What it means.**
+
+- The money is real and it is first come, first served: the first buyer after the claim takes it, three or more trades
+  later there is little left (median −3 % on test).
+- OKTech's copies land in the leader's own block (20 of 24 since 7 Nov); where its ClaimSniper lands after a claim is
+  not known. A small test answers it (playbook § 2e): First Claim Only, 0.1 SOL a buy, 5 % slippage, a 5 s sell-all
+  timer, about 10 claims (three days), stopped at 2 SOL lost a day. It waits for the owner's yes.
+- If it lands first in the next block or in the claim's block, 3 SOL a buy makes about +1.3 to +2.3 SOL a day on these
+  numbers (about $90 to $165 at $72 a SOL on 2 Dec); 10 SOL, +3.2 to +5.9 SOL a day ($230 to $420), if the pools absorb it.
+  Not $3k a day: there are about 4 first claims a day.
+
+**Limits of this section.** The pool math is approximate (a PumpSwap coin that fell below the graduation price is
+treated as on the curve, which understates our impact there). Our buy is assumed to change nobody's behaviour; a 20 SOL
+bot that finds us ahead may stop or bid harder. 3 % for fees and tips is an assumption (pump.fun's creator fee is tiered
+by market cap; at 0.1 SOL a buy, tips alone are 1 to 3 %). "Sold 5 s after landing" is the spot at that moment; a sale that
+lands later gets another price. **Correction:** in chat, before these numbers, the price just before the claim was
+called reachable only by seeing the claim coming; the claim moves no price, so it is what the first buyer after it pays.
+Scripts and data: the session's scratchpad `dune/` (`order.py`, `order_analyze2.py`, `order_wallets.py`,
+`order_landing2.py`).
 
 ## Limits
 

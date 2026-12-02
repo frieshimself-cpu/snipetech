@@ -487,6 +487,16 @@ from the public chain: an hour after the claim, median −10 % after a 3 % round
 in the first block after the claim (exact trades, 33 coins): median −3 % at 5 minutes, −8 % at an hour, 2 of 25 up.
 Claims of 0.5 SOL or more did worse. No live test.
 
+**Measured again 2 Dec 2026, evening (the same note, "Get there first"): met for a buy that lands in the claim's own
+block or first in the next block and sells about 5 s later**, not for one that lands later or holds. All 787 first
+claims since April in chain order (Dune): September to December, 280 to 328 buys, mean +15 % to +24 % a trade, 95 % lower
+bound +12 % to +19 %; 3 blocks later the median is −3 %. One bot (`8GRAFGxf…`) does this at about 20 SOL a claim (+354 SOL
+in Sep-Dec before fees); one trade behind it loses. The test the rule above calls for, re-set to what the numbers say:
+`mode: "claimsniper"`, "First Claim Only", no minimum claim, 0.1 SOL a buy, 5 % slippage (it refuses to buy behind the
+20 SOL bot), a 5 s sell-all timer, about 10 claims, stopped at 2 SOL lost a day, written into live-recipe.md before it
+starts. What it measures: how many blocks, and how many transactions, after the claim OKTech's buy lands. It waits for
+the owner's yes; the server and its OKTech key are gone, so it is set up on OKTech's own page.
+
 ### (f) Dev-wallet snipes with the dev filters
 
 | field | value | state |

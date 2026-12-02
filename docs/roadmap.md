@@ -6,6 +6,19 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 2 Dec, evening: first after a first fee claim pays, sold within seconds; one bot already does it
+
+- **The owner:** "the way we win is get there first and sell when the crowd buys". All 787 first social fee claims since
+  April, every trade in chain order (Dune; `research/2026-12-02-first-social-fee-claims.md`, "Get there first").
+- The claim moves no price (median 0.0 % across it); the crowd buys in the seconds after it. A buy in the claim's own block
+  or first in the next, sold 5 s later, made +15 % to +24 % a trade on September to December (lower bound +12 % to +19 %;
+  every month since May positive); three or more trades later little is left; held a minute or more, it loses.
+- One bot (`8GRAFGxf…`) does exactly this at about 20 SOL a claim: +354 SOL in Sep-Dec before fees. One trade behind it
+  loses; a 5 % slippage keeps a buy out from behind it.
+- Unlike every copy trigger of 24 Nov, the trigger here is not a buy, so the first place after it is open to whoever is
+  fast enough. The unknown is our landing: the 0.1 SOL OKTech ClaimSniper test (playbook § 2e) waits for the owner's yes.
+  If it lands in the claim's block or first in the next, 3 SOL a buy is about +1.3 to +2.3 SOL a day on these numbers.
+
 ## 24 Nov, 18:30 UTC: the whole market searched again in five families where speed matters less: all lose at our landing
 
 - **The owner (~14:05):** "Also go through the entire market and find a strat that works". One workflow
