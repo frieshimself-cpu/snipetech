@@ -123,6 +123,21 @@ bucket negative on test at 60 minutes. The dip rule within each age group (test)
 +3.8 %, median +9.3 %; accounts 1e8 and up, n 26, 15 min mean +41.9 %, median −3.4 %, lower bound +0.4 %. Too few to
 trust; the forward check in two to four weeks decides.
 
+## What happens in the first seconds after the claim (owner: "you just have to find out exactly how to identify them")
+
+Ten rules, written down before the results were read: enter 10, 30 or 60 s after the first claim only if, in those
+seconds, a wallet from the owner's Axiom list (2,630) bought (one or two of them), 10 or 25 wallets bought, net buying
+reached $1k or $5k, the price was already up 20 % or more (or not up at all), or the dip rule held together with 10
+buyers or a listed wallet; exits 5, 15 and 60 minutes after the entry; 3 % a round trip; train April to August, test
+September onward. All 787 first claims, from the first 120 s of trades after each (about 160 credits).
+
+**None kept a positive lower bound on both train and test.** On test, a listed wallet buying in the first 10 to 60 s
+was worse than buying everything (mean −10.6 % against −4.9 % at a 60 s entry and a 5 minute exit); 10 or more buyers
+−5.5 %; $1k of net buying −11.0 %; a 20 % jump already −6.6 % to −14 % (+0.5 % at the 60 s entry and 5 minute exit,
+median −15 %, after it had looked good on half the data); the dip rule with buyers or a listed wallet about zero on 25 to
+29 trades. The winners since September are not told apart by anything seen before the claim or in the first minute
+after it.
+
 ## Limits
 
 - 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than
