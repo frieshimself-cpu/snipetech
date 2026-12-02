@@ -111,8 +111,11 @@ transactions before its buy.
 
 Example: ROSCOECOIN (`2SRUstdV…pump`, quoted in Tesla xStock) launched at 20:45:14 UTC 1 Dec. Cented bought 27 blocks
 later at position 351 of block 476,304,733; this wallet bought 1.106 TSLAx of it at position 364 of the same block, no
-trade between. It sold everything in 9 slices over the next 82 blocks (about 33 seconds) for 1.492 TSLAx: +35 % before
+trade between. It sold everything in 9 slices over the next 82 blocks (about 18 seconds) for 1.492 TSLAx: +35 % before
 pump.fun's fees, +30 % after them (1.95 % a side on this coin).
+
+A block lasted about 0.215 s that day (1,444 blocks in 310 s of the wallet's own signatures), not the 0.4 s the first
+version of this note used; every time here is at 0.215 s a block (corrected 2 Dec).
 
 ## What it makes
 
@@ -122,7 +125,7 @@ All 40 positions were sold in full (tokens sold equal tokens bought, coin by coi
   wallet's own token balances: median +2.5 %, mean +11.3 %, 22 of 40 winners, from −38 % to +92 %. Before the fees it is
   +6.2 % and +14.5 %: a trade's `quote` is the amount before fees (`models.py`), so the fee has to be added to a buy and
   taken off a sell.
-- First sell a median 3 blocks after the buy (about 1.2 s); out after a median of 84 blocks (about 33 s).
+- First sell a median 3 blocks after the buy (about 0.6 s); out after a median of 84 blocks (about 18 s).
 - In SOL, over the three days the 40 buys span (28 Nov 17:23 to 1 Dec 20:45 UTC): about 191 SOL put in (a median buy of
   5 SOL), about +26 SOL made before costs. 22 buys were paid from its stock-token holdings, 15 in SOL routed through
   PumpSwap or Jupiter, 3 with 450 USDC each; it swaps the routed token back about 3 s after its last sell. The 9 coins
@@ -148,7 +151,7 @@ units of the coin, so closed accounts hide little.
   already held; 15 paid 2 to 5 SOL, swapped into the quote token in the same transaction.
 - **The attempts.** 32 failed attempts sampled across the window aimed at 21 pools, 13 pump.fun curves and 8 LaunchLab
   pools, none quoted in SOL (Tesla xStock in 22 of the 32; also SpaceX, NVIDIA xStock, STONK, HIMS, OpenAI and HYPE).
-- **A short list at any moment.** It arms a coin for 40 to 141 blocks (16 to 56 seconds) and then drops it. In the five
+- **A short list at any moment.** It arms a coin for 40 to 141 blocks (9 to 30 seconds) and then drops it. In the five
   minutes it armed 28 coins (none quoted in SOL), 4 to 12 a minute, and never more than 5 at once. That is what makes a
   waiting attempt for every coin affordable.
 - **40 is a floor.** The search went through token accounts of coins whose address ends in "pump"; 7 of the 13 curve
@@ -167,6 +170,10 @@ units of the coin, so closed accounts hide little.
   (`2026-11-12-finding-winners.md`): arming those the same way would multiply the attempts, and their cost, several
   times, against more competition.
 - Copying this wallet itself is pointless: a copy lands behind it, and it starts selling 3 blocks after it buys.
+- As a newcomer with the same method (2 Dec, `2026-12-02-other-ways-to-make-money.md`): three more on-chain copiers name
+  the same leaders, this wallet wins most first places, and second place loses. Central estimate for a fifth entrant:
+  about −85 SOL a month (−210 to +190) after 9 to 13 developer-weeks. First check, for free, this wallet's own full
+  profit over two weeks.
 - The tape never recorded failed transactions ("What the tape cannot show" in `2026-11-12-winning-bots.md`), so a
   strategy like this one was invisible to our research. The same-block bots of 10 Nov (`2026-11-10-same-block.md`,
   `2026-11-10-three-bots.md`) may land the same way.
