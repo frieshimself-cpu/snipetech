@@ -3,6 +3,13 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**GitHub claims (owner, 2 Dec late night): every claim in this study is a GitHub claim.** All 991 social fee accounts
+are GitHub accounts, so the rule below is the rule for GitHub claims. Which account claims matters a little: young
+accounts with no profile picture give weaker trades (+13 % against +24 % on test, first in the next block) and a smaller
+crowd, but they still pay, and every GitHub filter tried makes less SOL a day than the claim size alone. Famous
+developers (1,000+ followers or a 1,000-star project) did not do better (+22 % a trade against +28 %). The rule stays.
+Section "Does it matter which GitHub account claims?" below.
+
 **Answer, updated 2 Dec night: the size of the claim picks the best ones.** First claims of 0.4 SOL or more draw a crowd;
 smaller ones do not (+3 % to +6 % a trade, barely above break-even). Bought first in the next block, sold 10 s later, the
 claims of 0.4 SOL or more made +24 % a trade from September to December, and claims of 3 SOL or more +36 %. Bought bigger on
@@ -129,7 +136,8 @@ The claim instruction carries `user_id` and `platform`. All 991 first claims are
 number from 3,908 to 363,352,630 (median 173,837,546), with none of X's 19-digit ids for accounts made since 2013: the
 claimers are GitHub accounts (GitHub numbers accounts in order), people a coin was launched for. pump.fun's fee sharing
 started on 9 Jan 2026; the first social claim on chain is 30 Jan. The session cannot read GitHub's user API (it is
-bound to this repository), so followers and stars were not read.
+bound to this repository), so followers and stars were not read. (Later that night a way round was found: GitHub's
+pictures, its search, and matching by account number. Section "Does it matter which GitHub account claims?")
 
 Account age from the id (rules written before reading, same split): in April to August the older accounts did far
 better (under 1e7, about before 2015: 15 min mean +179 %, median −1 %; 2e8 and up, the newest: 15 min mean +2 %, 60 min
@@ -259,7 +267,9 @@ transactions; 1 SOL, sold 5 s after landing, refused 5 % above the claim price):
 - Nothing else picks better once the claim's size is known. Tried with cut points fixed on train: market cap, trades,
   traders and USD in the 10 minutes and the hour before, the run-up, the coin's age, the GitHub account's age (its id),
   the hour of day, a shared fee, curve or PumpSwap. Older coins (2 hours or more) did better inside the big claims on
-  test (+35 % against +24 %), not on train; the GitHub account's age added nothing.
+  test (+35 % against +24 %), not on train; the GitHub account's age added nothing. (Looked at again the same night,
+  with the account's picture too: young accounts with no picture are weaker a trade, but leaving them out loses SOL;
+  section "Does it matter which GitHub account claims?".)
 - The bots that make money here already filter this way. Of their first-claim trades, 83 % (`8GRAFGxf…`), 100 %
   (`3nG9zBc6…`, `92cwTJoG…`), 89 % (`5SSQ6xxU…`) were on claims of 1 SOL or more, against 48 % of all first claims, and
   none of `8GRAFGxf…`'s were under 0.4 SOL. Its own return (SOL back over SOL in, before fees) rises with the claim: +12 %
@@ -355,6 +365,83 @@ coin is the last one paid into the address before the claim (most addresses have
 
 **Correction.** Playbook § 2e said "claims of 0.5 SOL or more did worse". That was a buy a block or more after the claim
 held for an hour (the first section); for a buy in the first seconds sold seconds later, bigger claims are much better.
+
+## Does it matter which GitHub account claims? (owner, 2 Dec late night: "Also GitHub claims are important")
+
+**Answer: every claim in this study is a GitHub claim, so the rule above is already a rule for GitHub claims.** Who the
+account is matters a little: young accounts with no profile picture give weaker trades and draw a smaller crowd, in both
+periods and at every claim size. But those trades still make money on average, so leaving them out lowers the SOL a day.
+Famous developers did not do better. The rule stays as it is: the claim's size decides.
+
+**What can be read about a GitHub account from this session.** GitHub's user pages and user API are closed to it. Four
+things are open:
+
+1. The account's picture (`avatars.githubusercontent.com/u/<id>`). GitHub's default for an account with no picture is a
+   two-colour block pattern. 86 of the 545 first claims of 0.4 SOL or more (16 %) come from accounts showing it today.
+2. When the account was made. GitHub numbers accounts in order, and its search lists the accounts made on any given day
+   with their numbers. 27 anchor days from 2010 to 25 Nov 2026 turn a number into a date; in 2026 GitHub hands out 6 to
+   15 million numbers a month. 181 of the 545 (33 %) were under a year old at their claim; 104 (19 %) under 30 days.
+3. How many coins had paid fees to the account before its claim (from the chain): one coin for 480 of the 545.
+4. The username, by matching. The coin's name and ticker (read from the chain) were checked against GitHub search, and a
+   username was accepted only when GitHub's number for it equals the fee account's number. Two passes: usernames equal to
+   the coin's name or ticker (44 of all 786 matched), then repositories named like the coin (123 more, searched for the
+   claims of 0.4 SOL or more only); 152 of those 545 claims have a username in all. For the matched accounts, follower
+   counts and their best repository's stars were read.
+
+**Results** (first claims of 0.4 SOL or more, sold 10 s after landing, 20 % cap, 1 SOL; mean a trade, buys in brackets;
+crowd = median SOL others bought; train April to August, test September to 2 December):
+
+| account | train, claim block | train, next block first | test, claim block | test, next block first | crowd (test) |
+|---|---|---|---|---|---|
+| has its own picture | +61 % (227) | +33 % (144) | +33 % (199) | +25 % (164) | 12.3 |
+| GitHub's default pattern, no picture | +32 % (44) | +6 % (29) | +20 % (39) | +18 % (32) | 10.3 |
+| made under 30 days before the claim | +27 % (51) | +16 % (36) | +16 % (47) | +17 % (43) | 9.7 |
+| 30 days to a year | +67 % (34) | +21 % (25) | +35 % (38) | +23 % (29) | 11.2 |
+| 1 to 5 years | +67 % (78) | +33 % (46) | +39 % (63) | +32 % (55) | 13.5 |
+| over 5 years | +60 % (108) | +35 % (66) | +31 % (90) | +22 % (69) | 14.4 |
+| made 0 to 7 days before the coin | +27 % (43) | +14 % (30) | +18 % (30) | +19 % (26) | 10.6 |
+| throwaway-looking: no picture and under a year old | +19 % (30) | −5 % (23) | +14 % (12) | +13 % (10) | 9.3 |
+| all the others | +61 % (241) | +34 % (150) | +32 % (226) | +24 % (186) | 12.3 |
+| username is the coin's own name or ticker | +67 % (10) | +12 % (7) | +16 % (12) | +17 % (10) | 6.0 |
+
+The same order holds inside each claim size (next block first, both periods together): accounts with no picture −1 %
+against +23 % (claims of 0.4 to 1 SOL), +10 % against +21 % (1 to 3 SOL), +30 % against +44 % (3 SOL or more); accounts
+under a year old +13 % against +22 %, +15 % against +22 %, +31 % against +47 %. Accounts paid by two or more coins before
+their claim (65 of the 545) show no steady difference once the claim size is known: +44 % against +41 % (3 SOL or
+more), +30 % against +17 % (1 to 3 SOL, 16 buys), +1 % against +20 % (0.4 to 1 SOL, 7 buys). Accounts whose username is
+the coin's own name (25 claims, 15 of them under a year old: most look like the coin's own team) have a median near zero
+(+1 % on test against +14 %), too few to say more.
+
+**Famous developers did not do better.** For the 152 matched accounts, followers and the best repository's stars were
+counted in steps of 10, 100, 1,000 and 10,000. First in the next block, both periods together: accounts with 1,000 or
+more followers or a repository of 1,000 or more stars made +22 % a trade (24 buys; train +32 %, test +11 %), the
+accounts that could not be matched +28 % (272 buys), and the famous ones drew no bigger crowd (median 10 SOL against
+13). Accounts with a repository of 100 stars or more did better than matched accounts with only small ones, in both
+periods (+36 % and +29 % against +12 % and +17 %), but no better than the unmatched. Buying double on the famous
+accounts adds 0.02 to 0.24 SOL a day (next block, claim block), inside the noise of 24 to 36 buys.
+
+**What it is worth in SOL.** Claim-size schedule (1, 2, 5 or 10 SOL by the claim), SOL a day:
+
+| rule | claim block: train | test | November | next block first: train | test | November |
+|---|---|---|---|---|---|---|
+| as pushed (claim size only) | +4.10 | +3.42 | +1.17 | +1.06 | +1.91 | +0.32 |
+| skip throwaway-looking accounts | +3.79 | +3.36 | +1.21 | +1.04 | +1.87 | +0.37 |
+| throwaway-looking at 1 SOL only | +3.82 | +3.38 | +1.20 | +1.03 | +1.88 | +0.36 |
+| skip accounts under 30 days old | +3.79 | +3.22 | +1.08 | +0.89 | +1.71 | +0.22 |
+| skip accounts with no picture | +3.57 | +3.10 | +1.00 | +0.97 | +1.67 | +0.29 |
+
+Every GitHub filter makes less than the claim size alone, in both periods. The weak accounts are weak, not losing: at
+claim sizes where the schedule buys big, their trades still pay. Only the throwaway-looking rules gain, and only in
+November, by 0.03 to 0.05 SOL a day.
+OKTech's "by GitHub user" narrowing is not needed: "Snipe Everything" with "First Claim Only" and `claimMinSol` 0.4 is
+the rule.
+
+**Limits of this section.** The picture, the followers and the stars are today's, not the ones at the claim. The cut
+"no picture and under a year" was chosen after looking at both periods; the conclusion (keep those claims) does not rest
+on it, since every cut tried loses SOL. Matched usernames are not a random sample: they are the accounts named like their
+coin or owning a repository named like it. Scripts and data: the scratchpad's `gh/` (`avatar_fetch.py`, `meta_rpc.py`,
+`gh_batch.py`, `gh_fuzzy_par.py`, `gh_fame.py`, `gh_analyze.py`, `gh_money.py`, `gh_named.py`, `gh_ncoins.py`,
+`gh_fame_analyze.py`; the number-to-date anchors in `id_anchors.json`). No Dune credits.
 
 ## Limits
 

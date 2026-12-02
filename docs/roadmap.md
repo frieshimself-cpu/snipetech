@@ -23,6 +23,11 @@ first on the server's recording and only then run live in capped batches.
   thousands of SOL, stopped paying in October. The ceiling is set by 1.6 to 4.5 qualifying claims a day.
 - The 0.1 SOL OKTech landing test is re-set to these settings (`claimMinSol` 0.4, 20 % slippage, 10 s timer; playbook
   § 2e) and still waits for the owner's yes.
+- **GitHub (the owner, late night: "Also GitHub claims are important"):** every claim here is a GitHub claim (all 991
+  accounts), so this is the GitHub rule. Young accounts with no profile picture are weaker a trade (+13 % against +24 %
+  on test) and draw a smaller crowd, but still pay; leaving them out lowers the SOL a day in both periods. Famous
+  developers (1,000+ followers or a 1,000-star project) did no better (+22 % a trade against +28 %). No GitHub
+  filter; the claim's size decides (study note, "Does it matter which GitHub account claims?").
 
 ## 2 Dec, evening: first after a first fee claim pays, sold within seconds; one bot already does it
 

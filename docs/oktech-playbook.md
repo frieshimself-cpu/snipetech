@@ -512,6 +512,14 @@ is re-set to these settings:** `claimMinSol` 0.4, 20 % slippage, a 10 s sell-all
 (four to six days at 1.6 to 2.8 a day), stopped at 2 SOL lost a day, written into live-recipe.md before it starts. It
 still waits for the owner's yes.
 
+**GitHub accounts, 2 Dec 2026, late night (the same note, "Does it matter which GitHub account claims?").** Every social
+claim is a GitHub claim, so the rule above is the GitHub rule. Young accounts with no profile picture give weaker trades
+(+13 % against +24 % a trade on test, first in the next block) and a smaller crowd, but they still pay: every GitHub
+filter tried (no picture, under 30 days old, both, or bought at 1 SOL only) makes less SOL a day than the claim size
+alone, in both periods. Famous developers (1,000+ followers or a 1,000-star repository) did not do better either
+(+22 % a trade against +28 %). The "by GitHub user" narrowing is not needed: "Snipe Everything", "First Claim Only",
+`claimMinSol` 0.4.
+
 ### (f) Dev-wallet snipes with the dev filters
 
 | field | value | state |
