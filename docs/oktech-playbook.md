@@ -482,6 +482,11 @@ Scored a block after the event, every event kind we have loses about 0.014 SOL a
 If the first-claim rows have a positive lower bound over 30 or more unseen claims, one capped live test follows:
 `mode: "claimsniper"`, "First Claim Only", `claimMinSol` 0.5, 0.05 SOL a buy.
 
+**Measured 2 Dec 2026 (`research/2026-12-02-first-social-fee-claims.md`): not met.** 48 first social claims in 14 days,
+from the public chain: an hour after the claim, median −10 % after a 3 % round trip, 10 of 48 up, lower bound −29 %. A bot
+in the first block after the claim (exact trades, 33 coins): median −3 % at 5 minutes, −8 % at an hour, 2 of 25 up.
+Claims of 0.5 SOL or more did worse. No live test.
+
 ### (f) Dev-wallet snipes with the dev filters
 
 | field | value | state |

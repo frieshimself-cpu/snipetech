@@ -1,0 +1,84 @@
+# First social fee claims as a buy signal (2 Dec 2026)
+
+**Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
+Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
+
+**Answer: they are genuine sometimes, but a bot that buys them loses money. Of the 48 accounts whose first claim fell in
+the 14 days to 2 Dec, an hour after the claim only 10 were up, and the median was −10 % after a 3 % round-trip cost.
+Reading the exact trades for 33 of them, a bot buying in the first block after the claim made a median −3 % at 5
+minutes and −8 % at an hour, with 2 of 25 up after the hour. Jellykit was the best of the 48 (+494 % an hour after its
+first fee event). The usual first claim comes after the coin has already run up (median +32 % in the hour before) and
+fades after it. OKTech's ClaimSniper with "First Claim Only" (`oktech-playbook.md` § 2e) stays unrun: its condition for a
+live test, a positive lower bound over 30 or more unseen claims, is not met.**
+
+Read from the public Solana RPC and GeckoTerminal on 2 Dec 2026, 10:50 to 14:30 UTC. The server and its tape are gone.
+
+## The example: Jellykit
+
+- Launched from Axiom about a tweet. At 07:05:03 UTC on 2 Dec one transaction created a social fee address
+  (`AFpjjoG5…`), a fee-sharing config (`9wDkHC…`) and set it to send 100 % of the coin's creator fees to that address.
+- It left the curve for PumpSwap at 07:46 at about $33k of market cap.
+- From 08:30, a new wallet (`9z3Hezdw…`, first seen at 08:30:26) pays the fees out and claims them every 7 to 20
+  minutes, each claim co-signed by pump.fun's social claim authority (`2sMrGNK8i36YRkF5WWCwnaUYuwDJhHe1g2xA8aPvhkjM`): 13
+  to 23 SOL a claim, about 206 SOL by 10:48.
+- The price ran from about $48k at the first payout to a $1.1M peak at 10:41 and about $1.35M at 11:35.
+
+## How it was measured
+
+1. Every transaction co-signed by the social claim authority in the 14 days from 18 Nov 11:06 UTC: 1,091; decoded with
+   the `pump_fees` IDL (`claim_social_fee_pda` and `_v2`: the recipient, the social fee address, `user_id`, `platform`,
+   and the SOL that left the address). 139 social fee addresses claimed in the window.
+2. For each address, its first claim and the coin whose `distribute_creator_fees` paid into it just before. Addresses
+   created before the window were resolved from their own history, but their first claims are left out of the result:
+   they were found because they still claim today, so they are the coins that lasted (they did even worse: median −20 %
+   an hour after). The fair set: the 48 addresses whose first claim falls inside the 14 days, all at $2k to $64k of
+   market cap.
+3. Minute candles from GeckoTerminal for every coin; entry at the open of the first full minute after the claim (a
+   median 52 s after it); exits at 1, 5, 15 and 60 minutes; 3 % charged for the round trip.
+4. The exact trades from the coin's own signatures for the 33 coins quiet enough to page back to the claim (15 busier
+   ones, Jellykit among them, were skipped): entry at the first trade in a block after the claim, or 2 s or 5 s after.
+
+## Results
+
+Minute candles, 48 first claims, 3 % cost:
+
+| sold after | median | mean | mean without the best 3 | winners | 95 % lower bound of the mean |
+|---|---|---|---|---|---|
+| 1 min | −3.5 % | −0.5 % | −5.7 % | 14 of 48 | −6.8 % |
+| 5 min | −3.5 % | +0.4 % | −6.5 % | 17 of 48 | −8.3 % |
+| 15 min | −8.1 % | −17.0 % | −21.0 % | 10 of 48 | −24.7 % |
+| 60 min | −9.9 % | −11.5 % | −26.3 % | 10 of 48 | −28.8 % |
+
+Exact trades, a bot in the first block after the claim, 3 % cost:
+
+| sold after | n | median | mean | winners | 95 % lower bound |
+|---|---|---|---|---|---|
+| 60 s | 30 | −3.0 % | −5.5 % | 7 | −14.1 % |
+| 5 min | 27 | −3.0 % | −1.6 % | 6 | −14.6 % |
+| 15 min | 27 | −19.0 % | −20.5 % | 2 | −31.6 % |
+| 60 min | 25 | −8.1 % | −20.2 % | 2 | −32.5 % |
+
+Buying 2 s or 5 s after the claim gives the same picture. Many of these coins barely trade after a small claim, so a
+median of exactly −3 % is the cost alone.
+
+- **Claim size does not help:** claims of 0.5 SOL or more (27): median −17 % an hour after; under 0.5 SOL (21): −4 %.
+- **Take-profit and stop-loss exits do not help:** seven pairs from +10 %/−10 % to +100 %/−30 %, all within an hour:
+  means −2.7 % to −7.4 %.
+- **The minute candles' "+26 % jump" inside the claim minute is mostly before the claim.** From the last trade before
+  the claim to the first trade in a later block, the median move is +0.1 % (7 coins with both).
+- **The 15 busy coins** (minute candles only, before costs): Jellykit +494 %, GMazirEF +77 %, 22xfCgu2 +62 %, 2SiBzEAT
+  +41 %; the other 11 between −3 % and −92 %. A lottery: the mean is positive only with Jellykit in it.
+
+## Limits
+
+- 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than
+  a few months, so older claims could not be priced.
+- The coin is the one whose fees were paid into the address just before its first claim; an address fed by several
+  coins was tied to the most recent one.
+- The exact-trade read leaves out the 15 busiest coins.
+
+## What it means
+
+No bot on this signal alone. The money in Jellykit-type coins exists, but it is one coin in about fifty, and a bot that
+buys every first claim to catch it pays for the other forty-nine. The scripts and data are in the session's scratchpad
+(`claims/`); `part1.py` to `part4.py` redo every step from the public RPC and GeckoTerminal.
