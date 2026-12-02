@@ -108,6 +108,21 @@ test n 40, mean +28.6 %, median −3.0 %, 40 % winners, 95 % lower bound +0.3 %)
 October and +3.6 % in November (1 of 6 up). About 10 to 20 claims a month qualify, a few hundred dollars a month at 0.2 to
 1 SOL a buy if it holds; it is chosen from 96 rule-and-exit pairs, so it needs a forward paper test before any money.
 
+## The claimers are GitHub accounts; account age and coin age (2 Dec, later)
+
+The claim instruction carries `user_id` and `platform`. All 991 first claims are platform 2, and every id is a plain
+number from 3,908 to 363,352,630 (median 173,837,546), with none of X's 19-digit ids for accounts made since 2013: the
+claimers are GitHub accounts (GitHub numbers accounts in order), people a coin was launched for. pump.fun's fee sharing
+started on 9 Jan 2026; the first social claim on chain is 30 Jan. The session cannot read GitHub's user API (it is
+bound to this repository), so followers and stars were not read.
+
+Account age from the id (rules written before reading, same split): in April to August the older accounts did far
+better (under 1e7, about before 2015: 15 min mean +179 %, median −1 %; 2e8 and up, the newest: 15 min mean +2 %, 60 min
+mean −17 %). From September every age loses at 15 and 60 minutes. Coin age at the first claim: same picture, every
+bucket negative on test at 60 minutes. The dip rule within each age group (test): accounts under 1e8, n 14, 15 min mean
++3.8 %, median +9.3 %; accounts 1e8 and up, n 26, 15 min mean +41.9 %, median −3.4 %, lower bound +0.4 %. Too few to
+trust; the forward check in two to four weeks decides.
+
 ## Limits
 
 - 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than
