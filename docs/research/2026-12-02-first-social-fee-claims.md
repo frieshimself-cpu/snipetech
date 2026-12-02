@@ -80,6 +80,34 @@ mean is positive only with Jellykit in it (−28 % without it). Activity predict
 search needs months of claims (much faster with a Helius key), the X accounts' follower counts (a TwitterAPI.io key),
 and a rule chosen on older claims and tested on newer ones it has not seen. Asked the owner on 2 Dec; not started.
 
+## The whole history on Dune (2 Dec, afternoon)
+
+The owner opened a Dune trial (key kept in a private scratchpad file, never in the repo). `solana.instruction_calls` of the
+fee program with the two claim discriminators (`claim_social_fee_pda` `e115fb85a11ec7e2`, `_v2` `114df0863abc3595`) from
+25 Jan 2026: 175,529 claims by 1,548 social fee addresses, the first on 30 Jan (29 credits). Coins from
+`pumpdotfun_solana.pump_evt_distributecreatorfeesevent` (shareholders unnested; the last payout into the address before
+its first claim): 991 first claims from April on, when that table starts. Prices from `pumpdotfun_solana.trades` and
+`pumpswap_solana.trades` within 65 minutes of each claim, in batches of 60 (about 210 credits). 787 had trades on both
+sides of the claim. Entry: the first trade in a block after the claim; 3 % charged a round trip.
+
+The rules were written down before the results were read: train on first claims before 1 Sep, test on 1 Sep onward.
+
+| | train (Apr-Aug), n 427 | test (Sep-Dec), n 360 |
+|---|---|---|
+| sold after 60 s: mean / median / winners | +25.7 % / +0.3 % / 50 % | +2.1 % / −3.0 % / 41 % |
+| 15 min | +48.1 % / −15.1 % / 41 % | −3.6 % / −27.2 % / 28 % |
+| 60 min | +90.4 % / −35.4 % / 27 % | −29.4 % / −41.1 % / 16 % |
+
+By month, an hour after the claim: May +23 % mean, June +2 %, July −11 %, August +226 % (12 coins above +300 %, 6 above
++1,000 %, the best +12,140 %), September −38 %, October −25 %, November −33 %. The money was a run of huge winners in
+spring and above all August; since September there are almost none (two in October, Jellykit in December).
+
+Of the 24 rules, the best on train at each exit were mostly the "all claims" pattern again and failed on test. One held
+up a little: **the coin's price fell in the hour before the claim, sold 15 minutes after** (train n 56, mean +164 %;
+test n 40, mean +28.6 %, median −3.0 %, 40 % winners, 95 % lower bound +0.3 %). By month its mean was positive in May to
+October and +3.6 % in November (1 of 6 up). About 10 to 20 claims a month qualify, a few hundred dollars a month at 0.2 to
+1 SOL a buy if it holds; it is chosen from 96 rule-and-exit pairs, so it needs a forward paper test before any money.
+
 ## Limits
 
 - 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than
