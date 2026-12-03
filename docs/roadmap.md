@@ -6,6 +6,32 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 11:45: the owner's goal is 3,000 $ a day from many bots; claims come first and make about 130–180 $ a day at today's rate
+
+- **The owner (3 Dec ~11:40 UTC):** "we just need a bunch of bots to get to the goal of 3k per day, so first we start
+  with claim bots, see if we can make 500$-1000$ off that then we keep going, until we have a bunch of servers full
+  system printing like 3-10k a day".
+- **The ladder this sets:** one bot at a time. Each is proven at its real landing (a small live test) before it gets
+  size, and the next starts once the last one pays. Claims first.
+- **What claims make** (`snipetech claims score` on every first claim since September, world C, times 0.7 for real
+  fills; only if OKTech lands in the first 25 ms after the claim, which the landing test measures):
+
+  | SOL a day, paper → real | bot sizes (10–25 SOL by claim) | 25 SOL every claim |
+  |---|---|---|
+  | September–October | +10.90 → +7.6 | +12.38 → +8.7 |
+  | November | +2.31 → +1.6 | +2.55 → +1.8 |
+  | 17 Nov – 2 Dec | +2.85 → +2.0 | +4.01 → +2.8 |
+
+- **In dollars:** SOL was 64 $ on 3 Dec at 11:40 UTC, 11 % down in a day (DefiLlama and Jupiter). That is 130–180 $ a
+  day at the last two weeks' rate, 105–115 $ at November's, 490–560 $ at September–October's. 500 $ a day from claims
+  needs a market like September's back; 1,000 $ a day from claims alone is out of reach at this SOL price. The worst
+  day on paper lost 15.8 SOL (about 1,000 $), and the first two days after the study lost.
+- **What it means for 3,000 $ a day:** about 47 SOL of profit a day at 64 $ (156 SOL for 10,000 $). Claims are one
+  piece; the rest needs other bots, each with its own proven landing. Servers come when a strategy needs a speed
+  OKTech cannot give; for claims, the landing test says whether it does.
+- **Next:** the 0.1 SOL landing test (`docs/live-recipe.md`, prepared 3 Dec 11:40 UTC; the owner makes it on OKTech's
+  page).
+
 ## 3 Dec, 08:30: the best buy per claim is big and sold on a timer; correction: the claim bot only buys when it is first
 
 - **The owner:** "Now find most optimal buy amount and sell amount and adjust it to each specific thing. So it does
