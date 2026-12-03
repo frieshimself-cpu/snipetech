@@ -11,11 +11,20 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
+from ..fees import OKTECH_MIN_PRIORITY_SOL, OKTECH_MIN_TIP_SOL, SELL_SENDS_PER_SALE
+
 K_CURVE = 3.219e10  # a pump.fun bonding curve's virtual reserves, x * y in SOL x raw tokens
-K_AMM = 1.76e10  # a typical PumpSwap pool of a graduated coin
+# A typical PumpSwap pool of a graduated coin. Research run 2 (T7) measured 1.76-1.95e10 and suggests 1.85e10; across that
+# range the 10 SOL plan moves by 0.04 SOL a day at most (3 Dec, scratchpad tracks/S23/k_amm_sens.py), so it stays.
+K_AMM = 1.76e10
 GRADUATION_SPOT = 4.1e-7  # SOL per raw token: at and above it the coin trades on PumpSwap
-ROUND_TRIP = 0.03  # a buy and its sale: pump.fun's fees both ways and our bids, as a share of the size
-SALE_FEE_SOL = 0.002  # each sale transaction after a layer's first: its tip and priority fee
+ROUND_TRIP = 0.03  # a buy and its sale: pump.fun's fees both ways (about 1.25 % a side) and a margin, of the size
+SALE_TIP_SOL = 0.002
+# A sale's own cost: its tip, and its priority on the landed send and on about 1.47 failed duplicates (OKTech sends a
+# sale at the buy's priority at least; docs/oktech-playbook.md, 1d).
+SALE_FEE_SOL = SALE_TIP_SOL + SELL_SENDS_PER_SALE * OKTECH_MIN_PRIORITY_SOL
+BUY_TIP_SOL = OKTECH_MIN_TIP_SOL
+BUY_PRIORITY_SOL = OKTECH_MIN_PRIORITY_SOL
 
 
 VENUES = {"curve": K_CURVE, "amm": K_AMM}

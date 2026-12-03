@@ -3,11 +3,12 @@ the chain (3 Dec 2026; docs/live-recipe.md, "The claim landing test at 0.1 SOL")
 
 Track T1 found that the first-claim plans make their money in the first 15 to 25 ms after the claim. Its checker (3 Dec)
 showed that judging the test by its 6th-fastest buy can be wrong by a factor of two to three, so the test is judged by
-the averaged value of its landings (`value_share`, `grade`): each buy is worth the share of the front's value a plan
-keeps at its landing, three quarters or more is full value, a third or more is go, less fails. On the test period
-three quarters needs about 10-15 ms (aim there), 25 ms keeps about half. Sizing up also needs 7 of the last 10 buys in
-the claim's own block ahead of the claim bot and of any 20 % rise (track T2, checked: `grade_rows`). For every buy of
-the test wallet this reads:
+the averaged value of its landings (`value_share`, `grade`): each buy is worth the share of the front's value the plan
+to size up to keeps at its landing, three quarters or more is full value, a third or more is go, less fails. On the
+test period three quarters needs about 14 ms (aim at 15 ms or less), 25 ms keeps 55 %, and a buy anywhere in the
+claim's own block keeps a third (`VALUE_CURVE`, rebuilt with research run 2's corrected model). Sizing up also needs 7
+of the last 10 buys in the claim's own block ahead of the claim bot and of any 20 % rise (track T2, checked:
+`grade_rows`). For every buy of the test wallet this reads:
 
 - **our buy**: its slot, its place in the block and the block's transaction count (the block's own list of signatures;
   since November blocks carry no vote transactions, T1's table: 0 % votes from 2026-11, so the list is the
@@ -45,14 +46,18 @@ CLAIM_KINDS = {
     bytes.fromhex("114df0863abc3595"): "claim_social_fee_pda_v2",
 }
 FULL_MS, GO_MS, LATE_MS = 25.0, 60.0, 3000.0  # T1's classes A and B1, and "later than 3 s"
-AIM_MS = 15.0  # three quarters of the front's value is kept to about 10-15 ms on the test period (T1's checker)
+AIM_MS = 15.0  # three quarters of the front's value is kept to about 14 ms on the test period
 BATCH = 10  # the first 10 buys are judged
-# T1's checker (3 Dec, v2_robust): the bot-size plan's SOL a day on the test period (Sep - 2 Dec 2026, 262 first claims
-# of 0.4 SOL+, world C), real with losses kept (winners x 0.7, losers as modelled), at each landing in ms after the
-# claim. As measured: 75 ms reads a little above 60 ms.
-VALUE_CURVE = ((0, 7.25), (5, 7.24), (10, 6.40), (15, 5.06), (20, 4.55), (25, 3.71), (30, 3.20), (40, 3.13), (50, 2.89),
-               (60, 2.71), (75, 2.74), (100, 2.55), (150, 2.21), (300, 1.87), (500, 1.43), (1000, 1.40), (2000, 0.96),
-               (3000, 0.59), (5000, -0.19), (8000, -0.67))  # fmt: skip
+# The plan to size up to (claims-10: 10 SOL on every first claim of 0.4 SOL+, sold at 20 s, 3 % + 0.0555 SOL a claim,
+# world C, the 20 % limit) on the test period (Sep - 2 Dec 2026, 262 first claims), in SOL a day at each landing in ms
+# after the claim, placed as T1 placed them (each block's own transaction count). The corrected model of research run 2
+# (no clamp on our SOL in the pool, each coin's own pool, PumpSwap buys net of their fee; scratchpad
+# tracks/S23/value_curve.py, which first reproduces the checked headline: +5.25 a day at 50 transactions). The first
+# curve (T1's checker: bot sizes, the old sale formula, winners x 0.7) put the third at about 120 ms instead of 230 ms.
+# As measured: 1 s reads a hair above 500 ms.
+VALUE_CURVE = ((0, 7.06), (5, 7.06), (10, 6.35), (15, 5.17), (20, 4.71), (25, 3.87), (30, 3.39), (40, 3.33), (50, 3.19),
+               (60, 3.05), (75, 3.04), (100, 2.91), (150, 2.53), (300, 2.20), (500, 1.76), (1000, 1.77), (2000, 1.50),
+               (3000, 0.94), (5000, 0.23), (8000, -0.18))  # fmt: skip
 FULL_SHARE, GO_SHARE = 0.75, 1 / 3  # of the front's value: full value, go
 CLOSE = 0.05  # a share this near a mark is a close call: 10 more claims decide
 AHEAD_NEEDED = 7  # of the batch, in the claim's block ahead of the bot and of a 20 % rise, before any size (T2)

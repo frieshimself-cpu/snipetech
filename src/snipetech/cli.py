@@ -1931,7 +1931,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "them (default: the plan's own)")  # fmt: skip
     sp.add_argument("--from", dest="first_day", metavar="DAY", help="score: first day of the daily summary")
     sp.add_argument("--to", dest="last_day", metavar="DAY", help="score: last day of the daily summary")
-    sp.add_argument("--tip", type=float, default=0.002, help="oktech: each buy's tip in SOL (OKTech's minimum 0.002)")
+    sp.add_argument("--tip", type=float, default=None,
+                    help="oktech: each buy's tip in SOL (default: the plan's own; OKTech's minimum 0.002)")  # fmt: skip
     sp.add_argument("--priority", type=float, default=0.001, help="oktech: each buy's priority fee in SOL")
     sp.add_argument("--max-buys", type=int, default=None,
                     help="oktech: each sniper's cap on buys (default 20: stop it by hand once it has the buys wanted)")  # fmt: skip
@@ -3560,7 +3561,8 @@ def _claims(args, cfg: Config) -> int:
         return _claims_check(args, cfg)
     if args.action == "plans":
         rows = [{"name": p.name, "landing": p.landing.name, "world": p.world, "max_rise": p.max_rise, "note": p.note,
-                 "biggest_buy_sol": p.biggest_buy(),
+                 "biggest_buy_sol": p.biggest_buy(), "tip_sol": p.tip_sol, "bids_sol": p.bids(),
+                 "slippage": p.oktech_slippage(),
                  "layers": [{"min_claim_sol": x.min_claim, "buy_sol": x.buy_sol, "exit": x.exit.describe()}
                             for x in p.layers]}
                 for p in PLANS.values()]  # fmt: skip

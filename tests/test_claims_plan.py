@@ -27,8 +27,51 @@ LANDINGS = {"claim block": CLAIM_BLOCK, "next block first": NEXT_BLOCK_FIRST}
 @pytest.mark.parametrize("case", sorted(RESEARCH))
 def test_real_claims_score_what_the_research_code_scored(case):
     key, landing, world, size, exit_name = case.split("|")
-    plan = Plan("case", LANDINGS[landing], (Layer(0.0, float(size), EXITS[exit_name]),), max_rise=None, world=world)
+    # the research code charged 3 % of the size and 0.002 SOL a sale after a layer's first, and no bids
+    plan = Plan("case", LANDINGS[landing], (Layer(0.0, float(size), EXITS[exit_name]),), max_rise=None, world=world,
+                bids_sol=0.0, sale_fee_sol=0.002)  # fmt: skip
     assert score(plan, CLAIMS[key]) == pytest.approx(RESEARCH[case], abs=1e-9)
+
+
+def test_each_sniper_that_buys_pays_its_bids_once_a_claim():
+    # Research run 2 (T4's checker, 3 Dec): no figure charged the buy's own transaction. OKTech's bids for a buy and its
+    # sale are about 0.0075 SOL at its minimums, 7.5 % of a 0.1 SOL buy; each layer is a sniper of its own.
+    claim = CLAIMS["GRefb6jDuth9"]  # 49.9 SOL claimed: every layer below buys
+    for layers in ((Layer(0.4, 10.0, Timer(20)),), (Layer(0.4, 10.0, Timer(20)), Layer(3.0, 5.0, Timer(20)))):
+        free = Plan("f", CLAIM_BLOCK, layers, bids_sol=0.0)
+        paid = Plan("p", CLAIM_BLOCK, layers, bids_sol=0.01)
+        assert score(free, claim) - score(paid, claim) == pytest.approx(0.01 * len(layers), abs=1e-12)
+
+
+def test_a_plans_bids_are_its_tip_and_oktechs_minimum_priority_on_the_buy_and_on_its_sale():
+    # a sale pays its tip (0.002) and its priority on the landed send and on about 1.47 failed duplicates (playbook 1d)
+    sale = 0.002 + 2.47 * 0.001
+    one = (Layer(0.4, 10.0, Timer(20)),)
+    assert Plan("p", CLAIM_BLOCK, one).bids() == pytest.approx(0.002 + 0.001 + sale)
+    assert Plan("p", CLAIM_BLOCK, one, tip_sol=0.05).bids() == pytest.approx(0.0555, abs=1e-4)
+    assert Plan("p", CLAIM_BLOCK, one, bids_sol=0.0).bids() == 0.0
+    assert Plan("p", CLAIM_BLOCK, one).sale_fee_sol == pytest.approx(sale)  # each sale after a layer's first
+
+
+def test_the_size_steps_are_one_sniper_each_at_2_5_and_10_sol_sold_at_20_s():
+    # Research run 2 (T5 and its checker, 3 Dec): one sniper, no layers (their gain hangs on how sellers answer our
+    # size, not yet measured); 10 SOL is the most that stays positive in every sellers' case; slippage 35 %, because
+    # our own buy moves a small pool too (at 20 % about a third of 10 SOL buys were refused).
+    from snipetech.claims.plans import PLANS
+
+    for n in (2, 5, 10):
+        p = PLANS[f"claims-{n}"]
+        assert p.landing == CLAIM_BLOCK and p.layers == (Layer(0.4, float(n), Timer(20)),)
+        assert p.slippage == 0.35 and p.tip_sol == 0.05
+
+
+def test_no_named_plan_buys_more_than_20_sol_or_sells_on_anything_but_one_timer():
+    # T4 and T5, checked: a take-profit at these sizes sells at OKTech's first look, the ladders won only through the
+    # sale formula's error, and no buy above 30 SOL is in the data: 20 SOL is the ceiling until sellers are measured.
+    from snipetech.claims.plans import PLANS
+
+    assert all(p.biggest_buy() <= 20 for p in PLANS.values())
+    assert all(isinstance(x.exit, Timer) for p in PLANS.values() for x in p.layers)
 
 
 def test_a_claim_whose_price_ran_past_the_cap_is_not_bought():
@@ -42,11 +85,11 @@ def test_a_claim_below_the_smallest_layer_is_not_bought():
     assert score(plan, CLAIMS["29LzdSByberA"]) is None  # a 138.6 SOL claim
 
 
-def test_layers_with_one_exit_score_like_one_buy_of_their_sum():
+def test_layers_with_one_exit_score_like_one_buy_of_their_sum_less_the_second_snipers_bids():
     claim = CLAIMS["GRefb6jDuth9"]  # 49.9 SOL claimed
     layered = Plan("l", CLAIM_BLOCK, (Layer(0.4, 10.0, Timer(20)), Layer(3.0, 5.0, Timer(20))))
     single = Plan("s", CLAIM_BLOCK, (Layer(0.4, 15.0, Timer(20)),))
-    assert score(layered, claim) == pytest.approx(score(single, claim), rel=1e-12)
+    assert score(layered, claim) == pytest.approx(score(single, claim) - single.bids(), rel=1e-12)
 
 
 def test_a_claim_takes_only_the_layers_it_reaches():

@@ -83,15 +83,17 @@ def round_trip_fees(ex: Exit, tip: float, priority: float, sell_tip: float, sell
     return tip + priority + sales_of(ex) * (sell_tip + SELL_SENDS_PER_SALE * sell_priority)
 
 
-def claim_snipers(plan: Plan, tip: float = MIN_TIP_SOL, priority: float = MIN_PRIORITY_SOL,
+def claim_snipers(plan: Plan, tip: float | None = None, priority: float = MIN_PRIORITY_SOL,
                   max_buys: int = CLAIM_MAX_BUYS, sell_tip: float = 0.002, sell_priority: float | None = None,
                   compute_units: int | None = CLAIM_COMPUTE_UNITS, cfg: Config | None = None) -> list[PlannedSniper]:  # fmt: skip
     """One `claimsniper` per layer, smallest claim first. `tip` / `priority` are each buy's bid (OKTech's minimums at
-    least); `max_buys` is each sniper's cap on buys (OKTech's totalSnipes, not a hard limit: 4 buys on a cap of 3 on
-    12 Nov). A sale goes out at the buy's priority at least (`sell_priority` None: the buy's): OKTech sends it at the
-    buy's priority when the sale's is set lower (46 of 47 sends since 8 Nov)."""
+    least; `tip` None: the plan's own); `max_buys` is each sniper's cap on buys (OKTech's totalSnipes, not a hard limit:
+    4 buys on a cap of 3 on 12 Nov). A sale goes out at the buy's priority at least (`sell_priority` None: the buy's):
+    OKTech sends it at the buy's priority when the sale's is set lower (46 of 47 sends since 8 Nov)."""
     cfg = cfg or Config()
+    tip = plan.tip_sol if tip is None else tip
     prio, tip_amount = _r(max(MIN_PRIORITY_SOL, float(priority))), _r(max(MIN_TIP_SOL, float(tip)))
+    slippage = round(100 * plan.oktech_slippage())
     asked_sell = prio if sell_priority is None else float(sell_priority)
     sell_prio = _r(max(prio, asked_sell), 6)
     layers = sorted(plan.layers, key=lambda x: x.min_claim)
@@ -119,8 +121,14 @@ def claim_snipers(plan: Plan, tip: float = MIN_TIP_SOL, priority: float = MIN_PR
         notes += [
             "set in OKTech's app (no known API name): 'Snipe Everything' on and 'First Claim Only' on",
             (
-                "slippage 20 % in OKTech's app: the plan buys only up to 20 % above the claim price (the research "
-                "found the limit barely matters between 5 % and 50 %)"
+                f"slippage {slippage} % in OKTech's app (no known API name): "
+                + (
+                    "the plan buys only up to that much above the claim price (the research found the limit barely "
+                    "matters between 5 % and 50 % at small sizes)"
+                    if plan.slippage is None
+                    else f"our own {layer.buy_sol:g} SOL buy moves a small pool too, and at 20 % about a third of "
+                    "10 SOL buys were refused (research run 2, T5)"
+                )
             ),
             (
                 f"scored at the landing '{plan.landing.name}', in world {plan.world}: the landing test says whether "

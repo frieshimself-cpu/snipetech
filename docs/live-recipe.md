@@ -4,7 +4,7 @@ The log of every live test, newest first: each entry's fills are live, with the 
 paid; paper numbers in an entry name their lab and landing. (Until 22 Nov this head, written on 5 Nov, said every
 number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
-## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers; WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
+## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers, its expectation and value shares 13:50 UTC after research run 2; WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
 
 **Under which yes.** The standing yes of 12 Nov covers it (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from
 the sniper wallet, written here before and after). The owner's yes for this step is still asked, because nothing has run
@@ -12,12 +12,15 @@ since the server went on 26 Nov and the sniper is made by hand. The owner asked 
 get it started today?"
 
 **What it tests.** Where OKTech's ClaimSniper lands after a first social fee claim, in milliseconds after the claim. The
-first-claim plans (docs/research/2026-12-02-first-social-fee-claims.md; research track T1 of 3 Dec and its checker) make
-their money in the first 10 to 15 ms after the claim, ahead of the claim bot `8GRAFGxf…` (a median 25 ms after the claim
-over its 115 buys since August, 31 ms in November; corrected from "22 ms", which was its buys in the claim's own block
-only). Not what it tests: whether the plans make money. Ten claims at 0.1 SOL expect about −0.08 to +0.02 SOL after
-OKTech's real fees, 90 % of outcomes between about −0.25 and +0.33 SOL (the checker's figures with losses kept, less the
-fees the study did not count at this size): its SOL result proves nothing.
+first-claim plans (docs/research/2026-12-02-first-social-fee-claims.md; research track T1 of 3 Dec and its checker, and
+research run 2's corrected model) make most of their money in the first 15 to 25 ms after the claim, and keep about a
+third anywhere in the claim's own block. The claim bot `8GRAFGxf…` lands a median 25 ms after the claim over its 115
+buys since August, 31 ms in November (corrected from "22 ms", which was its buys in the claim's own block only). Not what
+it tests: whether the plans make money. Ten claims at 0.1 SOL take about a week (1.6 first claims of 0.4 SOL+ a day in
+the last four weeks). On those weeks' claims, at OKTech's minimum bids, they expect about +0.02 SOL first in the next
+block (90 % of outcomes −0.22 to +0.24) and +0.19 level with the claim bot (−0.18 to +0.75); at a 0.05 tip −0.46 and
+−0.29. Corrected at 13:50 from "about −0.08 to +0.02 SOL, 90 % between about −0.25 and +0.33", which had the model's two
+errors run 2 found. Its SOL result proves nothing.
 
 **What runs (made on OKTech's page by the owner).** One ClaimSniper on the sniper wallet (6VFrZ15V…):
 - "Snipe Everything" on, "First Claim Only" on; GitHub users, coins and wallet claims empty; minimum claim 0.4 SOL.
@@ -54,11 +57,14 @@ transactions − the claim's index) ÷ its transactions × 215 + (d − 1) × 21
 it off the chain (read-only: the claim authority's signatures list every claim, the claim names the social fee address,
 the address's earlier payout names the coin) and gives each buy its milliseconds, its class (A within 25 ms … F) and the
 verdict below.
-- Each buy is worth the share of the front's value a plan keeps at its landing (the bot-size plan on the test period,
-  September to 2 December, losses kept, from track T1's checker): 5 ms keeps all of it, 10 ms 88 %, 15 ms 70 %, 25 ms
-  51 %, 60 ms 37 %, 100 ms 35 %, 300 ms 26 %, 1 s 19 %, 3 s 8 %, 5 s and later a loss. A buy no claim is found for counts
-  as later than 8 s. The test is judged by the average over its first 10 buys.
-- Full value: three quarters or more. Go: a third or more. Fail: less. Aim: 15 ms or less.
+- Each buy is worth the share of the front's value the plan to size up to keeps at its landing (claims-10, 10 SOL sold at
+  20 s, on the test period, September to 2 December, in research run 2's corrected model, placed as track T1 placed
+  them): 5 ms keeps all of it, 10 ms 90 %, 15 ms 73 %, 25 ms 55 %, 60 ms 43 %, 100 ms 41 %, 300 ms 31 %, 1 s 25 %, 3 s
+  13 %, 5 s 3 %, 8 s a loss. A buy no claim is found for counts as later than 8 s. The test is judged by the average
+  over its first 10 buys. Corrected at 13:50 from the bot-size plan's 88, 70, 51, 37, 35, 26, 19 and 8 % and "5 s and
+  later a loss", which the model's two errors and the 0.7 patch had shaped (`claims check` judges by the new curve).
+- Full value: three quarters or more (about 14 ms). Go: a third or more (about 230 ms, so a buy anywhere in the claim's
+  own block). Fail: less. Aim: 15 ms or less.
 - Within 5 points of a mark: 10 more claims decide. More than 3 of the 10 at 3 s or later: find out why before any size.
 - Sizing up also needs 7 of the 10 in the claim's own block, ahead of the claim bot and let through by the 20 % limit
   (track T2's first condition, checked), plus the market and real-fill conditions in docs/roadmap.md.
@@ -68,6 +74,12 @@ verdict below.
 - Corrected at 12:40 from the first version: "6 or more of the 10 within 25 ms is full value, within 60 ms is go". The
   6th-fastest buy ignores the fast landings that carry the money: the checker found that rule calls "go" for ten
   landings worth 23-28 % of the front and "fail" for ten worth 62-69 %.
+
+**After a pass.** The size steps in order, each with the owner's yes and an entry here before it starts:
+`snipetech claims oktech --plan claims-2` (then `claims-5`, `claims-10`) prints its one sniper: 2, 5 or 10 SOL on every
+first claim of 0.4 SOL+, tip 0.05 until this test shows the tip that lands ahead of the claim bot, slippage 35 % (our
+own buy moves a small pool too), the same 20 s sale. Each step's
+checks, its stop and the market gates it also waits for (both fail today) are in docs/roadmap.md, 3 Dec 13:50.
 
 **What happened.** Nothing yet.
 

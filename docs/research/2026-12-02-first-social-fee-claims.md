@@ -3,6 +3,13 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 13:50 UTC, after both research runs and their checkers: the plan is one OKTech sniper buying 10 SOL
+on every coin's first claim of 0.4 SOL or more, as close behind the claim as it can land, sold all at 20 s.** No other
+filter, no take-profit, no layers, never above 20 SOL. Landing level with the claim bot it made +1.78 SOL a day in the
+last four weeks (+0.76 without its best coin) and +5.25 on September–2 December; ahead of the bot +2.45 and +6.72. The
+"expect about 70 %" below was a patch for two model errors, now fixed: dropped. If the sellers answer our size, 10 SOL
+makes +0.66 a day at the recent rate. Section "The plan after both research runs".
+
 **Update, 3 Dec about 08:30 UTC (owner: "find most optimal buy amount and sell amount ... per specific token"), with a
 correction.** The claim bot almost never buys when someone has bought before it (113 of its 115 buys came first). The
 "+10 %" numbers below counted on it buying after our buy. Without that, they are +1.1 SOL a day in the claim's block
@@ -675,6 +682,99 @@ not buy after it (all at the rule's 20 % limit and 3 % round trip):
   three snipers), `sz_follow.py`, `sz_crowd.py` (the others keep coming), `sz_botsize.py` (the bot's sizes and sales),
   `sz_calib.py` (the model against the bot), `szlib.py` (sales in three worlds; checked equal to `land()` on 9,810
   cases), `sz_opt.py`, `sz_curve.py`, `sz_policy.py`, `sz_policy2.py`, `sz_final.py` (the table); no new Dune credits.
+
+## The plan after both research runs (3 Dec afternoon; owner: "make everything perfect and then we start running it")
+
+Two research runs on 3 Dec, each track rebuilt by an independent checker from the raw files: run 1 on the landing, the
+edge's decay and OKTech's settings; run 2 on which coins (T3), the exit (T4), the size (T5) and a re-derivation of the
+model (T7). All paper, in the corrected model; nothing has run live.
+
+**Two errors in the model, found by run 2, fixed in the repo.** The sale formula held our SOL in the pool at zero once
+the sales had taken out more than the stake (the 11:40 correction above). And 121 coins already on PumpSwap were priced
+with the launch curve's pool, because the pool was picked by price, not by venue. Together they made the model 1.44
+times the claim bot's real fills; fixed, 1.00. So the "expect about 70 %" of the sections above was a patch for these
+two errors, not a real-world discount, and it is dropped. The 1.00 is partly true by construction (the bot is replayed
+on its own trades): it checks the arithmetic, not how other wallets answer our size or where we land.
+
+**Which coins (T3, checked): every coin's first social fee claim of 0.4 SOL or more, nothing else.** 2,382 filters on 31
+features (the creator's history, the pool, the market cap, the claiming account, the hour, the claim bot's own choice)
+found nothing better than the claim's size. No "never buy" condition holds at both landings. A model scoring each claim
+is barely better than a coin toss (AUC 0.52–0.61). The creator's history as a size tilt adds +0.42 SOL a day, but its
+95 % range is −0.24 to +1.10: noise. Claims of 0.1–0.4 SOL add +0.38 a day on paper but are coin flips (median −0.01):
+left out.
+
+**The exit (T4, checked): one sale of everything 20 s after the buy, at every claim size.** 4,683 exits OKTech can run
+were picked on April–August; every pick lost to the plain 20 s sale on September–2 December (−0.50 SOL a day). With the
+sale formula fixed, the 10-piece ladder loses 0.56 a day and the bot's own 10 pieces 1.17. A take-profit at these sizes
+sells at OKTech's first look: our own buy lifts the price 19–36 %. Over April–August 30 s beat 20 s, and since September
+20 s leads; one timer between 20 and 45 s is what the data support, and paper weeks of 20 s against 30 s settle it.
+
+**The size (T5, checked): one sniper at 10 SOL, slippage 35 %, no layers.**
+- Above 10 SOL the model's gain rests on one assumption: the wallets selling after our buy sell the same SOL whatever we
+  buy. 57 % of the SOL sold in the 20 s after our buy comes from wallets that held the coin before it. If they sell the
+  same tokens into our bigger pool (the "mixed case"), 20 SOL makes +1.60 SOL a day on September–2 December instead of
+  +7.62, and loses at the last weeks' rate. The history cannot settle it; the live steps measure it.
+- 10 SOL is the largest size that stays positive in all three cases (model, mixed, every sale fixed in tokens) on
+  April–August, September–2 December and the last four weeks; on April–August alone the best worst case is 10–12.5 SOL.
+- Layers (10 + 5 + 5 + 5 by claim size) add +1.2 to +1.9 SOL a day if sellers ignore our size and lose if they answer
+  it. Not before the sellers are measured.
+- At 10 SOL a buy, slippage 20 % refuses about a third of the buys (our own buy moves a small pool too); 35 % fills
+  92–95 %. Never above 20 SOL: no buy above 30 SOL is in the data.
+
+**Where it lands matters more than the size.** 10 SOL a claim, SOL a day (claims of 0.4 SOL+, 20 s sale, world C):
+
+| landing | September–2 December | last 28 days (5 Nov – 2 Dec) |
+|---|---|---|
+| 25 transactions after the claim (ahead of the claim bot) | +6.72 | +2.45 |
+| 50 (level with the bot: a median 44–56 since October) | +5.25 | +1.78 |
+| 88 | +4.58 | +1.45 |
+| first in the next block | +2.99 | +0.52 |
+| 50, if the sellers answer our size (mixed case) | +3.40 | +0.66 |
+
+In milliseconds after the claim, as the landing test measures it (T1's placing, rebuilt with the corrected model:
+scratchpad `dune/tracks/S23/value_curve.py`): the front makes +7.06 SOL a day on September–2 December; 15 ms keeps 73 %,
+25 ms 55 %, 60 ms 43 %, 100 ms 41 %, 300 ms 31 %, 1 s 25 %, 3 s 13 %, 5 s 3 %, 8 s a loss. The first curve (bot sizes,
+the old formula, winners × 0.7) kept a third only to about 120 ms; corrected, a buy anywhere in the claim's own block
+keeps a third. The landing test's judge uses the corrected curve.
+
+**The last four weeks rest on a few coins.** Level with the bot: +1.78 SOL a day on 35 claims; without the best coin
+(15 Nov, a 23.7 SOL claim, +28.6 SOL) +0.76; without the best three +0.24; the median claim made +0.17. Ahead of the bot:
++2.45, and +1.43 without the best coin. The first day after the study (2–3 Dec): −1.38 SOL on 4 claims (−0.36 with a
+fifth claim the study had dropped). First claims of 0.4 SOL+: 71 in September, 139 in October, 44 in the last 28 days.
+
+**Risk at 10 SOL, September–2 December** (mixed case in brackets): worst day −7.8 SOL (−9.1), worst week −0.1 (−9.1),
+deepest fall from a high 15 SOL (35), 13 of 14 weeks up (11). Daily loss stops at −5, −10 or −20 SOL change nothing
+(they bind on 0–6 of 182 traded days); −20 stays as a safety stop.
+
+**Costs counted:** 3 % of the size (pump.fun both ways, with a margin) and OKTech's bids, 0.0555 SOL a claim at a 0.05
+tip (0.0075 at the minimum 0.002). The repo now charges the bids on every buy (`Plan.bids`): run 2 found no earlier
+figure had charged the buy's own transaction. The PumpSwap pool constant within the measured 1.76–1.95e10 moves the
+10 SOL plan by 0.04 SOL a day at most.
+
+**The 0.1 SOL landing test, corrected expectation.** On the last four weeks' claims, ten claims at OKTech's minimum bids
+make about +0.19 SOL landing level with the bot (90 % of outcomes −0.18 to +0.75) and +0.02 first in the next block
+(−0.22 to +0.24); at a 0.05 tip, about −0.29 and −0.46. It measures the landing; its SOL result proves nothing.
+
+**The live steps** (`snipetech claims plans`; docs/live-recipe.md):
+1. `landing-test`: 0.1 SOL × 10 claims, about a week at 1.6 claims a day. Passes at a third of the front's value,
+   averaged; size also needs 7 of the 10 in the claim's block ahead of the claim bot.
+2. `claims-2`: 2 SOL × about 20 claims, the owner's yes, a daily stop of about 6 SOL. Real fills within 0.8–1.2 times
+   the model at our landing; which price OKTech's slippage is measured from.
+3. `claims-5`: 5 SOL × about 20 claims, the owner's yes. The same, and the crowd in the 10 s after our buy at its usual
+   size.
+4. `claims-10`: 10 SOL × about 60 claims, the owner's yes, a −20 SOL daily stop. At least the mixed case's result (about
+   +0.5 SOL a claim at the recent rate), and holders selling at most about 0.2 SOL more per SOL of our size.
+5. 15 and then 20 SOL, each with the owner's yes, only if step 4 shows the sellers do not answer our size.
+
+Each step above the test also waits for track T2's market gates (docs/roadmap.md, 3 Dec 11:45): at least 28 first claims
+of 0.4 SOL+ in the 14 days before, and the claim bot's own real gross +15 % or more over them. Both fail today: 22 claims
+in the last 14 days, and the bot −11.7 %.
+
+**Still open.** The PumpSwap trades the study used miss most aggregator-routed sales since September (73 % of the sale
+SOL on one sampled coin), and 64 % of the test period's SOL is on PumpSwap coins. Against the bot's real fills the model
+is 2–3 % high there; rebuilding those trades from pump.fun's own PumpSwap events (Dune) would close it. Scripts:
+scratchpad `dune/tracks/T3` to `T7`, their `-verify` folders, and `S23` (this section's landing curve, test expectation,
+last-four-weeks and pool-size checks).
 
 ## Limits
 

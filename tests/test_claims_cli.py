@@ -59,6 +59,13 @@ def test_oktech_defaults_to_a_cap_of_20_and_100k_compute_units(capsys):
     assert all(c["totalSnipes"] == 12 and "computeUnits" not in c["extraParams"] for c in cfgs)
 
 
+def test_oktech_takes_the_plans_tip_unless_one_is_given(capsys):
+    assert cli.main(["claims", "oktech", "--plan", "claims-10", "--json"]) == 0
+    assert {s["config"]["tipAmount"] for s in json.loads(capsys.readouterr().out)["snipers"]} == {0.05}
+    assert cli.main(["claims", "oktech", "--plan", "claims-10", "--tip", "0.002", "--json"]) == 0
+    assert {s["config"]["tipAmount"] for s in json.loads(capsys.readouterr().out)["snipers"]} == {0.002}
+
+
 def test_an_unknown_plan_is_an_error(capsys):
     assert cli.main(["claims", "oktech", "--plan", "no-such-plan"]) == 2
     assert "no-such-plan" in capsys.readouterr().err

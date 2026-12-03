@@ -7,7 +7,12 @@ after another at the landing. Whether two snipers both fire on one claim is not 
 
 A claim is bought only if the spot at the landing is at most `max_rise` above the claim price (OKTech's slippage refuses
 the rest; the research's 20 %), and scored in world `world`: "A" as recorded, "C" with the snipers that only ever buy
-first left out where we land ahead of them (events.without_late_first_buyers)."""
+first left out where we land ahead of them (events.without_late_first_buyers).
+
+Costs: `round_trip` of the size (pump.fun both ways); each sniper that buys pays its bids once a claim (`bids`: the
+buy's tip and priority, and its sale's; research run 2 found no figure had charged the buy's own transaction, 7.5 % of a
+0.1 SOL buy); each sale after a layer's first pays `sale_fee_sol`. `slippage` is what to set in OKTech's app (None: the
+`max_rise`), wider than `max_rise` when our own buy moves the pool too."""
 
 from __future__ import annotations
 
@@ -20,7 +25,7 @@ from dataclasses import dataclass
 from .events import Claim, without_late_first_buyers
 from .exits import Exit, layer_sales
 from .landing import Landing, entry
-from .model import ROUND_TRIP, SALE_FEE_SOL, sale_proceeds, tokens_for
+from .model import BUY_PRIORITY_SOL, BUY_TIP_SOL, ROUND_TRIP, SALE_FEE_SOL, sale_proceeds, tokens_for
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,9 @@ class Plan:
     round_trip: float = ROUND_TRIP
     sale_fee_sol: float = SALE_FEE_SOL
     note: str = ""
+    tip_sol: float = BUY_TIP_SOL  # each buy's tip: scored here and the default of its OKTech settings
+    bids_sol: float | None = None  # a sniper's bids for a buy and its first sale; None: from tip_sol (`bids`)
+    slippage: float | None = None  # to set in OKTech's app; None: max_rise (20 % when that is None)
 
     def __post_init__(self):
         if not self.layers:
@@ -51,6 +59,17 @@ class Plan:
 
     def biggest_buy(self) -> float:
         return sum(x.buy_sol for x in self.layers)
+
+    def bids(self) -> float:
+        """SOL of OKTech bids one sniper pays on a claim it buys: the buy's tip and priority, and its sale."""
+        if self.bids_sol is not None:
+            return self.bids_sol
+        return self.tip_sol + BUY_PRIORITY_SOL + SALE_FEE_SOL
+
+    def oktech_slippage(self) -> float:
+        if self.slippage is not None:
+            return self.slippage
+        return self.max_rise if self.max_rise is not None else 0.2
 
 
 def layers_from_bands(bands: Iterable[tuple[float, float]], exit_: Exit) -> tuple[Layer, ...]:
@@ -87,7 +106,7 @@ def score(plan: Plan, claim: Claim) -> float | None:
     got = sale_proceeds(total, e.spot, [(s.share * toks[s.layer] / all_tokens, s.spot) for s in sales], v)
     per_layer = collections.Counter(s.layer for s in sales)
     extra = sum(max(n - 1, 0) for n in per_layer.values())
-    return got - total * (1 + plan.round_trip) - plan.sale_fee_sol * extra
+    return got - total * (1 + plan.round_trip) - plan.bids() * len(layers) - plan.sale_fee_sol * extra
 
 
 def _days(first: str, last: str) -> list[str]:

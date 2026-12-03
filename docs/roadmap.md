@@ -6,7 +6,67 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 3 Dec, 11:45 (corrected 12:45): the owner's goal is 3,000 $ a day from many bots; claims come first, and at today's rate they make about 55–85 $ a day at best, about zero without their single best trade
+## 3 Dec, 13:50: the plan after both research runs: one sniper buying 10 SOL on every first claim of 0.4 SOL+, sold at 20 s; at the last four weeks' rate about 115 $ a day landing level with the claim bot (the 55–85 $ of 11:45 is corrected)
+
+- **The owner (3 Dec 09:21 UTC):** "okay so do everything for the most profitable strategy adn find every possible way
+  from buying to speed to amount to exit to idetnifying EXACTLY which coins to do this on, make everything perfect and
+  then we start running it". Two research runs answered it, each track rebuilt by an independent checker
+  (docs/research/2026-12-02-first-social-fee-claims.md, "The plan after both research runs"). All paper; nothing has
+  run live.
+- **The plan.**
+  - Which coins: every coin's first social fee claim of 0.4 SOL or more. Of 2,382 filters on 31 features, none picked
+    better than the claim's size.
+  - Speed: as close behind the claim as OKTech lands. The 0.1 SOL landing test measures where that is.
+  - Size: one sniper at 10 SOL, slippage 35 %, never above 20 SOL, no layers until the sellers are measured.
+  - Exit: everything sold 20 s after the buy. No take-profit: our own buy lifts the price 19–36 %, so it would sell at
+    OKTech's first look.
+  - In the repo: `snipetech claims plans` (landing-test, claims-2, claims-5, claims-10); `snipetech claims oktech --plan
+    <name>` prints each step's sniper.
+- **What it makes, 10 SOL a claim, SOL a day** (SOL 64 $ on 3 Dec):
+
+  | where it lands | last 28 days (5 Nov – 2 Dec) | September – 2 December |
+  |---|---|---|
+  | ahead of the claim bot (25 transactions after the claim) | +2.45 (about 155 $) | +6.72 |
+  | level with the bot (50; its median is 44–56) | +1.78 (about 115 $) | +5.25 (about 335 $) |
+  | first in the next block | +0.52 (about 35 $) | +2.99 |
+  | level with the bot, if the sellers answer our size | +0.66 (about 40 $) | +3.40 |
+
+  - It rests on a few coins. Level with the bot, without the best coin (15 Nov) +0.76 a day (about 50 $), without the
+    best three +0.24. Ahead of the bot, without the best coin, +1.43 (about 90 $).
+  - The first day after the study (2–3 Dec): −1.38 SOL on 4 claims.
+  - Risk on September – 2 December: worst day −7.8 SOL, worst week −0.1, deepest fall from a high 15 SOL, 13 of 14
+    weeks up. If the sellers answer our size: −9.1, −9.1, 35 and 11 of 14.
+- **Corrections, in the same words.**
+  - 11:45 (corrected 12:45) said "about 55–85 $ a day at best, about zero without their single best trade" and "+0.9 to
+    +1.3 SOL a day". At 10 SOL in the last four weeks it is +1.78 SOL a day (about 115 $) level with the bot and +2.45
+    (about 155 $) ahead of it. Without the best coin: +0.76 and +1.43 (about 50 $ and 90 $), not about zero.
+  - "Winners × 0.72–0.76" and "use about 70 % of the model": dropped. They were patches for two errors in the model,
+    found and fixed by run 2: our SOL in the pool was held at zero once the sales had taken out more than the stake, and
+    121 PumpSwap coins were priced with the launch curve's pool.
+  - The table of 11:45, at the front / 25 ms / 60 ms: September – 2 December "+7.25 / +3.71 / +2.71" is +7.06 / +3.87 /
+    +3.05. The November row is replaced by the last 28 days: +2.69 / +2.23 / +1.34.
+  - "25 ms about half, 60 ms about a third" (12:45): 25 ms keeps 55 %, 60 ms 43 %, and a buy anywhere in the claim's
+    own block keeps about a third. The landing test's go mark moves from about 120 ms to about 230 ms.
+  - "Bot sizes 10/15/20/25 SOL by claim" (08:30) and "25 SOL flat beats the bot sizes" (autopilot, 12:45): one 10 SOL
+    sniper. Above 10 SOL the gain rests on the sellers not answering our size, and 57 % of the SOL sold after our buy
+    comes from wallets that held the coin before it.
+  - The 0.1 SOL test's "−0.08 to +0.02 SOL" over 10 claims: +0.02 first in the next block to +0.19 level with the bot,
+    at OKTech's minimum bids.
+- **The live ladder** (each step after the last one's checks; about 1.6 first claims of 0.4 SOL+ a day now):
+  1. The 0.1 SOL landing test, 10 claims, about a week. Inside the standing yes; waits for the owner's yes and the
+     sniper made on OKTech's page.
+  2. 2 SOL a claim, about 20 claims, about two weeks. The owner's yes.
+  3. 5 SOL, about 20 claims, about two weeks. The owner's yes.
+  4. 10 SOL from about week 5–6, about 60 claims over 5–6 weeks, a −20 SOL daily stop. The owner's yes.
+  5. 15 and then 20 SOL only if step 4 shows the sellers do not answer our size.
+  - Steps 2–5 also wait for research track T2's market gates: at least 28 first claims of 0.4 SOL+ in the 14 days
+    before (22 now) and the claim bot's own real gross +15 % or more over them (−11.7 % now). Both fail today.
+- **For 3,000 $ a day.** Claims are one pot of about 1.6 claims a day: several claim bots split it, they do not multiply
+  it. At the last four weeks' rate the 10 SOL claim bot is about 115 $ of the 3,000; a September–October market would
+  make it about 335 $. The rest needs other bots, each proven at its own landing. No server yet: OKTech runs the claim
+  sniper, and `snipetech claims check` grades its buys from here.
+
+## 3 Dec, 11:45 (corrected 12:45; its money corrected again at 13:50, above): the owner's goal is 3,000 $ a day from many bots; claims come first, and at today's rate they make about 55–85 $ a day at best, about zero without their single best trade
 
 - **The owner (3 Dec ~11:40 UTC):** "we just need a bunch of bots to get to the goal of 3k per day, so first we start
   with claim bots, see if we can make 500$-1000$ off that then we keep going, until we have a bunch of servers full

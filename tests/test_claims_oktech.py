@@ -5,7 +5,7 @@ several snipers that all buy on a big claim."""
 import pytest
 
 from snipetech.claims.exits import FillTakeProfit, Ladder, Timer
-from snipetech.claims.landing import NEXT_BLOCK_FIRST
+from snipetech.claims.landing import CLAIM_BLOCK, NEXT_BLOCK_FIRST
 from snipetech.claims.oktech_plan import claim_snipers
 from snipetech.claims.plan import Layer, Plan, layers_from_bands
 from snipetech.oktech import PlannedSniper
@@ -35,6 +35,21 @@ def test_the_switches_with_no_known_api_name_are_named_for_the_app():
     text = " ".join(sniper.notes)
     assert "First Claim Only" in text and "Snipe Everything" in text
     assert "20 % slippage" in text or "slippage" in text
+
+
+def test_the_buy_tip_is_the_plans_own_unless_one_is_given():
+    plan = Plan("p", CLAIM_BLOCK, (Layer(0.4, 10.0, Timer(20)),), tip_sol=0.05)
+    (sniper,) = claim_snipers(plan)
+    assert sniper.config["tipAmount"] == 0.05
+    (sniper,) = claim_snipers(plan, tip=0.002)
+    assert sniper.config["tipAmount"] == 0.002
+
+
+def test_the_slippage_to_set_is_the_plans_own():
+    (sniper,) = claim_snipers(Plan("p", CLAIM_BLOCK, (Layer(0.4, 10.0, Timer(20)),), slippage=0.35))
+    assert any("slippage 35 %" in n for n in sniper.notes)
+    (sniper,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))))  # none named: the plan's 20 % limit
+    assert any("slippage 20 %" in n for n in sniper.notes)
 
 
 def test_a_timer_goes_out_as_a_sell_all_timer():

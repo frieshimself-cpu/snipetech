@@ -83,20 +83,26 @@ def test_the_landing_classes_of_track_t1(our_slot, ms, cls):
 
 
 def test_a_landing_is_valued_at_its_share_of_the_fronts_value():
-    # T1's checker (3 Dec): the bot-size plan on the test period, losses kept, 7.25 SOL a day at the front; 10 ms keeps
-    # 6.40, 25 ms 3.71, 60 ms 2.71; between two measured landings the value is read off the straight line.
+    # The corrected model (research run 2, 3 Dec; T1's landings rebuilt): the 10 SOL plan on the test period, 7.06 SOL
+    # a day at the front; 10 ms keeps 6.35, 25 ms 3.87; between two measured landings, the straight line.
     assert LC.value_share(0) == 1.0
-    assert LC.value_share(10) == pytest.approx(6.40 / 7.25)
-    assert LC.value_share(25) == pytest.approx(3.71 / 7.25)
-    assert LC.value_share(12.5) == pytest.approx((6.40 + 5.06) / 2 / 7.25)
+    assert LC.value_share(10) == pytest.approx(6.35 / 7.06)
+    assert LC.value_share(25) == pytest.approx(3.87 / 7.06)
+    assert LC.value_share(12.5) == pytest.approx((6.35 + 5.17) / 2 / 7.06)
     assert LC.value_share(None) == LC.value_share(20_000) < 0  # no claim found: later than 8 s, a loss
+
+
+def test_a_landing_anywhere_in_the_claims_block_keeps_about_a_third():
+    # The first curve (bot sizes, the sale formula's error, winners x 0.7) put the third at about 120 ms; corrected, a
+    # buy anywhere in the claim's 215 ms block keeps a third, the next blocks less.
+    assert LC.value_share(150) > 1 / 3 and LC.value_share(215) > 1 / 3 > LC.value_share(300)
 
 
 def test_the_test_is_judged_by_the_averaged_value_not_by_the_sixth_fastest_buy():
     # T1's checker: five at 5 ms and five at 100 ms keep about two thirds of the front (the 6-of-10 rule failed it);
     # six at 60 ms and four at 3 s keep under a third (the 6-of-10 rule called it go).
     g = LC.grade([5] * 5 + [100] * 5)
-    assert g["value_share"] == pytest.approx((7.24 + 2.55) / 2 / 7.25) and g["verdict"] == "go"
+    assert g["value_share"] == pytest.approx((7.06 + 2.91) / 2 / 7.06) and g["verdict"] == "go"
     g = LC.grade([60] * 6 + [3000] * 4)
     assert g["value_share"] < 1 / 3 and g["verdict"] == "fail"
 
@@ -109,7 +115,7 @@ def test_three_quarters_of_the_fronts_value_is_full_value():
 
 
 def test_a_result_near_a_mark_asks_for_ten_more_claims():
-    g = LC.grade([13] * 10)  # 77 % of the front: full value, but within 5 points of the three-quarter mark
+    g = LC.grade([14] * 10)  # 77 % of the front: full value, but within 5 points of the three-quarter mark
     assert g["verdict"] == "full value" and g["close_call"] and "10 more claims" in g["words"]
 
 
