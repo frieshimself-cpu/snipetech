@@ -50,3 +50,43 @@ def test_oktech_prints_the_settings_and_sends_nothing(capsys):
 def test_an_unknown_plan_is_an_error(capsys):
     assert cli.main(["claims", "oktech", "--plan", "no-such-plan"]) == 2
     assert "no-such-plan" in capsys.readouterr().err
+
+
+def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
+    """`snipetech claims check`: the landing test's buys, each in milliseconds after its claim, and the verdict so far
+    (read-only: the chain here is the tests' own)."""
+    from datetime import UTC, datetime
+
+    from snipetech.claims.events import FIRST_OR_NOTHING
+    from snipetech.solana.rpc import SolanaRpc
+
+    from .chain import Chain, claim, distribute, key, noise, swap
+
+    me, coin, pda, s = key("the test sniper"), key("a claimed coin"), key("its social fee address"), 480_000_100
+    chain = Chain()
+    chain.put(s - 300, distribute("payout", coin, pda, sol=0.8))
+    chain.put(s, *(noise(f"n{i}", key(f"x{i}")) for i in range(100)))
+    chain.put(s, claim("claim", key("a user"), pda, sol=0.8))
+    chain.put(s, *(noise(f"m{i}", key(f"y{i}")) for i in range(30)))
+    chain.put(s, swap("ours", me, coin, tokens=3_000_000_000, sol=0.1, priority=0.001, tip=0.002))
+    chain.put(s, swap("bot", FIRST_OR_NOTHING[0], coin, tokens=150_000_000_000, sol=20.0))
+    chain.put(s, *(noise(f"k{i}", key(f"z{i}")) for i in range(168)))
+
+    async def close():
+        return None
+
+    chain.close = close
+    monkeypatch.setattr(SolanaRpc, "from_config", classmethod(lambda cls, cfg: chain))
+    since = datetime.fromtimestamp(chain.ts(s) - 60, UTC).strftime("%Y-%m-%d %H:%M:%S")
+    assert cli.main(["claims", "check", "--wallet", me, "--since", since, "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    (row,) = out["rows"]
+    assert row["class"] == "A" and row["claim"]["linked"] and row["bots_after_us"] == [FIRST_OR_NOTHING[0]]
+    assert out["grade"]["verdict"] == "so far" and out["grade"]["within_25ms"] == 1 and out["wallet"] == me
+    assert cli.main(["claims", "check", "--wallet", me, "--since", since]) == 0
+    assert "1 of 10 buys so far" in capsys.readouterr().out
+
+
+def test_check_needs_a_start(capsys):
+    assert cli.main(["claims", "check", "--wallet", "x"]) == 2
+    assert "--since" in capsys.readouterr().err

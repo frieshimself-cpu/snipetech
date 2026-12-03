@@ -249,6 +249,23 @@ class SolanaRpc:
                 raise
         return None
 
+    async def get_block_signatures(self, slot: int) -> list[str] | None:
+        """A block's transaction signatures in the order it ran them, and nothing else (a block in full is a few
+        megabytes, this a few dozen kilobytes); None for a slot that has no block."""
+        try:
+            res = await self.call(
+                "getBlock",
+                [int(slot), {"encoding": "json", "transactionDetails": "signatures", "rewards": False,
+                             "maxSupportedTransactionVersion": self.max_tx_version,
+                             "commitment": self._block_commitment()}],
+                final=_NO_BLOCK_CODES,
+            )  # fmt: skip
+        except RpcError as exc:
+            if exc.code in _NO_BLOCK_CODES:
+                return None
+            raise
+        return list((res or {}).get("signatures") or []) if res else None
+
     async def get_slot_leaders(self, start_slot: int, limit: int) -> list[str]:
         """The validator that led each slot from `start_slot` on, `limit` of them (5,000 at most a request); a node
         answers only for epochs whose leader schedule it still holds."""

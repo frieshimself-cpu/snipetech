@@ -261,15 +261,92 @@ def token_move(name: str, sender: str, mint: str, *, tokens: int, to: str) -> di
     }  # fmt: skip
 
 
+PUMP_FEES = "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ"
+PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+CLAIM_AUTHORITY = "2sMrGNK8i36YRkF5WWCwnaUYuwDJhHe1g2xA8aPvhkjM"  # co-signs every social fee claim
+
+
+def _tx(name: str, keys: list[str], signers: int, ixs: list[tuple[str, list[str], bytes]], pre: dict, post: dict,
+        *, err: dict | None = None, fee: int = 5000, token_pre: list | None = None,
+        token_post: list | None = None) -> dict:  # fmt: skip
+    """A transaction in getTransaction's json shape: `keys` with the `signers` first, `ixs` as (program, accounts,
+    data), lamports before and after by account."""
+    at = {k: i for i, k in enumerate(keys)}
+    return {
+        "transaction": {"signatures": [sig(name)],
+                        "message": {"accountKeys": keys, "header": {"numRequiredSignatures": signers,
+                                                                     "numReadonlySignedAccounts": 0,
+                                                                     "numReadonlyUnsignedAccounts": 0},
+                                    "instructions": [{"programIdIndex": at[p], "accounts": [at[a] for a in accts],
+                                                      "data": b58encode(data), "stackHeight": None}
+                                                     for p, accts, data in ixs],
+                                    "recentBlockhash": key(f"blockhash {name}")}},
+        "meta": {"err": err, "status": {"Err": err} if err else {"Ok": None}, "fee": fee,
+                 "preBalances": [pre.get(k, 1_000_000) for k in keys],
+                 "postBalances": [post.get(k, pre.get(k, 1_000_000)) for k in keys],
+                 "preTokenBalances": token_pre or [], "postTokenBalances": token_post or [], "innerInstructions": [],
+                 "logMessages": [], "loadedAddresses": {"writable": [], "readonly": []},
+                 "computeUnitsConsumed": 30_000, "rewards": []},
+        "version": 0,
+    }  # fmt: skip
+
+
+def claim(name: str, recipient: str, pda: str, *, sol: float, v2: bool = False, err: dict | None = None) -> dict:
+    """A social fee claim as pump.fun's fee program runs it: `recipient` takes `sol` out of the social fee address
+    `pda`, co-signed by the claim authority. v1 (claim_social_fee_pda) moves the address's own lamports; v2
+    (claim_social_fee_pda_v2, quoted in wrapped SOL) moves wrapped SOL out of the address's token account."""
+    disc = bytes.fromhex("114df0863abc3595" if v2 else "e115fb85a11ec7e2")
+    data = disc + (4).to_bytes(4, "little") + b"user" + bytes([2])
+    glob, event = key("fee program global"), key("fee program event authority")
+    lam = round(sol * LAMPORTS)
+    ok = err is None
+    pre = {recipient: LAMPORTS, CLAIM_AUTHORITY: LAMPORTS, pda: 890_880 + (0 if v2 else lam)}
+    post = {recipient: pre[recipient] - 10_000 + (lam if ok and not v2 else 0),
+            pda: pre[pda] - (lam if ok and not v2 else 0)}  # fmt: skip
+    if not v2:
+        keys = [recipient, CLAIM_AUTHORITY, pda, glob, event, PUMP_FEES]
+        ix = (PUMP_FEES, [recipient, pda, glob, CLAIM_AUTHORITY, event, PUMP_FEES], data)
+        return _tx(name, keys, 2, [ix], pre, post, err=err, fee=10_000)
+    pda_wsol, rec_wsol = key(f"wsol account of {pda}"), key(f"wsol account of {recipient}")
+    keys = [recipient, CLAIM_AUTHORITY, pda, WSOL, pda_wsol, rec_wsol, SPL_TOKEN, ATA_PROGRAM, glob, SYSTEM, event,
+            PUMP_FEES]  # fmt: skip
+    ix = (PUMP_FEES, [recipient, pda, WSOL, pda_wsol, rec_wsol, SPL_TOKEN, ATA_PROGRAM, glob, CLAIM_AUTHORITY, SYSTEM,
+                      event, PUMP_FEES], data)  # fmt: skip
+
+    def bal(account: str, owner: str, raw: int) -> dict:
+        return {"accountIndex": keys.index(account), "mint": WSOL, "owner": owner, "programId": SPL_TOKEN,
+                "uiTokenAmount": _amount(raw, 9)}  # fmt: skip
+
+    return _tx(name, keys, 2, [ix], pre, post, err=err, fee=10_000,
+               token_pre=[bal(pda_wsol, pda, lam), bal(rec_wsol, recipient, 0)],
+               token_post=[bal(pda_wsol, pda, 0 if ok else lam), bal(rec_wsol, recipient, lam if ok else 0)])  # fmt: skip
+
+
+def distribute(name: str, mint: str, pda: str, *, sol: float) -> dict:
+    """pump.fun's distribute_creator_fees: a coin's creator fees paid out to its shareholders, here all of them to the
+    social fee address `pda`. It names the coin and the address, which is how a claim is tied to a coin."""
+    cranker, curve, sharing, vault, event = (key(f"{w} of {mint}") for w in
+                                             ("cranker", "curve", "sharing config", "creator vault", "event authority"))  # fmt: skip
+    keys = [cranker, mint, curve, sharing, vault, pda, SYSTEM, event, PUMP]
+    lam = round(sol * LAMPORTS)
+    pre = {cranker: LAMPORTS, vault: lam + 890_880, pda: 890_880}
+    post = {cranker: LAMPORTS - 5000, vault: 890_880, pda: 890_880 + lam}
+    ix = (PUMP, [mint, curve, sharing, vault, SYSTEM, event, PUMP, pda], bytes.fromhex("a572670079cef751"))
+    return _tx(name, keys, 1, [ix], pre, post)
+
+
 class Chain:
     """Blocks of transactions and the RPC that serves them. `put(slot, tx, ...)` appends to a block in the order the
-    block ran them. The RPC half has the methods `SolanaRpc` has and counts its calls."""
+    block ran them. The RPC half has the methods `SolanaRpc` has and counts its calls. `tx_index`: its
+    getSignaturesForAddress gives each transaction's place in its block (`transactionIndex`), as mainnet's nodes do."""
 
-    def __init__(self, t0: int = 1_794_502_800, slot0: int = 480_000_000, foreign_before: bool = True):
+    def __init__(self, t0: int = 1_794_502_800, slot0: int = 480_000_000, foreign_before: bool = True,
+                 tx_index: bool = True):  # fmt: skip
         self.t0, self.slot0 = t0, slot0
         self.blocks: dict[int, list[dict]] = {}
         self.calls: list[tuple] = []
         self.foreign_before = foreign_before  # getSignaturesForAddress takes any transaction as its `before`
+        self.tx_index = tx_index
         self.max_tx_version = 0
 
     def ts(self, slot: int) -> int:
@@ -312,7 +389,14 @@ class Chain:
             rows = [r for r in rows if (r[0], r[1]) < (at[0], at[1])]
         rows.sort(key=lambda r: (-r[0], -r[1]))
         return [{"signature": tx["transaction"]["signatures"][0], "slot": s, "err": tx["meta"]["err"],
-                 "blockTime": self.ts(s), "memo": None, "confirmationStatus": "finalized"} for s, _i, tx in rows[:limit]]  # fmt: skip
+                 "blockTime": self.ts(s), "memo": None, "confirmationStatus": "finalized",
+                 **({"transactionIndex": i} if self.tx_index else {})} for s, i, tx in rows[:limit]]  # fmt: skip
+
+    async def get_block_signatures(self, slot: int) -> list[str] | None:
+        self.calls.append(("getBlockSignatures", slot))
+        if slot not in self.blocks:
+            return None
+        return [tx["transaction"]["signatures"][0] for tx in self.blocks[slot]]
 
     async def get_blocks(self, start_slot: int, end_slot: int) -> list[int]:
         self.calls.append(("getBlocks", start_slot, end_slot))

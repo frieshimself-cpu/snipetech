@@ -33,6 +33,9 @@ block's transaction count, and whether `8GRAFGxf…`, `Aq3hx2wx…` or `3nG9zBc6
 the claim: in the claim's block, (our index − the claim's index) × 215 ÷ the block's transactions; d blocks later, (the
 claim block's transactions − the claim's index) ÷ its transactions × 215 + (d − 1) × 215 + our index ÷ that block's
 transactions × 215 (215 ms a slot since October); a buy that never lands counts as later than 3 s.
+`snipetech claims check --wallet <the sniper wallet> --since "<start, UTC>"` reads all of it off the chain (read-only:
+the claim authority's signatures list every claim, the claim names the social fee address, the address's earlier payout
+names the coin) and gives each buy its milliseconds, its class (A within 25 ms … F) and the verdict below.
 - Full value: 6 or more of the 10 within 25 ms (today about the first 35 transactions after the claim).
 - Go: 6 or more within 60 ms (about the first 85 transactions): a third to three quarters of the plans' value.
 - Fail: fewer than 6 within 60 ms: no plan at its paper size.

@@ -1916,8 +1916,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", default="snipetech-rules.json")
 
     sp = cmd("claims", "the first-claim strategy: the named plans (plans), a plan scored on a claims file (score), "
-                       "a plan's OKTech ClaimSniper settings, printed and never sent (oktech)")  # fmt: skip
-    sp.add_argument("action", choices=["plans", "score", "oktech"])
+                       "a plan's OKTech ClaimSniper settings, printed and never sent (oktech), where the landing "
+                       "test's buys landed after their claims, read from the chain (check)")  # fmt: skip
+    sp.add_argument("action", choices=["plans", "score", "oktech", "check"])
+    sp.add_argument("--wallet", help="check: the test sniper's wallet (default: the operator's wallet in the config)")
+    sp.add_argument("--since", metavar="UTC", help="check: from this time, UTC (2026-12-03 12:00)")
+    sp.add_argument("--until", metavar="UTC", help="check: to this time, UTC (default: now)")
     sp.add_argument("--plan", help="a named plan (`snipetech claims plans`)")
     sp.add_argument("--claims", metavar="FILE", help="score: a snipetech-claims-1 file (.json or .json.gz)")
     sp.add_argument("--landing", choices=["claim-block", "next-block-first"],
@@ -3503,8 +3507,43 @@ def _told_to_stop() -> int:
     return TOLD_TO_STOP
 
 
+def _utc_ts(text: str) -> int:
+    """'2026-12-03 12:00' (or with a T, seconds, a zone) as a Unix time; a time without a zone is UTC."""
+    from datetime import UTC, datetime
+
+    when = datetime.fromisoformat(text.strip())
+    return int((when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp())
+
+
+def _claims_check(args, cfg: Config) -> int:
+    """`snipetech claims check`: each buy of the landing test placed behind its claim (claims.landing_check)."""
+    from .claims import landing_check as LC
+    from .solana.rpc import SolanaRpc
+
+    wallet = args.wallet or cfg.operator.wallet
+    if not wallet or not args.since:
+        print("check needs --since (and --wallet, or the operator's wallet in the config)", file=sys.stderr)
+        return 2
+    since, until = _utc_ts(args.since), (_utc_ts(args.until) if args.until else None)
+
+    async def go():
+        rpc = SolanaRpc.from_config(cfg)
+        try:
+            return await LC.check_wallet(rpc, wallet, since, until)
+        finally:
+            await rpc.close()
+
+    rows = asyncio.run(go())
+    verdict = LC.grade([r["ms"] for r in rows])
+    if args.json:
+        print(json.dumps({"wallet": wallet, "since": since, "until": until, "rows": rows, "grade": verdict}, default=str))
+    else:
+        print(LC.render(rows, verdict))
+    return 0
+
+
 def _claims(args, cfg: Config) -> int:
-    """`snipetech claims plans | score | oktech` (snipetech.claims)."""
+    """`snipetech claims plans | score | oktech | check` (snipetech.claims)."""
     import dataclasses
 
     from .claims.events import load_claims
@@ -3513,6 +3552,8 @@ def _claims(args, cfg: Config) -> int:
     from .claims.plan import daily_summary, score
     from .claims.plans import PLANS
 
+    if args.action == "check":
+        return _claims_check(args, cfg)
     if args.action == "plans":
         rows = [{"name": p.name, "landing": p.landing.name, "world": p.world, "max_rise": p.max_rise, "note": p.note,
                  "biggest_buy_sol": p.biggest_buy(),
