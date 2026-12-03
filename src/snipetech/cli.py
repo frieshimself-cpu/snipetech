@@ -1914,6 +1914,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = cmd("export", "write the rules file your sniper loads (verdicts, lists, sizes, exits)", json_flag=False)
     sp.add_argument("--out", default="snipetech-rules.json")
+
+    sp = cmd("claims", "the first-claim strategy: the named plans (plans), a plan scored on a claims file (score), "
+                       "a plan's OKTech ClaimSniper settings, printed and never sent (oktech)")  # fmt: skip
+    sp.add_argument("action", choices=["plans", "score", "oktech"])
+    sp.add_argument("--plan", help="a named plan (`snipetech claims plans`)")
+    sp.add_argument("--claims", metavar="FILE", help="score: a snipetech-claims-1 file (.json or .json.gz)")
+    sp.add_argument("--landing", choices=["claim-block", "next-block-first"],
+                    help="score: the landing to score at (default: the plan's own)")
+    sp.add_argument("--world", choices=["A", "C"],
+                    help="score: A as recorded; C without the snipers that only buy first where we land ahead of "
+                         "them (default: the plan's own)")  # fmt: skip
+    sp.add_argument("--from", dest="first_day", metavar="DAY", help="score: first day of the daily summary")
+    sp.add_argument("--to", dest="last_day", metavar="DAY", help="score: last day of the daily summary")
+    sp.add_argument("--tip", type=float, default=0.002, help="oktech: each buy's tip in SOL (OKTech's minimum 0.002)")
+    sp.add_argument("--priority", type=float, default=0.001, help="oktech: each buy's priority fee in SOL")
+    sp.add_argument("--max-buys", type=int, default=10, help="oktech: each sniper's cap on buys")
     return p
 
 
@@ -3487,6 +3503,71 @@ def _told_to_stop() -> int:
     return TOLD_TO_STOP
 
 
+def _claims(args, cfg: Config) -> int:
+    """`snipetech claims plans | score | oktech` (snipetech.claims)."""
+    import dataclasses
+
+    from .claims.events import load_claims
+    from .claims.landing import LANDINGS
+    from .claims.oktech_plan import claim_snipers
+    from .claims.plan import daily_summary, score
+    from .claims.plans import PLANS
+
+    if args.action == "plans":
+        rows = [{"name": p.name, "landing": p.landing.name, "world": p.world, "max_rise": p.max_rise, "note": p.note,
+                 "biggest_buy_sol": p.biggest_buy(),
+                 "layers": [{"min_claim_sol": x.min_claim, "buy_sol": x.buy_sol, "exit": x.exit.describe()}
+                            for x in p.layers]}
+                for p in PLANS.values()]  # fmt: skip
+        if args.json:
+            print(json.dumps({"plans": rows}))
+        else:
+            for r in rows:
+                print(f"{r['name']}: {r['note']}")
+                for x in r["layers"]:
+                    print(f"    {x['buy_sol']:g} SOL on claims of {x['min_claim_sol']:g} SOL or more, sold {x['exit']}")
+        return 0
+    if args.plan not in PLANS:
+        print(f"no plan named {args.plan!r}: the plans are {', '.join(sorted(PLANS))}", file=sys.stderr)
+        return 2
+    plan = PLANS[args.plan]
+    if args.action == "oktech":
+        snipers = claim_snipers(plan, tip=args.tip, priority=args.priority, max_buys=args.max_buys, cfg=cfg)
+        rows = [{"name": s.name, "external_id": s.external_id, "config": s.config, "summary": s.summary, "notes": s.notes}
+                for s in snipers]  # fmt: skip
+        if args.json:
+            print(json.dumps({"plan": plan.name, "snipers": rows, "sent": False}))
+        else:
+            for r in rows:
+                print(f"{r['name']}\n" + "".join(f"  {line}\n" for line in r["summary"] + r["notes"]))
+                print(json.dumps(r["config"], indent=1))
+            print("nothing was sent: these are the settings to create in OKTech, after the owner's yes for that step")
+        return 0
+    if not args.claims:
+        print("score needs --claims FILE", file=sys.stderr)
+        return 2
+    if args.landing:
+        plan = dataclasses.replace(plan, landing=LANDINGS[args.landing])
+    if args.world:
+        plan = dataclasses.replace(plan, world=args.world)
+    claims = sorted(load_claims(args.claims), key=lambda c: c.time)
+    rows = [{"key": c.key, "time": c.time, "claim_sol": c.claim_sol, "sol": score(plan, c)} for c in claims]
+    bought = [r for r in rows if r["sol"] is not None]
+    first = args.first_day or (claims[0].time[:10] if claims else None)
+    last = args.last_day or (claims[-1].time[:10] if claims else None)
+    summary = daily_summary([(r["time"], r["sol"]) for r in bought], first, last) if first and last else {}
+    if args.json:
+        print(json.dumps({"plan": plan.name, "landing": plan.landing.name, "world": plan.world, "claims": rows,
+                          "bought": len(bought), "summary": summary}))  # fmt: skip
+        return 0
+    print(f"plan {plan.name} at '{plan.landing.name}', world {plan.world}: {len(bought)} of {len(rows)} claims bought")
+    if summary:
+        print(f"  {summary['first_day']} to {summary['last_day']}: {summary['total']:+.2f} SOL, "
+              f"{summary['mean']:+.2f} a day, {summary['up']} days up, {summary['down']} down, worst {summary['worst']:+.2f}, "
+              f"{summary['weeks_up']} of {summary['weeks']} weeks up")  # fmt: skip
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from .infra import nightly
 
@@ -3523,6 +3604,8 @@ def _main(args) -> int:
     if args.rpc:
         cfg.rpc.http_url = args.rpc
     _apply_overrides(cfg, args)
+    if args.cmd == "claims":
+        return _claims(args, cfg)
     if args.cmd == "doctor" and args.settings:
         from .config import settings_drift
 

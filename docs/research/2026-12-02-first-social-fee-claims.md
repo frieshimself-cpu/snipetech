@@ -634,6 +634,16 @@ it has seen (about 25 SOL). So the sizes below stop at the bot's own. The pool's
 changed no pick. Take-profit stops working at big sizes. Our own buy lifts the price, so +10 % above our price is rarely
 reached in 10 to 20 s. For big buys a timed sale is better: all at 20 s, or the bot's 10 pieces.
 
+**Correction, 3 Dec about 11:40 UTC: the bot's 10 pieces are not better; sell everything at 20 s.** The model's sale
+formula (`szlib.value`) held our SOL in the pool at zero once the sales had taken out more than the stake, so every
+piece sold after the stake was back was paid as if the stake were still in the pool. A sale in one go (a timer) is not
+touched; a sale in parts (the bot's 10 pieces, the two-stage take-profits) on a coin that ran was scored too high, by up
+to 12.5 SOL on one 25 SOL buy. The repo's `snipetech.claims` package reproduces every number of this section exactly
+with the old formula, and gives these with the fix: the bot's sizes with the 10 pieces on claims of 10 SOL+ in the
+claim's block make +7.71 SOL a day on September–2 December (first given as +8.51) and +12.25 on April–August (first
+given as +13.94), November +68 (first given as +82); sold all at 20 s, +7.97 and +13.12, November +69. 25 SOL on every
+claim sold at 20 s, the small plan, and everything first in the next block are unchanged (one sale each).
+
 Three plans, picked on April–August, checked on September–2 December, if our buy is first and those three snipers do
 not buy after it (all at the rule's 20 % limit and 3 % round trip):
 
@@ -641,7 +651,7 @@ not buy after it (all at the rule's 20 % limit and 3 % round trip):
 |---|---|---|---|---|---|
 | small and steady: 1/2/5/10 SOL by claim, all sold at +10 % from our price | the claim's block | +1.19 SOL a day | +1.08 a day; 66 days up, 12 down; worst day −1.5 | +11 | −3.9 |
 | | first in the next block | +0.35 | +0.68; 59 up, 9 down; worst −1.5 | +5 | −2.8 |
-| the bot's sizes: 10/15/20/25 SOL by claim, sold at 20 s (claims of 10 SOL+ in the claim's block: the bot's 10 pieces) | the claim's block | +13.94 | +8.51; 59 up, 19 down; worst −12.6; 14 weeks of 14 up | +82 | −3.3 |
+| the bot's sizes: 10/15/20/25 SOL by claim, all sold at 20 s (corrected 3 Dec 11:40: first given with the bot's 10 pieces on claims of 10 SOL+, +13.94, +8.51 and +82, a formula error) | the claim's block | +13.12 | +7.97; 60 up, 18 down; worst −15.8; 14 weeks of 14 up | +69 | −3.2 |
 | | first in the next block | +4.01 | +4.47; 54 up, 14 down; worst −15.8; 12 weeks of 14 up | +18 | +6.0 |
 | 25 SOL on every claim, sold at 20 s | the claim's block | +14.81 | +9.07; 60 up, 18 down; worst −15.8; 13 weeks of 14 up | +76 | −3.3 |
 | | first in the next block | +4.64 | +5.32; 52 up, 16 down; worst −15.8; 11 weeks of 14 up | +22 | +7.6 |
@@ -649,7 +659,7 @@ not buy after it (all at the rule's 20 % limit and 3 % round trip):
 **What it means.**
 - The most money per claim, in the model and in the real bot's fills, comes from buying big where the claim is big
   and selling on a timer: 10 SOL on a claim under 1 SOL up to 25 SOL on a claim of 10 SOL or more, all sold within 20
-  s. At about 70 % of the model, that is about +6 SOL a day in the claim's block and +3 first in the next on the
+  s (corrected: all at 20 s, no pieces). At about 70 % of the model, that is about +6 SOL a day in the claim's block and +3 first in the next on the
   September–December average. In November it is about +2 and +0.4 a day. It loses on about 1 day in 5 in the claim's
   block (19 of 93) and 1 in 7 first in the next (14 of 93). Its worst days are −13 to −16 SOL (−20 on April–August
   with 25 SOL on every claim). The first day after the study had 4 such buys; 1 made money.

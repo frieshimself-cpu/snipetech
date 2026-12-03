@@ -16,11 +16,18 @@ first on the server's recording and only then run live in capped batches.
   claim's block (not +3.17) and +0.68 first in the next (not +1.58); 12 and 9 losing days of 93 (not 5); the first day
   after the study −3.9 and −2.8 SOL (not +12.6 and +10.3).
 - **The best size follows the claim, like the bot's own:** 10, 15, 20 and 25 SOL for claims of 0.4–1, 1–3, 3–10 and
-  10+ SOL. Sell everything at 20 s (on claims of 10 SOL+ in the claim's block, 10 pieces from 3 s to 21 s, as the bot
-  does). Take-profit stops working at these sizes: our own buy lifts the price, so +10 % above it is rarely reached.
-- **On paper, September to 2 December:** +8.51 SOL a day in the claim's block (59 days up, 19 down, worst −12.6, all
-  14 weeks up); +4.47 first in the next block (54 up, 14 down, worst −15.8, 12 weeks of 14 up). November: +82 and +18
-  SOL. The first day after the study: −3.3 and +6.0 SOL (1 buy of 4 and 1 of 3 up).
+  10+ SOL. Sell everything at 20 s (first written: on claims of 10 SOL+ in the claim's block, 10 pieces from 3 s to
+  21 s, as the bot does; corrected 3 Dec 11:40, the pieces only looked better through a formula error, see below).
+  Take-profit stops working at these sizes: our own buy lifts the price, so +10 % above it is rarely reached.
+- **On paper, September to 2 December:** +7.97 SOL a day in the claim's block (first given as +8.51; 60 days up, 18
+  down, worst −15.8, all 14 weeks up); +4.47 first in the next block (54 up, 14 down, worst −15.8, 12 weeks of 14 up).
+  November: +69 (first given as +82) and +18 SOL. The first day after the study: −3.2 and +6.0 SOL (1 buy of 4 and 1
+  of 3 up).
+- **Correction, 3 Dec 11:40 UTC (the sale formula):** the model's sale formula held our SOL in the pool at zero once a
+  sale in parts had taken the stake back, and paid every later part too much. One-sale exits (a timer) are untouched;
+  the bot's 10 pieces and two-stage take-profits were scored too high (up to 12.5 SOL on one 25 SOL buy). With the fix,
+  the 10 pieces make less than one sale at 20 s (+7.71 against +7.97 a day). Found by the repo's new
+  `snipetech.claims` package, which reproduces the old numbers exactly with the old formula.
 - **Reality factor:** the model, put in the bot's own place, gives 1.4 times what the bot really made (same claims,
   same sizes). So expect about 70 %: about +6 and +3 SOL a day on September–December, about +2 and +0.4 in November.
   The real bot's own edge fell to +7 % in November and +2 % in December, before its fees.
