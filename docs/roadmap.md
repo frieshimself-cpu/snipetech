@@ -6,6 +6,29 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 21:55: run 5's early numbers (not yet checked); run 6 looks for a filter that picks the claims that make money (the sections below still hold)
+
+- **Run 5, not yet checked: the claims the study missed pay.**
+  - **The claims.** There are 646 first claims of 0.4 SOL+ from April to 3 Dec. The study had 93 of them missing and 15
+    tied to the wrong coin. Most are quiet coins, and fee accounts fed by several coins.
+  - **Last 4 weeks.** Priced on all of them, claims-10 makes +8.35 SOL a day instead of +1.78. That is under the coin rule
+    the claim bots follow; under the study's coin rule it is +5.15. Sellers dumping into our buy: +6.77 / +3.94 instead
+    of +0.66.
+  - **1 Sep – 2 Dec:** +9.06 a day instead of +5.25.
+  - **It rests on a few claims.** Without the best 10, the last 4 weeks make +0.42 a day.
+  - Its checker is running.
+- **The owner (21:41 UTC):** "Yeah but listen you have to find a way to properly filter which claims make money".
+  - **Research run 6 searches again, on the complete list.** All paper.
+  - **What is new since the old search of about 97,000 rules:**
+    - the quiet coins and multi-coin fee accounts it never saw;
+    - new columns: how quiet the coin was, how its fee account is built, and the claim against the coin's size;
+    - rules judged in SOL a day, including rules that only cut the bad days;
+    - a 200-shuffle check against luck;
+    - coin-level rules that OKTech could run through a small watcher keeping its coin list (claimMintAddresses) up to date.
+  - **The honest bar.** Most kinds of claim pay on average. So a filter adds SOL a day only by skipping the claims that
+    lose on average.
+- **Unchanged:** no live trading; the 0.1 SOL landing test waits for the owner's yes.
+
 ## 3 Dec, 20:50: run 4 complete and checked: every way around claims-10 loses; run 5 is pricing the claims the study missed (the sections below still hold)
 
 - **Holding past 2 minutes: dead (checked).** A 60-minute hold makes −4.57 SOL a day on September – 2 December, against

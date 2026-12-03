@@ -26,7 +26,25 @@ DEPLOYS: only when `remote jobs` shows no lab, qualify, research search, rescore
 
 LIVE RUNS THAT END (since the audit of 22 Nov; docs/live-recipe.md, "The ends of a live run", has the rules): a run started with `remote run oktech cycle` or `remote run oktech guard` is a job and dies with a restart of the machine. When such a run is over, however it ended, the server's round stops its snipers once the wallet holds nothing of ours (two readings, and no buy on the tape they did not show; since the audit's third round, 23 Nov, none on the chain either, and a transaction the node cannot serve yet holds the stops a round; since 23 Nov 14:3x the owner's own coins beyond doubt are no holding, as for /stop, strays still are, and beside an owner's coin a sniper with no fee record keeps running); while a coin of ours is held it names them to the owner with /sell, and the book and the live tests add nothing beside them until then (operator/leftovers.py, operator/leftovers.json; the round's log says `leftovers: ...`). So after a restart or a kill during a live run, read operator/leftovers.json and `oktech status` before starting anything, and leave the stopping to the round: it stops them once the wallet holds nothing (a stopped sniper strands its coin, CLAUDE.md rule 1). A new run started on snipers OKTech reads armed already (a dead run left them so) reads the wallet twice and looks for a buy on its way before its start stops them, and may refuse ("Start the run again in a minute"): start it again, never with --ignore-mint for that coin. `remote run oktech guard` gets its `--max-minutes` plus 25 minutes as its job limit (the 15-minute watch at its end and 10 over) and refuses to start under a limit shorter than its minutes plus that watch; `remote run oktech cycle` sets its limit from its flags as before.
 
-STATE (3 Dec 20:50 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 20:15 (below). RESEARCH RUN 4 IS COMPLETE AND CHECKED: nothing beats claims-10 (docs/research/2026-12-02-first-social-fee-claims.md, "Ways around the race with the claim bots"; docs/roadmap.md 20:50).
+STATE (3 Dec 21:55 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 20:50 (below). RUN 5'S EARLY NUMBERS ARE IN BUT NOT YET CHECKED; RUN 6 (A FILTER FOR THE CLAIMS THAT MAKE MONEY) HAS STARTED (docs/roadmap.md 21:55).
+- **Run 5 (wf_7a35b056-3e5): track W0's numbers.**
+  - **The claims.** W0 lists 646 first claims of 0.4 SOL+ (April – 3 Dec). The study had 93 of them missing and 15 tied to another coin; 8 came after its data ended.
+  - **claims-10 priced on all of them, model case.** Under the claim bots' coin rule (the biggest payer in the claim's transaction, "TXBIG"): test (1 Sep – 2 Dec) +9.06 against +5.25 SOL a day, last 28 days +8.35 against +1.78. Under the study's coin rule ("LAST"): +6.76 and +5.15.
+  - **Mixed case, last 28 days:** +6.77 (TXBIG) and +3.94 (LAST), against +0.66.
+  - **It rests on a few claims.** Without the best 10, TXBIG's last 28 days fall to +0.42 a day.
+  - **The forward day (2–3 Dec):** −0.38 a day on 5 claims, too few to trust.
+  - **Not yet checked.** Its checker, W0-verify, started at 21:46. The owner was told at ~21:36 that these numbers are not yet checked: +5 to +8, +1.9 without the best 5, +0.4 without the best 10.
+- **Dune's credits are spent** (402, "extra credits limit is 0"). The tracks read the public Solana node instead. The owner was told no top-up is needed.
+- **The owner (3 Dec 21:41 UTC):** "Yeah but listen you have to find a way to properly filter which claims make money".
+- **Research run 6 started at ~21:50 UTC.** Workflow wf_d95773ee-b2d; brief in the session scratchpad's dune/BRIEF_X.md; tracks in dune/tracks/X0–X3, X2-verify and X3-verify.
+  - X0: what OKTech can run as a filter, and a watcher that keeps claimMintAddresses up to date.
+  - X1: every pre-buy column for all 646 claims under both coin rules, with new columns for quiet coins and multi-coin fee accounts.
+  - X2: skip and keep rules, with a 200-shuffle chance check.
+  - X3: scores, risk filters and which coin to buy.
+  - Each rule is checked independently.
+- **Unchanged:** no live trading. The 0.1 SOL test still waits for the owner's yes (asked again at 21:36).
+
+STATE (3 Dec 20:50 UTC), ON TOP OF 3 Dec 20:15 (below). RESEARCH RUN 4 IS COMPLETE AND CHECKED: nothing beats claims-10 (docs/research/2026-12-02-first-social-fee-claims.md, "Ways around the race with the claim bots"; docs/roadmap.md 20:50).
 - V3 (hold longer) is dead, confirmed with corrections: a 60-minute hold makes -4.57 against +5.25 SOL a day on test; August's five 24x-289x coins were the only reason it ever looked good. Half at 20 s plus a 10 % trailing stop on the rest ties claims-10 (+0.01 a day), but it sells the second half at a median 31 s, so it is not a hold.
 - V4 (trade when it works) is dead, confirmed with corrections. If the paper-score alarm is built, its score must be fixed in advance: a mixed-case score would have stopped trading on 11 Nov and cost 0.50 SOL a day on test. In the mixed case on test, 5 / 10 / 15 SOL make +2.65 / +3.40 / +2.92 a day, so 10 SOL stays.
 - Open: research run 5 (wf_7a35b056-3e5, tracks W0 and W0-verify) is pricing the 97 unpriced first claims. Nothing live; the 0.1 SOL test still waits for the owner's yes.
