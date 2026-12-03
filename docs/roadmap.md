@@ -6,7 +6,30 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 08:30: the best buy per claim is big and sold on a timer; correction: the claim bot only buys when it is first
+
+- **The owner:** "Now find most optimal buy amount and sell amount and adjust it to each specific thing. So it does
+  most optimal per specific token" (`research/2026-12-02-first-social-fee-claims.md`, "The buy amount and the sale for
+  each claim"). Paper only; nothing runs live.
+- **Correction to 08:10 (below):** the claim bot (about 20 SOL a claim) bought first in 113 of its 115 buys and almost
+  never buys behind someone. The +10 % numbers counted on it buying after us. Without it: +1.08 SOL a day in the
+  claim's block (not +3.17) and +0.68 first in the next (not +1.58); 12 and 9 losing days of 93 (not 5); the first day
+  after the study −3.9 and −2.8 SOL (not +12.6 and +10.3).
+- **The best size follows the claim, like the bot's own:** 10, 15, 20 and 25 SOL for claims of 0.4–1, 1–3, 3–10 and
+  10+ SOL. Sell everything at 20 s (on claims of 10 SOL+ in the claim's block, 10 pieces from 3 s to 21 s, as the bot
+  does). Take-profit stops working at these sizes: our own buy lifts the price, so +10 % above it is rarely reached.
+- **On paper, September to 2 December:** +8.51 SOL a day in the claim's block (59 days up, 19 down, worst −12.6, all
+  14 weeks up); +4.47 first in the next block (54 up, 14 down, worst −15.8, 12 weeks of 14 up). November: +82 and +18
+  SOL. The first day after the study: −3.3 and +6.0 SOL (1 buy of 4 and 1 of 3 up).
+- **Reality factor:** the model, put in the bot's own place, gives 1.4 times what the bot really made (same claims,
+  same sizes). So expect about 70 %: about +6 and +3 SOL a day on September–December, about +2 and +0.4 in November.
+  The real bot's own edge fell to +7 % in November and +2 % in December, before its fees.
+- **Next:** the 0.1 SOL landing test first (where we land; whether the bot still buys after a small buy of ours), then
+  size steps of 1, 5 and 10 SOL, each with the owner's yes, watching whether the other buyers still come.
+
 ## 3 Dec, 08:10: no claims rule wins every day; selling at +10 % makes losing days rare and every week since September positive
+
+**Corrected at 08:30 (above): these numbers count on the claim bot buying after our buy, which it almost never does.**
 
 - **The owner:** "Yeah so find a strategy that makes money everyday with the claims"
   (`research/2026-12-02-first-social-fee-claims.md`, "Making money every day"). Paper only; nothing runs live.

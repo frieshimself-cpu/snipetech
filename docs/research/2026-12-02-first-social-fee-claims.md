@@ -3,6 +3,15 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 08:30 UTC (owner: "find most optimal buy amount and sell amount ... per specific token"), with a
+correction.** The claim bot almost never buys when someone has bought before it (113 of its 115 buys came first). The
+"+10 %" numbers below counted on it buying after our buy. Without that, they are +1.1 SOL a day in the claim's block
+and +0.7 first in the next (not +3.2 and +1.6), and the first day after the study lost about 3 to 4 SOL. The most money
+per claim comes from sizing like the real bot: 10, 15, 20 and 25 SOL for claims of 0.4–1, 1–3, 3–10 and 10+ SOL, sold
+within 20 s. On paper that is about +6 SOL a day (claim's block) and +3 (next block) on September–December, at the 70 %
+the model got right against the bot's real fills, but about +2 and +0.4 in November, with 1 losing day in 5 and worst
+days of −13 to −16 SOL. Section "The buy amount and the sale for each claim".
+
 **Update, 3 Dec about 08:00 UTC (owner: "find a strategy that makes money everyday with the claims"): no rule makes
 money every single day, but selling at +10 % (else at 10 s) instead of always at 10 s makes losing days rare.** Since
 September it lost on 5 days of 93 instead of 15 (buying in the claim's block) and 5 instead of 13 (first in the next
@@ -520,6 +529,10 @@ trades from Dune), `fwd_score.py`, `fwd_trend.py`, data in `dune/fwd/`; about 7 
 
 ## Making money every day (owner, 3 Dec morning: "find a strategy that makes money everyday with the claims")
 
+**Corrected later the same morning (next section): the numbers here count on the claim bot buying after our buy, which
+it almost never does when someone is ahead of it. Without it, the +10 % rule makes +1.1 and +0.7 SOL a day with 12 and
+9 losing days of 93, and the first day after the study lost about 3 to 4 SOL.**
+
 **No rule found makes money on every single day, but one change makes losing days rare: since September it lost on 5
 days of 93 and made money in every one of 14 weeks.** The change is the sale. The buys stay the rule's (first claims of
 0.4 SOL or more, 1, 2, 5 or 10 SOL by the claim's size, the buy refused 20 % above the claim's price). The coin is sold
@@ -577,6 +590,81 @@ everything, sell-all timer 10 s. It measures both unknowns at once: where the bu
 sells. It needs the owner's yes and somewhere to run (no server since 26 Nov). Scripts: the scratchpad's
 `dune/ev_daily.py` (days and weeks), `ev_base.py`, `ev_exits.py`, `ev_repeat.py`, `ev_more.py`, `ev_month.py`,
 `ev_tp.py`, `ev_tp2.py`, `ev_final.py` (the table), `fwd_exit.py` (the first day after); no new Dune credits.
+
+## The buy amount and the sale for each claim (owner, 3 Dec morning: "find most optimal buy amount and sell amount and adjust it to each specific thing")
+
+**First, a correction to the section above.** Its numbers count on the claim bot (`8GRAFGxf…`, about 20 SOL a claim)
+still buying after our buy. It almost never does when someone buys before it. Since August it bought 115 claims of
+0.4 SOL or more: in 113 of them nobody bought between the claim and its buy. Where another buyer got in first, it
+bought after them 2 times in 110. In 43 of the 87 big claims (3 SOL or more) it skipped, the first buy came in the
+claim's own block, often earlier than the bot's usual place (a median 88 transactions after the claim), and anything
+from dust to 15 SOL. Of 384 wallets with 5 or more claim buys, two others behave the same: `Aq3hx2wx…` (27 of its 29
+buys first) and `3nG9zBc6…` (25 of 27). Taking those three out whenever their buy would come after ours, and with
+OKTech's take-profit measured from our own buy price (as OKTech does), the "+10 %" rule of the section above makes:
+
+| landing | September–2 December, as written above | if those three do not buy after us |
+|---|---|---|
+| the claim's block | +3.17 SOL a day, 73 days up, 5 down | +1.08 SOL a day, 66 up, 12 down |
+| first in the next block | +1.58 SOL a day, 63 up, 5 down | +0.68 SOL a day, 59 up, 9 down |
+| the first day after the study | +12.58 and +10.26 SOL | −3.94 and −2.78 SOL |
+
+In the claim's block, 51 of the 238 buys had the bot buying after ours, and they made +200 of the +295 SOL. Whether the
+bot really skips a coin after a small buy of ours cannot be seen in the history; the 0.1 SOL test would show it.
+
+**The other buyers keep coming after a big first buy.** On claims of 3 SOL or more, after a first buy of 20 SOL or
+more (52 claims: 36 by the bot, 16 by others), the other wallets bought a median 48 SOL in the next 10 s. After a first
+buy under 0.5 SOL, they bought 26 SOL. Only 3 % of the buying after the bot came from wallets that buy only when the bot
+does. So a bigger buy of ours takes a bigger share of what they bring.
+
+**The real bot shows what big buys do (its own fills, no model).** It sizes by the claim: a median 10 to 15 SOL on
+claims under 1 SOL, 15 to 20 on 1 to 3 SOL, 20 to 25 on 3 to 10 SOL, and 25 SOL on 10 SOL or more. It sells in 10
+pieces of about 10 %, the first 3 s after its buy, then about every 2 s, all of it by 30 s. Before its fees and tips it
+made, by claim size: +11 % to +13 % (under 1 SOL), +16 % to +23 % (1 to 3), +38 % (3 to 10, pools under 75 SOL), +87 %
+to +125 % (10 or more on the bonding curve) and +29 % (10 or more, graduated). By month: +57 % in August, +31 %
+September, +37 % October, +7 % November, +2 % December (4 claims).
+
+**The model checked against the bot.** Put in the bot's exact place, with its size and its sale times, the model gives
++615, +176, +296, +43 and +4 SOL for August to December. The bot really made +435, +123, +210, +20 and +1 SOL. Claim by
+claim the two move together (correlation 0.98, the median claim 2 % higher in the model), but in total the model says
+about 1.4 times what the bot got. The figures below are the model's; expect about 70 % of them.
+
+**What the model finds per claim.** A bigger buy always makes more in the model, up to the largest size tried (30 SOL).
+It assumes the other buyers still buy the same after ours, which the history supports only up to the first-buy sizes
+it has seen (about 25 SOL). So the sizes below stop at the bot's own. The pool's depth (how much SOL is in the pool)
+changed no pick. Take-profit stops working at big sizes. Our own buy lifts the price, so +10 % above our price is rarely
+reached in 10 to 20 s. For big buys a timed sale is better: all at 20 s, or the bot's 10 pieces.
+
+Three plans, picked on April–August, checked on September–2 December, if our buy is first and those three snipers do
+not buy after it (all at the rule's 20 % limit and 3 % round trip):
+
+| plan | landing | April–August | September–2 December | November | 2–3 Dec |
+|---|---|---|---|---|---|
+| small and steady: 1/2/5/10 SOL by claim, all sold at +10 % from our price | the claim's block | +1.19 SOL a day | +1.08 a day; 66 days up, 12 down; worst day −1.5 | +11 | −3.9 |
+| | first in the next block | +0.35 | +0.68; 59 up, 9 down; worst −1.5 | +5 | −2.8 |
+| the bot's sizes: 10/15/20/25 SOL by claim, sold at 20 s (claims of 10 SOL+ in the claim's block: the bot's 10 pieces) | the claim's block | +13.94 | +8.51; 59 up, 19 down; worst −12.6; 14 weeks of 14 up | +82 | −3.3 |
+| | first in the next block | +4.01 | +4.47; 54 up, 14 down; worst −15.8; 12 weeks of 14 up | +18 | +6.0 |
+| 25 SOL on every claim, sold at 20 s | the claim's block | +14.81 | +9.07; 60 up, 18 down; worst −15.8; 13 weeks of 14 up | +76 | −3.3 |
+| | first in the next block | +4.64 | +5.32; 52 up, 16 down; worst −15.8; 11 weeks of 14 up | +22 | +7.6 |
+
+**What it means.**
+- The most money per claim, in the model and in the real bot's fills, comes from buying big where the claim is big
+  and selling on a timer: 10 SOL on a claim under 1 SOL up to 25 SOL on a claim of 10 SOL or more, all sold within 20
+  s. At about 70 % of the model, that is about +6 SOL a day in the claim's block and +3 first in the next on the
+  September–December average. In November it is about +2 and +0.4 a day. It loses on about 1 day in 5 in the claim's
+  block (19 of 93) and 1 in 7 first in the next (14 of 93). Its worst days are −13 to −16 SOL (−20 on April–August
+  with 25 SOL on every claim). The first day after the study had 4 such buys; 1 made money.
+- These big plans barely need the bot to buy after us: with the bot left in, they make about the same (+8.4 and +4.4
+  a day). The small plan needs it: +2.9 and +1.4 with it, +1.1 and +0.7 without.
+- The small plan is steady but small: about +1 SOL a day at best, 1 losing day in 8.
+- Everything still hangs on where our buy lands, and on whether buyers behave the same with us in the bot's place. The
+  real bot's own edge fell to +7 % before fees in November and +2 % in December.
+- Order of steps: the 0.1 SOL landing test first. It shows where we land and whether the bot still buys after a small
+  buy of ours. Then steps up in size, each with the owner's yes: 1, 5, 10 SOL, watching whether the other buyers still
+  come. Anything above the standing 0.2 SOL needs that yes.
+- Scripts (scratchpad `dune/`): `sz_bot.py`, `sz_bot2.py`, `sz_bot3.py` (the bot buys only first), `sz_first.py` (the
+  three snipers), `sz_follow.py`, `sz_crowd.py` (the others keep coming), `sz_botsize.py` (the bot's sizes and sales),
+  `sz_calib.py` (the model against the bot), `szlib.py` (sales in three worlds; checked equal to `land()` on 9,810
+  cases), `sz_opt.py`, `sz_curve.py`, `sz_policy.py`, `sz_policy2.py`, `sz_final.py` (the table); no new Dune credits.
 
 ## Limits
 
