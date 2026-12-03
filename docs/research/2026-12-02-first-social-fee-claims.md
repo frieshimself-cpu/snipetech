@@ -3,6 +3,13 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 08:00 UTC (owner: "find a strategy that makes money everyday with the claims"): no rule makes
+money every single day, but selling at +10 % (else at 10 s) instead of always at 10 s makes losing days rare.** Since
+September it lost on 5 days of 93 instead of 15 (buying in the claim's block) and 5 instead of 13 (first in the next
+block), and made money in all 14 weeks. The days it cannot win are the days with nothing to buy (15 and 25 of 93). It
+gives up the rare coin that runs far: 7 % and 16 % less a day since September, about 40 % less in April–August, more in
+November and on the first day after the study. OKTech's sniper has the setting. Section "Making money every day".
+
 **Update, 3 Dec morning (owner: "Updates on how profitable it is"): still paying on paper, at a fifth to a quarter of
 October's pace; nothing runs live, so nothing was made or lost.** On the first day after the study (2 Dec 08:31 to 3 Dec
 07:35 UTC) the rule would have taken 6 claims: +1.7 SOL bought in the claim's own block (4 buys), +3.0 SOL first in the
@@ -510,6 +517,66 @@ lands in the claim's block or first in the next: later, it loses. Whether our bu
 only the 0.1 SOL OKTech test can say. Scripts and data: the scratchpad's `dune/fwd_pull.py` (claims, fee payments and
 trades from Dune), `fwd_score.py`, `fwd_trend.py`, data in `dune/fwd/`; about 7 Dune credits (about 947 of the trial's
 2,500 used in all).
+
+## Making money every day (owner, 3 Dec morning: "find a strategy that makes money everyday with the claims")
+
+**No rule found makes money on every single day, but one change makes losing days rare: since September it lost on 5
+days of 93 and made money in every one of 14 weeks.** The change is the sale. The buys stay the rule's (first claims of
+0.4 SOL or more, 1, 2, 5 or 10 SOL by the claim's size, the buy refused 20 % above the claim's price). The coin is sold
+as soon as it is 10 % above our buy, otherwise at 10 s. The model sells at the price at the end of the block after the
+one where the price first reaches +10 %, as a sale that reacts would land, not a resting order. OKTech's sniper has
+both settings: a take-profit stage (gain 10 %, sell 100 %) and the sell-all timer (10 s).
+
+**Why not every day: days with nothing to buy.** On 15 of the 93 days since September (buying in the claim's block) and
+25 (first in the next block) no claim qualified, or its price was already over the limit. On the days it trades, it
+made money on 93 to 94 % of them.
+
+Days up, days down, days with no trade, SOL a day and weeks up and down, all at the rule's size, 3 % round trip and our
+own push on the price counted. The level of 10 % was picked on April to August; September to 2 December is the check.
+
+| landing | sale | April–August (153 days) | September–2 December (93 days) |
+|---|---|---|---|
+| the claim's block | at 10 s (the rule so far) | up 85, down 19, no trade 49; +4.10 SOL a day; 18 weeks up, 1 down | up 63, down 15, no trade 15; +3.39; 14 up, 0 down (worst week +0.5) |
+| the claim's block | at +10 %, else 10 s | up 96, down 8; +2.32; 19 up, 0 down | up 73, down 5; +3.17; 14 up, 0 down (worst week +3.5) |
+| first in the next block | at 10 s | up 65, down 27, no trade 61; +1.06; 17 up, 2 down | up 55, down 13, no trade 25; +1.88; 13 up, 1 down (worst week −3.6) |
+| first in the next block | at +10 %, else 10 s | up 70, down 22; +0.64; 17 up, 2 down | up 63, down 5; +1.58; 14 up, 0 down (worst week +1.6) |
+
+- **November alone:** in the claim's block 21 days up, 2 down, +53.0 SOL (at 10 s: 18 up, 5 down, +35.1); first in the
+  next block 17 up, 2 down, +23.2 SOL (at 10 s: 13 up, 6 down, +9.5).
+- **The first day after the study** (2 Dec 08:31 to 3 Dec 07:35, never used to pick it): +12.58 SOL in the claim's
+  block, 4 buys of 4 up (at 10 s: +1.68, 2 of 4); +10.26 SOL first in the next block, 3 of 3 up (at 10 s: +3.00, 2 of
+  3). Four buys are far too few to prove anything; they agree with the history.
+- **The price of steadiness is the rare coin that runs far.** April to August made +2.32 SOL a day instead of +4.10 in
+  the claim's block, and +0.64 instead of +1.06 first in the next. Since September the cost is 7 % and 16 % a day. In
+  November and on the first day after the study the quick sale made more, because the new group of sellers now sells
+  into the claim bot's buy within seconds: taking +10 % at once beats waiting 10 s.
+- **How the level was picked.** Take profit at 5, 10, 15, 20, 30, 50 and 100 % against April–August. 5 % and 10 % had
+  the fewest losing days (7 and 8 of 153 in the claim's block, 24 and 22 first in the next); 10 % kept a little more
+  money. Higher levels keep more of the big runs and lose on more days (100 %: 18 losing days of 153 in the claim's
+  block). September–December agreed: 5 losing days of 93 at 10 % at either landing (5 %: 5 and 7).
+
+**Tried, not better.**
+- Selling in the block after the first buy of 5 SOL or more (in practice the claim bot's): about as steady (8 losing
+  days of 93 in the claim's block, 9 first in the next), but OKTech has no such setting.
+- Selling after a fixed 1 to 10 blocks, or with a trailing stop of 10 to 30 %: no better than 10 s.
+- More claims a day, to fill the empty days. **Big repeat claims** (an account claiming again after 0.4 SOL or more has
+  built up; about 25 a day since April) make nothing since September at any size: −1.3 % to +0.2 % a trade in the
+  claim's block, −1.4 % to +0.2 % first in the next, at 1 SOL (they made 0 to +4 % a trade in April–August between 1
+  and 10 SOL built up; it did not hold). **First claims of 0.1 to 0.4 SOL** make money on average at 1 SOL (+10 % a
+  trade in April–August, +2 % to +20 % since September) but win only about half the time. Added to the +10 % rule at
+  1 SOL, they filled 26 empty days of the history but added about as many losing days as winning ones (14 more up, 12
+  more down), for +0.03 to +0.05 SOL a day: left out.
+
+**Limits.** The take-profit sale is modelled as landing at the end of the block after the price reaches +10 %. If
+OKTech's take-profit sells later, the result moves toward the 10 s rows. Where our buy lands (in the claim's block,
+ahead of the bot in the next one, or behind it) is still unknown. The check periods are short: 93 days and one day.
+
+**What it means.** The version worth testing is the 0.1 SOL OKTech claim-sniper test already offered (playbook § 2e),
+with the take-profit added: 0.1 SOL a buy, first claims of 0.4 SOL or more, 20 % slippage, take profit at +10 % selling
+everything, sell-all timer 10 s. It measures both unknowns at once: where the buy lands and how fast the take-profit
+sells. It needs the owner's yes and somewhere to run (no server since 26 Nov). Scripts: the scratchpad's
+`dune/ev_daily.py` (days and weeks), `ev_base.py`, `ev_exits.py`, `ev_repeat.py`, `ev_more.py`, `ev_month.py`,
+`ev_tp.py`, `ev_tp2.py`, `ev_final.py` (the table), `fwd_exit.py` (the first day after); no new Dune credits.
 
 ## Limits
 

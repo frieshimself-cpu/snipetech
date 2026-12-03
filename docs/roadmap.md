@@ -6,6 +6,25 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 08:10: no claims rule wins every day; selling at +10 % makes losing days rare and every week since September positive
+
+- **The owner:** "Yeah so find a strategy that makes money everyday with the claims"
+  (`research/2026-12-02-first-social-fee-claims.md`, "Making money every day"). Paper only; nothing runs live.
+- **Every day is not possible:** on 15 to 25 of the 93 days since September no claim qualifies, so there is nothing to
+  win. On days it trades, the version below made money on 93 to 94 % of them.
+- **The steadiest version:** the same buys (first claims of 0.4 SOL or more, 1/2/5/10 SOL by claim, refused 20 % above
+  the claim price), sold at +10 %, else at 10 s. OKTech's sniper has both settings (take profit 10 %, sell all; 10 s timer).
+- **September to 2 December:** buying in the claim's block, 73 days up and 5 down, +3.17 SOL a day (the 10 s rule: 63
+  up, 15 down, +3.39); first in the next block, 63 up and 5 down, +1.58 (10 s: 55 up, 13 down, +1.88). All 14 weeks up
+  at both landings. November +53 and +23 SOL (10 s: +35 and +9.5). The first day after the study: +12.6 and +10.3 SOL,
+  every buy up (10 s: +1.7 and +3.0).
+- **The cost:** the rare coin that runs far. April–August, where the +10 % level was picked, made about 40 % less a day
+  than the 10 s rule, with 8 losing days of 153 instead of 19 in the claim's block (22 instead of 27 first in the next).
+- **Not better:** selling after the claim bot's buy (as steady, but OKTech has no such setting), fixed block counts,
+  trailing stops; big repeat claims and first claims under 0.4 SOL do not add steady days.
+- **Next:** the 0.1 SOL claim-sniper test with the take-profit added would measure the two unknowns (where our buy
+  lands, how fast the take-profit sells). It needs the owner's yes and somewhere to run.
+
 ## 3 Dec, morning: the first day after the study paid, from one trade; recent weeks run at a fifth to a quarter of October
 
 - **The owner:** "Updates on how profitable it is". Nothing runs live (no server; the 0.1 SOL OKTech test waits for the
