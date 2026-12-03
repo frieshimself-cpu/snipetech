@@ -3,6 +3,16 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 20:15 UTC (research run 4, half checked):**
+- **Getting in before the claim** does not beat the plan once checked. The "promising" passed on at 18:55 was wrong.
+- **Copying the winners** loses.
+- **Trading only when it works** loses. Its check is running.
+- **Holding longer** is still running.
+- **One claim in six was never priced.** The checker found that the study never priced 97 of 642 first claims of 0.4 SOL+,
+  mostly quiet coins and fee accounts fed by several coins. The few it rebuilt made money. Research run 5 prices them all.
+
+See the section "Ways around the race with the claim bots".
+
 **Update, 3 Dec about 19:45 UTC (research run 3, checked):** nothing OKTech can run beats the plan below: no buy size,
 exit, filter or rule for one kind of claim. The first seconds after the buy predict the outcome, but selling early on
 them loses. A later sale (about 22 s instead of 20 s) is a lead for the live fills, not a finding. See the section "Buy
@@ -906,6 +916,125 @@ stacked claim snipers set by claim size. All lose to claims-10 on the later mont
 
 **The first day after the study (2–3 Dec), corrected.** claims-10 would have bought 5 claims: −0.36 SOL (model), −4.73
 (mixed). The −1.38 quoted above left out the 2 Dec 09:58 claim (+1.02).
+
+## Ways around the race with the claim bots (research run 4, 3 Dec evening; owner: "okay so how do we make this profitable think outside the box and learn and figure it out")
+
+Run 4 tested four ideas. Each was rebuilt by an independent checker. The model, splits and judging are those of the
+section above.
+
+Status at 20:15 UTC:
+- V1 and V2 are checked.
+- V4 is done; its check is running.
+- V3 (holding longer than 2 minutes) is still running.
+
+The subagents could not write report files, so each track's findings are in the workflow's returned output and in its
+saved `.txt` files (scratchpad `dune/tracks/V1` to `V4` and their `-verify` folders).
+
+**Getting in before the claim (V1): the timing is real, the money is not.**
+
+*The sign.* A wallet whose first transaction is under an hour old pushes a coin's waiting fees into a GitHub fee account
+that has never been claimed, taking it to 0.4 SOL or more.
+- A claim follows within 2 minutes in 74 % of such pushes on 12 Oct–4 Nov and 65 % on 5 Nov–2 Dec. These shares count every
+  false alarm.
+- The median gap from push to claim is 5.5 to 6 s.
+- In the test period, the pusher is the claimer in 213 of 260 claims.
+- The checker found nothing in the sign that is known only later.
+
+*What the track reported.* Buying 10 SOL in the second block after the push, beside claims-10, made +3.16 SOL a day
+(model) / +1.66 (mixed) over 5 Nov–2 Dec, against claims-10's +1.78 / +0.66. This was passed to the owner at about
+18:55 UTC as promising.
+
+*The check refutes it.* Two errors, both in the sign's favour:
+1. **False alarms were sampled.** The track looked up wallet age for only 115 of 287 false alarms (first window) and 115 of
+   335 (last 28 days), then scaled up. The checker fetched all of them (439 public-node calls). The last-28-day false
+   alarms cost −4.71 / −11.41 SOL, not +2.30 / −2.83.
+2. **Claims-10's own data misses first claims that the sign profits from** (next paragraph). The comparison credited the
+   sign with claims that claims-10 would also have bought.
+
+*Corrected result.* Sign plus claims-10 against claims-10 with those claims added (world A, as the track chose), SOL a day:
+
+| Window | Model: sign + claims-10 | Model: claims-10 | Model difference | Mixed: sign + claims-10 | Mixed: claims-10 | Mixed difference |
+|---|---|---|---|---|---|---|
+| 12 Oct–4 Nov | +9.21 | +7.96 | +1.24 (90 % range −0.09 to +2.62) | +5.34 | +4.87 | +0.48 (−0.83 to +1.71) |
+| 5 Nov–2 Dec | +3.84 | +4.01 | −0.17 (−1.65 to +1.17) | +2.19 | +2.61 | −0.42 (−1.87 to +0.86) |
+
+- Over 5 Nov–2 Dec: 13 days better and 9 worse; −4.7 SOL in all, and −26.8 SOL without the best 5 events.
+- On the 20 last-28-day claims both trade, the sign made +41.0 SOL against claims-10's +44.6 (model), and +29.3 against
+  +28.7 (mixed).
+- None of the 96 settings beats claims-10 over the last 28 days in both cases.
+- A different landing block does not help: −0.15 / −0.41 at block +1, down to −0.47 / −0.75 at block +12.
+- A gain survives only in world C, which assumes the claim bots skip a coin we bought seconds before the claim. That is
+  untested, and all of the gain comes from 5 events.
+- Not built.
+
+**The claims the study never priced (found by V1's check; research run 5 measures them).**
+
+*How they were lost.* The study priced 786 of the 991 first claims.
+- `events.sql` ties each claim to the coin of the last fee push before it.
+- `analyze.py` drops a claim whose coin had no trade in the 65 minutes before it.
+- On a fee account that collects from several coins, the claimer often pushes a dead coin last. The active coin that the
+  claim bots buy is then never priced. Coins that were quiet before their claim drop out as well.
+
+*How many.* Counted with each fee account's first crossing of 0.4 SOL, 97 first claims of 0.4 SOL+ were never priced,
+against 545 that were:
+
+| Period | Never priced |
+|---|---|
+| April–August | 44 |
+| 1 Sep–4 Nov | 39 |
+| 5 Nov–2 Dec | 14 (4 of them on 2 Dec after 08:30, in the forward window) |
+
+That is about one first claim in six.
+
+*What the rebuilt ones made.* The checker rebuilt claims-10 on the 7 of them that the sign fired on. Its method matched
+claims-10 to within 0.03 SOL on 56 claims both price.
+- 12 Oct–4 Nov: +24.08 SOL (model) / +21.92 (mixed) on 4 claims.
+- 5 Nov–2 Dec: +36.30 / +31.24 on 3 claims.
+
+If the rest are like these, the plan's last-four-week result (+1.78 / +0.66 a day) is understated. They may not be: run 2's
+T7 found 19 dropped claims of 0.4 SOL+ with no trade at all after the claim, where a buy only loses its costs. Research run
+5 (scratchpad `dune/BRIEF_W.md`, tracks `W0` and `W0-verify`) does three things, with a checker:
+- it finds which coin a claim sniper buys on a fee account with several coins;
+- it lists every first claim of 0.4 SOL+;
+- it prices claims-10 on all of them.
+
+**Learning from the winners (V2): dead. Checked: confirmed with corrections.**
+
+*Nobody around the claims is worth copying.* The money goes to wallets that held the coin before the claim, and to one
+fast bot (8GRAFG…).
+
+*Copying that bot.* A copy buying 10 SOL right behind it and selling at its first sale makes −0.12 / −0.80 / −1.05 SOL a day
+(train / test / last 28 days; 42 / 73 / 19 claims). Every version of the copy loses on test in all three seller cases.
+
+*The check found the copy was priced on only part of what it would trade.*
+- The bot also bought 70 coins that are not first claims in our files.
+- A copy of the 28 of those it bought in Oct–Nov loses 1.2 to 2.2 SOL each in the mixed case. The bot's own buy lifts the
+  price a median +145 % before the copy lands.
+- So a real copy loses more than the track's figures.
+
+*The bot's own record.* Aug–Oct +46.1 % on 1,704 SOL; Nov–Dec −0.4 % on 443 SOL.
+
+*Who sells into our first 20 s* (test, 238 claims):
+- 39.4 % bought after our landing;
+- 0.7 % bought after the claim but ahead of us;
+- 49.0 % bought in the hour before the claim;
+- 11.0 % held from earlier.
+
+So the mixed case is the right yardstick.
+
+*The track's "sell group".* Its record of −166.8 SOL is not a measured loss: 13 positions that never sold were counted as
+worthless. Valued at 24 h after each buy, it is about −28 SOL. That is still not positive, so it is not worth building.
+
+**Trading only when it works (V4): dead. Its check is running, so these numbers are not yet checked.**
+- **Standing aside after losses.** 216 rules were tried. Only 1 beat claims-10 on train, and it lost on test, in the last
+  28 days and on the forward day.
+- **Betting bigger after a good run.** It only looked better because it bet more. At the same money in play, 0 of 101
+  sizing rules beat claims-10 on test.
+- **Calendar.** The edge drifts over weeks, and Fridays were weakest and Sundays best in both periods. But every month,
+  weekday and 4-hour block averaged a profit per claim, so skipping any of them throws money away.
+- **The one tool worth building** is a free paper-score monitor. It would score every new first claim from the tape and
+  alert the owner when the average of the last 40 claims turns negative. It would never have fired in the seven months
+  of data.
 
 ## Limits
 

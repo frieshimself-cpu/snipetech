@@ -6,6 +6,34 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 20:15: run 4 half in: no way around the claim bots beats claims-10; the study never priced one claim in six, and run 5 prices them (the sections below still hold)
+
+- **The owner (3 Dec ~17:20 UTC):** "okay so how do we make this profitable think outside the box and learn and figure it
+  out". Research run 4 tests four ideas, each rebuilt by an independent checker
+  (docs/research/2026-12-02-first-social-fee-claims.md, "Ways around the race with the claim bots"). All paper.
+- **Getting in before the claim: refuted by its check.**
+  - The 18:55 "promising" was wrong. It was +3.16 against +1.78 SOL a day over the last four weeks.
+  - The timing is real. A wallet under an hour old pushes a coin's fees into a never-claimed GitHub account, and a claim
+    follows about 2 times in 3, some 6 s later.
+  - But the track had sampled its false alarms. Counting all of them, and giving claims-10 the claims it would also have
+    bought, the sign plus claims-10 makes −0.17 SOL a day less than claims-10 alone (−0.42 mixed) over 5 Nov – 2 Dec.
+- **Copying the winners: dead (checked).** A copy of the claim bot lands after the bot's own buy has lifted the price,
+  and loses 1–2 SOL a day. Of the SOL sold into our first 20 s, 49 % comes from wallets that bought in the hour before the
+  claim.
+- **Trading only when it works: dead.** Its check is still running. Every month, weekday and hour made money per claim,
+  so standing aside only loses. The one tool worth building is a free monitor that alerts the owner when the last 40
+  claims average a loss.
+- **Holding longer than 2 minutes:** still running.
+- **New, from V1's check: the study never priced 97 of the 642 first claims of 0.4 SOL+ (44 / 39 / 14 in April–August /
+  1 Sep – 4 Nov / 5 Nov – 2 Dec).** Most are quiet coins and fee accounts fed by several coins, where the study tied the
+  claim to a dead coin.
+  - The 7 the checker rebuilt made +60 SOL.
+  - If the rest are like them, the plan's last-four-week +1.78 a day is understated. That is not yet shown: some dropped
+    claims had no trade at all after the claim.
+  - Research run 5 is measuring it, with a checker: which coin a claim sniper buys, the complete claim list, and
+    claims-10 on every claim.
+- **Unchanged:** no live trading. The 0.1 SOL landing test still waits for the owner's yes.
+
 ## 3 Dec, 19:45: research run 3 confirms the plan: nothing OKTech can run beats claims-10 (the section below still holds)
 
 - **The owner (3 Dec ~16:20 UTC):** "yeah but do different buy amounts etc different exit things etc, and look at the ones
