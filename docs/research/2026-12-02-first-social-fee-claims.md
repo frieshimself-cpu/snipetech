@@ -779,8 +779,8 @@ tips apart):
   second, with a later 0.1 SOL buy). It has not traded since 3 Dec 03:03 UTC.
 - `Aq3hx2wx…`: 7 coins, 45.5 SOL in, −2.5 SOL. `3nG9zBc6…`: 5 coins, 93 SOL in, −4.3 SOL (none of its five on a
   first claim).
-- The 10 SOL plan on the same first claims, on paper, level with the bot: −1.38 SOL. It buys less and never a repeat
-  claim.
+- The 10 SOL plan over the same day, on paper, level with the bot: −1.38 SOL on 4 first claims (not all the same four as
+  the bot's: its 20 % limit refuses a claim whose price already ran). It buys less and never a repeat claim.
 - No first claim of 0.4 SOL or more since 3 Dec 03:32 UTC: of the 62 claims to 14:20 UTC, 2 were first claims, one of
   0.23 SOL and one paid in another token (Dune, 7.9 credits).
 
