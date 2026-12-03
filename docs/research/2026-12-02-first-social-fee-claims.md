@@ -770,6 +770,22 @@ Each step above the test also waits for track T2's market gates (docs/roadmap.md
 of 0.4 SOL+ in the 14 days before, and the claim bot's own real gross +15 % or more over them. Both fail today: 22 claims
 in the last 14 days, and the bot −11.7 %.
 
+**The real claim buyers since the study ended (read from the chain, 3 Dec 14:30 UTC).** The three first-or-nothing
+wallets' own trades from 2 Dec 08:31 UTC (after the study's last claim) to now, the SOL of each trade itself (its fees and
+tips apart):
+- The claim bot `8GRAFGxf…`: on 4 first claims it put in 100.1 SOL and got back 77.4 (−22.7 SOL, −23 %); on one repeat
+  claim (an address's 23rd, 2 Dec 14:40) 20 SOL for 9.1 back (−10.9). In all −33.7 SOL on 120 SOL. Its four first-claim
+  trades agree with track T2's figures from Dune (−45.1 %, +24.2 %, −20.4 %, −37.4 %; the chain gives +24.1 % for the
+  second, with a later 0.1 SOL buy). It has not traded since 3 Dec 03:03 UTC.
+- `Aq3hx2wx…`: 7 coins, 45.5 SOL in, −2.5 SOL. `3nG9zBc6…`: 5 coins, 93 SOL in, −4.3 SOL (none of its five on a
+  first claim).
+- The 10 SOL plan on the same first claims, on paper, level with the bot: −1.38 SOL. It buys less and never a repeat
+  claim.
+- No first claim of 0.4 SOL or more since 3 Dec 03:32 UTC: of the 62 claims to 14:20 UTC, 2 were first claims, one of
+  0.23 SOL and one paid in another token (Dune, 7.9 credits).
+
+Scripts: scratchpad `upd/bots_fwd.py` and `upd/new_firsts.py`.
+
 **Still open.** The PumpSwap trades the study used miss most aggregator-routed sales since September (73 % of the sale
 SOL on one sampled coin), and 64 % of the test period's SOL is on PumpSwap coins. Against the bot's real fills the model
 is 2–3 % high there; rebuilding those trades from pump.fun's own PumpSwap events (Dune) would close it. Scripts:

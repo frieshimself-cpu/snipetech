@@ -34,6 +34,9 @@ first on the server's recording and only then run live in capped batches.
   - It rests on a few coins. Level with the bot, without the best coin (15 Nov) +0.76 a day (about 50 $), without the
     best three +0.24. Ahead of the bot, without the best coin, +1.43 (about 90 $).
   - The first day after the study (2–3 Dec): −1.38 SOL on 4 claims.
+  - The real claim bot on the same 4 first claims (read from the chain at 14:30): 100 SOL in, 77 back, −23 SOL; with one
+    repeat claim it also bought, −34 SOL. No first claim of 0.4 SOL+ since 3 Dec 03:32 UTC to 14:20 UTC; the bot has not
+    traded since 03:03.
   - Risk on September – 2 December: worst day −7.8 SOL, worst week −0.1, deepest fall from a high 15 SOL, 13 of 14
     weeks up. If the sellers answer our size: −9.1, −9.1, 35 and 11 of 14.
 - **Corrections, in the same words.**
