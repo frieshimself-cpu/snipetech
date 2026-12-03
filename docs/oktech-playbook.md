@@ -677,7 +677,31 @@ For the owner to paste to their support. Each is one sentence, and each changes 
     failed on the quote (InvalidQuoteMint, 6009), 0.0011 SOL each. Do the quote whitelist (SOL alone) or
     `pumpAutoSwap` hold in copy mode, as `platforms` does not?
 
-Questions 1, 2, 3, 4 and 5 decide the real-size copy. **The 22 Nov plan's six, in its order: 6 (the signer check),
+**ClaimSniper (3 Dec, research run 6, track X0).** These decide whether the claim plan can pick the right coin.
+
+Why the coin matters:
+- When one fee account is fed by several coins, the coin the claim bots buy made +2.26 SOL a day over 1 Sep – 2 Dec on
+  paper. The last coin pushed made nothing (docs/research/2026-12-02-first-social-fee-claims.md, "The claims the study
+  never priced").
+- A claim names no coin. Only 6 of the 54 first claims of 0.4 SOL+ in the last 28 days pushed a coin inside the claim
+  transaction.
+
+32. For mode `claimsniper`, what are the API field names and defaults of "Snipe Everything", "First Claim Only" and
+    slippage, and which default does a sniper created by the API take when a field is left out?
+33. With "Snipe Everything" off, does the sniper fire only on claims that match a list? Do `claimGithubUsers`,
+    `claimMintAddresses` and `claimWalletClaims` combine as OR or AND?
+34. How does ClaimSniper tie a claim to a coin? The claim instruction names none. Through the coin's fee-sharing config,
+    through the pushes before the claim, or only when the claim transaction pushes that coin?
+35. When the claimed fee account is fed by several coins, which coin does ClaimSniper buy? With a coin list, does it buy
+    the listed coin even when another coin of that account was pushed last or inside the claim transaction?
+36. How many entries can each claim list hold, in what format (GitHub login or numeric id), and can a key edit a
+    running sniper's lists in place (PUT or PATCH on the task), taking effect at once?
+37. What does `claimMinSol` compare: the SOL the claim takes (fees pushed inside the claim transaction included) or the
+    fee account's balance before it? And does "First Claim Only" check the account's whole history on chain, or only
+    the claims the sniper has seen since it started?
+
+Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
+ClaimSniper the right coin, and 36 to 37 how often it can change the list.** **The 22 Nov plan's six, in its order: 6 (the signer check),
 20, 10, 21, 22, and 9 with 23.** The smoke tests of 23 Nov add 24 to 26, and the 0.2 SOL test 27 to 29 and 31: each costs a live run copies, shots or exits today. Question 30 decides whether the place right behind the big wallets can be ours at all.
 The rest can wait a day.
 
