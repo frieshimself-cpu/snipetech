@@ -3,6 +3,16 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 20:50 UTC (research run 4, all checked):** none of the four ideas beats the plan:
+- getting in before the claim;
+- copying the winners;
+- holding longer than 2 minutes;
+- trading only when it works.
+
+10 SOL stays the size: on the later months, in the mixed case, 5 / 10 / 15 SOL make +2.65 / +3.40 / +2.92 a day. The one
+open question is the 97 first claims the study never priced, which research run 5 is pricing. See "Ways around the race
+with the claim bots".
+
 **Update, 3 Dec about 20:15 UTC (research run 4, half checked):**
 - **Getting in before the claim** does not beat the plan once checked. The "promising" passed on at 18:55 was wrong.
 - **Copying the winners** loses.
@@ -922,10 +932,7 @@ stacked claim snipers set by claim size. All lose to claims-10 on the later mont
 Run 4 tested four ideas. Each was rebuilt by an independent checker. The model, splits and judging are those of the
 section above.
 
-Status at 20:15 UTC:
-- V1 and V2 are checked.
-- V4 is done; its check is running.
-- V3 (holding longer than 2 minutes) is still running.
+Status at 20:50 UTC: all four tracks are done and checked. None beats claims-10.
 
 The subagents could not write report files, so each track's findings are in the workflow's returned output and in its
 saved `.txt` files (scratchpad `dune/tracks/V1` to `V4` and their `-verify` folders).
@@ -1025,16 +1032,45 @@ So the mixed case is the right yardstick.
 *The track's "sell group".* Its record of −166.8 SOL is not a measured loss: 13 positions that never sold were counted as
 worthless. Valued at 24 h after each buy, it is about −28 SOL. That is still not positive, so it is not worth building.
 
-**Trading only when it works (V4): dead. Its check is running, so these numbers are not yet checked.**
+**Trading only when it works (V4): dead. Checked: confirmed with corrections.**
 - **Standing aside after losses.** 216 rules were tried. Only 1 beat claims-10 on train, and it lost on test, in the last
-  28 days and on the forward day.
-- **Betting bigger after a good run.** It only looked better because it bet more. At the same money in play, 0 of 101
-  sizing rules beat claims-10 on test.
-- **Calendar.** The edge drifts over weeks, and Fridays were weakest and Sundays best in both periods. But every month,
-  weekday and 4-hour block averaged a profit per claim, so skipping any of them throws money away.
+  28 days and on the forward day. The checker's own 205 rules found the same single rule. Its train edge comes from one
+  day.
+- **Betting bigger after a good run.** It only looked better because it bet more. In the mixed case, it lost 1.34 SOL a
+  day against claims-10 on test.
+  - Each claim's result bends down as the size grows. On test, in the mixed case, 5 / 10 / 15 SOL make +2.65 / +3.40 /
+    +2.92 a day.
+  - Moving the size around 10 therefore costs more than the roughly 0.3 a day that timing adds.
+- **Calendar.** The edge drifts over weeks, and Friday was the weakest day in both periods. The track's "Sundays best"
+  does not hold: on test it rests on one claim. Every month, weekday and 4-hour block averaged a profit per claim, so
+  skipping any of them throws money away.
 - **The one tool worth building** is a free paper-score monitor. It would score every new first claim from the tape and
-  alert the owner when the average of the last 40 claims turns negative. It would never have fired in the seven months
-  of data.
+  alert the owner when the average of the last 40 claims turns negative.
+  - Scored in the model case, it would never have fired in the seven months of data.
+  - Scored in the mixed case, it would have stopped trading on 11 Nov for 17 claims. That costs 0.50 SOL a day on test in
+    the model case (0.33 mixed).
+  - So its score must be fixed before it runs.
+
+**Holding longer (V3): dead. Checked: confirmed with corrections.**
+- **What was tried.** 120 holds: fixed times from 5 minutes to 6 hours, half now and half later, and trailing stops. Prices
+  after 120 s are minute bars; the checker matched the track's bars on all 22,797 shared minutes.
+- **The 60-minute hold loses.** No hold that really lasts past two minutes beats selling everything at 20 s.
+
+  | Period | 60-minute hold | claims-10 | Claims |
+  |---|---|---|---|
+  | September–2 December | −4.57 SOL a day | +5.25 | 238 |
+  | Last 28 days | −1.61 | +1.78 | 35 |
+  | September–2 December, mixed case | −7.07 | +3.40 | 238 |
+
+  It loses in every month after August.
+- **August only looked good** because five coins went 24x to 289x within the hour. Without them, the 60-minute hold loses
+  there too (−12.69 a day).
+- **No early sign picks such coins.**
+  - None of 49 single-feature groups, or of 656 two-feature cells, makes a hold beat 20 s on test.
+  - Of 144 holds kept only for coins still rising at 60 or 120 s, 141 beat claims-10 on train and none did on test.
+- **The check corrected one result.** Checked at every block, selling half at 20 s with a 10 % trailing stop on the rest
+  ties claims-10 rather than trailing it: +0.01 a day on test (range −0.32 to +0.35). It is not a hold: the second half is
+  sold at a median 31 s.
 
 ## Limits
 

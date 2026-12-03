@@ -6,6 +6,18 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 20:50: run 4 complete and checked: every way around claims-10 loses; run 5 is pricing the claims the study missed (the sections below still hold)
+
+- **Holding past 2 minutes: dead (checked).** A 60-minute hold makes −4.57 SOL a day on September – 2 December, against
+  +5.25 for claims-10. Only August's five coins that went 24x–289x made it look good. No early sign picks such coins.
+- **Trading only when it works: dead (checked).** The check corrected the alarm idea:
+  - Scored in the mixed case, a 40-claim alarm would have stopped trading on 11 Nov and cost 0.50 SOL a day.
+  - So the score has to be fixed before the alarm runs.
+- **10 SOL stays.** In the mixed case on the later months, 5 / 10 / 15 SOL make +2.65 / +3.40 / +2.92 a day.
+- **Already reported at 20:15:** getting in before the claim (refuted) and copying the winners (dead).
+- **Open:** research run 5, the 97 first claims of 0.4 SOL+ that the study never priced.
+- **Unchanged:** no live trading; the 0.1 SOL landing test waits for the owner's yes.
+
 ## 3 Dec, 20:15: run 4 half in: no way around the claim bots beats claims-10; the study never priced one claim in six, and run 5 prices them (the sections below still hold)
 
 - **The owner (3 Dec ~17:20 UTC):** "okay so how do we make this profitable think outside the box and learn and figure it
