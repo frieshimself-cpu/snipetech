@@ -474,6 +474,34 @@ coin or owning a repository named like it. Scripts and data: the scratchpad's `g
 `gh_batch.py`, `gh_fuzzy_par.py`, `gh_fame.py`, `gh_analyze.py`, `gh_money.py`, `gh_named.py`, `gh_ncoins.py`,
 `gh_fame_analyze.py`; the number-to-date anchors in `id_anchors.json`). No Dune credits.
 
+**Re-run with the corrected model (3 Dec, 16:10 UTC; owner: "did you also measure github claims").** The plan we would
+size up to: 10 SOL on every first claim of 0.4 SOL+, sold at 20 s, world C, 20 % cap, landing 50 transactions after
+the claim. It uses research run 2's corrected model, which first reproduces its headline: +5.25 SOL a day on test. SOL a
+claim (claims):
+
+| account | train | test | last 28 days | skipping them, SOL a day: train / test / last 28 days |
+|---|---|---|---|---|
+| has its own picture | +5.07 (228) | +2.24 (199) | +1.52 (31) | −7.56 / −4.79 / −1.69 |
+| no picture (GitHub's default) | +3.71 (44) | +1.12 (39) | +0.66 (4) | −1.07 / −0.47 / −0.09 |
+| made under 30 days before the claim | +1.69 (51) | +0.89 (47) | −0.22 (4) | −0.56 / −0.45 / +0.03 |
+| no picture and under a year old | +1.69 (30) | +0.22 (12) | (2) | −0.33 / −0.03 / +0.27 |
+| famous (1,000+ followers or a 1,000-star repository) | +7.46 (23) | +2.12 (13) | (1) | −1.12 / −0.30 / −0.02 |
+
+- Every claim on test: +2.05 a claim.
+- Accounts under a year old are weaker inside every claim size (train and test together), and still positive:
+  - 0.4–1 SOL claims: +0.72 against +1.74;
+  - 1–3 SOL: +1.25 against +2.78;
+  - 3 SOL and up: +5.79 against +7.18.
+- The answer of 2 Dec holds. Every GitHub filter lowers the SOL a day on train and on test. The few gains in the last four
+  weeks (+0.03 to +0.27 a day, skipping young accounts) rest on 2 to 7 claims.
+- Famous accounts are average on test. Doubling the buy on them adds +0.30 a day on test in the model, but that buy is
+  20 SOL, the size that waits for the sellers to be measured.
+- The same holds 25 transactions after the claim.
+- Every first claim since the study ended (13, to 3 Dec 13:11 UTC) is platform 2, a GitHub account number, read from
+  the claim's own instruction.
+
+Script: scratchpad `upd/gh_corrected.py`.
+
 ## The first day after the study, and the weeks before it (owner, 3 Dec morning: "Updates on how profitable it is")
 
 **Nothing runs live, so nothing has been made or lost.** There is no server since 26 Nov, and the 0.1 SOL OKTech test
