@@ -6,6 +6,27 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 22:10: a first look at simple filters on all 646 claims: none beats buying every claim; on shared fee accounts, which coin we buy is worth about 2 SOL a day (the sections below still hold)
+
+- **The owner (~21:52 UTC):** "Bro why not in 30 mins".
+  - So a 30-minute first look ran beside run 6. A second check rebuilt it blind and matched it to the cent (session
+    scratchpad, dune/tracks/Q6 and Q6-verify).
+  - It uses run 5's prices, and run 5's own check is still running.
+- **No simple filter beats buying every claim.** That holds under both coin rules, and with or without sellers dumping
+  into our buy.
+  - **Claim size:** every minimum above 0.4 SOL loses on April – August and on 1 Sep – 2 Dec. Even the smallest claims
+    (0.4–0.6 SOL) make money on average.
+    - A 1 SOL minimum would have cost 1.39 SOL a day from 1 Sep to 2 Dec.
+    - A 0.5–0.6 SOL minimum gains +0.08 a day in the last 4 weeks, from 3–4 skipped claims: too few to trust.
+  - **Venue:** coins already on PumpSwap make +4.78 SOL a claim from 1 Sep to 2 Dec, against +1.60 for bonding-curve
+    coins. But the curve coins still add +3.46 a day, so skipping them loses.
+- **The lever is which coin we buy when a fee account is fed by several coins.**
+  - That is 1 claim in 7 since September (counting only the claims where the two coin rules disagree).
+  - **The claim bots' coin** (the one pushed in the claim's own transaction, otherwise the one that paid the account the
+    most) makes +5.04 SOL a claim from 1 Sep to 2 Dec (42 claims). **The last coin pushed** makes −0.06.
+  - That is worth +2.30 SOL a day (+1.94 with sellers dumping). Without the best 10 claims it is +0.39.
+  - Which coin OKTech's sniper buys is not known yet. Run 6 (X0 and X3) looks at it.
+
 ## 3 Dec, 21:55: run 5's early numbers (not yet checked); run 6 looks for a filter that picks the claims that make money (the sections below still hold)
 
 - **Run 5, not yet checked: the claims the study missed pay.**
