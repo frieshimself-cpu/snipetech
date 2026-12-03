@@ -82,3 +82,14 @@ def test_daily_summary_counts_days_without_a_trade_as_zero():
     assert s["total"] == pytest.approx(3.5) and s["mean"] == pytest.approx(3.5 / 8)
     assert s["worst"] == -1.0 and s["best"] == 3.0
     assert (s["weeks"], s["weeks_up"]) == (2, 2)
+
+
+def test_a_claim_on_pumpswap_scores_in_its_own_pool():
+    from dataclasses import replace
+
+    from snipetech.claims.model import GRADUATION_SPOT
+
+    claim = next(c for c in CLAIMS.values() if c.p0 < GRADUATION_SPOT)
+    plan = Plan("one", CLAIM_BLOCK, (Layer(0.0, 10.0, Timer(20)),), max_rise=None, world="A")
+    assert score(plan, claim) is not None
+    assert score(plan, replace(claim, venue="amm")) != pytest.approx(score(plan, claim), rel=1e-9)

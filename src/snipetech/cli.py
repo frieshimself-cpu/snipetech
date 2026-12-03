@@ -1933,7 +1933,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--to", dest="last_day", metavar="DAY", help="score: last day of the daily summary")
     sp.add_argument("--tip", type=float, default=0.002, help="oktech: each buy's tip in SOL (OKTech's minimum 0.002)")
     sp.add_argument("--priority", type=float, default=0.001, help="oktech: each buy's priority fee in SOL")
-    sp.add_argument("--max-buys", type=int, default=10, help="oktech: each sniper's cap on buys")
+    sp.add_argument("--max-buys", type=int, default=None,
+                    help="oktech: each sniper's cap on buys (default 20: stop it by hand once it has the buys wanted)")  # fmt: skip
+    sp.add_argument("--compute-units", type=int, default=None,
+                    help="oktech: compute units each buy asks for (default 100,000; 0: OKTech's own 150,000)")  # fmt: skip
     return p
 
 
@@ -3534,9 +3537,10 @@ def _claims_check(args, cfg: Config) -> int:
             await rpc.close()
 
     rows = asyncio.run(go())
-    verdict = LC.grade([r["ms"] for r in rows])
+    verdict = LC.grade_rows(rows)
     if args.json:
-        print(json.dumps({"wallet": wallet, "since": since, "until": until, "rows": rows, "grade": verdict}, default=str))
+        out = {"wallet": wallet, "since": since, "until": until, "rows": rows, "grade": verdict}
+        print(json.dumps(out, default=str))
     else:
         print(LC.render(rows, verdict))
     return 0
@@ -3573,7 +3577,8 @@ def _claims(args, cfg: Config) -> int:
         return 2
     plan = PLANS[args.plan]
     if args.action == "oktech":
-        snipers = claim_snipers(plan, tip=args.tip, priority=args.priority, max_buys=args.max_buys, cfg=cfg)
+        extra = {k: v for k, v in (("max_buys", args.max_buys), ("compute_units", args.compute_units)) if v is not None}
+        snipers = claim_snipers(plan, tip=args.tip, priority=args.priority, cfg=cfg, **extra)
         rows = [{"name": s.name, "external_id": s.external_id, "config": s.config, "summary": s.summary, "notes": s.notes}
                 for s in snipers]  # fmt: skip
         if args.json:

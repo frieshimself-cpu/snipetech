@@ -4,7 +4,7 @@ The log of every live test, newest first: each entry's fills are live, with the 
 paid; paper numbers in an entry name their lab and landing. (Until 22 Nov this head, written on 5 Nov, said every
 number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
-## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
+## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers; WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
 
 **Under which yes.** The standing yes of 12 Nov covers it (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from
 the sniper wallet, written here before and after). The owner's yes for this step is still asked, because nothing has run
@@ -12,36 +12,62 @@ since the server went on 26 Nov and the sniper is made by hand. The owner asked 
 get it started today?"
 
 **What it tests.** Where OKTech's ClaimSniper lands after a first social fee claim, in milliseconds after the claim. The
-first-claim plans (docs/research/2026-12-02-first-social-fee-claims.md; research track T1 of 3 Dec) make their money in
-the first 15 to 25 ms after the claim, ahead of the claim bot `8GRAFGxf…` (a median 22 ms after the claim in its block
-since August). Not what it tests: whether the plans make money. Ten claims at 0.1 SOL expect about +0.1 SOL (90 % of
-outcomes between about −0.05 and +0.5): its SOL result proves nothing.
+first-claim plans (docs/research/2026-12-02-first-social-fee-claims.md; research track T1 of 3 Dec and its checker) make
+their money in the first 10 to 15 ms after the claim, ahead of the claim bot `8GRAFGxf…` (a median 25 ms after the claim
+over its 115 buys since August, 31 ms in November; corrected from "22 ms", which was its buys in the claim's own block
+only). Not what it tests: whether the plans make money. Ten claims at 0.1 SOL expect about −0.08 to +0.02 SOL after
+OKTech's real fees, 90 % of outcomes between about −0.25 and +0.33 SOL (the checker's figures with losses kept, less the
+fees the study did not count at this size): its SOL result proves nothing.
 
-**What runs (made on OKTech's page by the owner).** One ClaimSniper on the sniper wallet (6VFrZ15V…): "Snipe Everything"
-on, "First Claim Only" on, minimum claim 0.4 SOL, 0.1 SOL a buy, slippage 20 %, priority 0.001 + tip 0.002 SOL a buy
-(OKTech's minimums), preconfirmations on, seed account off, auto-sell on: 100 % 20 s after the buy, no take-profit, no
-stop-loss; total snipes 10. `snipetech claims oktech --plan landing-test` prints the same as API fields (`mode`
-claimsniper, `claimMinSol` 0.4, `buyAmount` 0.1, the 20 s timer); the two switches have no known API name.
+**What runs (made on OKTech's page by the owner).** One ClaimSniper on the sniper wallet (6VFrZ15V…):
+- "Snipe Everything" on, "First Claim Only" on; GitHub users, coins and wallet claims empty; minimum claim 0.4 SOL.
+- 0.1 SOL a buy; slippage 20 %; maximum market cap empty or 10,000,000 (it caps our own average fill at OKTech's SOL
+  price, which has been $200 against the real ~$64: never set it low).
+- Priority 0.001 + tip 0.002 SOL a buy (OKTech's minimums); preconfirmations on; pre-execution off (it applies to
+  launches only); speed mode on if the form shows it.
+- Compute units 100,000 (our 86 buys of 20 Nov used 50,908 to 79,304; a leader ranks a send by fee per unit asked, so
+  the same priority ranks 1.5 times higher than at OKTech's 150,000; whether ClaimSniper honours it is not yet seen);
+  send count 1; seed account off; smart fees off.
+- Auto-sell on: 100 % 20 s after the buy, no take-profit, no stop-loss, trailing stop, dead exit or momentum hold. Sale
+  tip 0.002, sale priority 0.001: OKTech sends a sale at the buy's priority when the sale's is set lower (46 of 47 sends
+  since 8 Nov), so the 0.0001 printed before 12:40 was a cost never paid.
+- Single snipe on, total snipes 20, not 10: the buy that uses up OKTech's cap has been left unsold (2 of 4 on 5-6 Nov,
+  about 5 of 21 on 23 Nov), and refused sends use shots too.
 
-**Stop rules.** Its 10 buys (OKTech's cap, not a hard limit: it bought 4 on a cap of 3 on 12 Nov, so the count is
-watched); 2 SOL lost in a day (out of reach at 0.1 SOL a buy); the owner's word. A sniper is stopped only when it holds
-nothing.
+`snipetech claims oktech --plan landing-test` prints the same as API fields (`mode` claimsniper, `claimMinSol` 0.4,
+`buyAmount` 0.1, `totalSnipes` 20, `computeUnits` 100000, the 20 s timer, `sellPriorityFeeSol` 0.001); the two switches
+have no known API name. OKTech keeps 1.1 times the buy wrapped for PumpSwap coins. Cost: about 0.0075 SOL of OKTech fees
+a round trip (0.003 the buy; 0.0045 the sale: its tip, and its priority on the landed send and on about 1.47 failed
+duplicates) plus pump.fun's 1.25 % each way, about 10 % of a 0.1 SOL buy at a flat price; a refused buy about 0.001.
 
-**How it is read (marks chosen on April–August by track T1).** For each buy, from the chain: the claim's slot and index,
-our buy's slot and index (a buy the 20 % slippage refuses still lands as a failed transaction, with a place), the claim
-block's transaction count, and whether `8GRAFGxf…`, `Aq3hx2wx…` or `3nG9zBc6…` still bought after us. Milliseconds after
-the claim: in the claim's block, (our index − the claim's index) × 215 ÷ the block's transactions; d blocks later, (the
-claim block's transactions − the claim's index) ÷ its transactions × 215 + (d − 1) × 215 + our index ÷ that block's
-transactions × 215 (215 ms a slot since October); a buy that never lands counts as later than 3 s.
-`snipetech claims check --wallet <the sniper wallet> --since "<start, UTC>"` reads all of it off the chain (read-only:
-the claim authority's signatures list every claim, the claim names the social fee address, the address's earlier payout
-names the coin) and gives each buy its milliseconds, its class (A within 25 ms … F) and the verdict below.
-- Full value: 6 or more of the 10 within 25 ms (today about the first 35 transactions after the claim).
-- Go: 6 or more within 60 ms (about the first 85 transactions): a third to three quarters of the plans' value.
-- Fail: fewer than 6 within 60 ms: no plan at its paper size.
-- Within one landing of a mark: 10 more claims. More than 3 of the 10 at 3 s or later: find out why before any size.
-- Most late in the claim's block or in the next block: a second batch at a higher tip shows whether a bid buys an
-  earlier place (the order inside a block is partly a fee auction).
+**Stop rules.**
+- Stopped by hand after its 10th landed buy, once it holds nothing (the cap of 20 is a backstop, not the stop).
+- A coin still held 60 s after its buy is sold by hand (an auto-sell that did not fire).
+- 2 SOL lost in a day (out of reach at 0.1 SOL a buy); the owner's word. A sniper is stopped only when it holds nothing.
+
+**How it is read.** For each buy, from the chain: the claim's slot and index, our buy's slot and index (a buy the 20 %
+slippage refuses still lands as a failed transaction, with a place), the claim block's transaction count, and whether
+`8GRAFGxf…`, `Aq3hx2wx…` or `3nG9zBc6…` bought ahead of us or still after us. Milliseconds after the claim: in the
+claim's block, (our index − the claim's index) × 215 ÷ the block's transactions; d blocks later, (the claim block's
+transactions − the claim's index) ÷ its transactions × 215 + (d − 1) × 215 + our index ÷ that block's transactions × 215
+(215 ms a slot since October). `snipetech claims check --wallet <the sniper wallet> --since "<start, UTC>"` reads all of
+it off the chain (read-only: the claim authority's signatures list every claim, the claim names the social fee address,
+the address's earlier payout names the coin) and gives each buy its milliseconds, its class (A within 25 ms … F) and the
+verdict below.
+- Each buy is worth the share of the front's value a plan keeps at its landing (the bot-size plan on the test period,
+  September to 2 December, losses kept, from track T1's checker): 5 ms keeps all of it, 10 ms 88 %, 15 ms 70 %, 25 ms
+  51 %, 60 ms 37 %, 100 ms 35 %, 300 ms 26 %, 1 s 19 %, 3 s 8 %, 5 s and later a loss. A buy no claim is found for counts
+  as later than 8 s. The test is judged by the average over its first 10 buys.
+- Full value: three quarters or more. Go: a third or more. Fail: less. Aim: 15 ms or less.
+- Within 5 points of a mark: 10 more claims decide. More than 3 of the 10 at 3 s or later: find out why before any size.
+- Sizing up also needs 7 of the 10 in the claim's own block, ahead of the claim bot and let through by the 20 % limit
+  (track T2's first condition, checked), plus the market and real-fill conditions in docs/roadmap.md.
+- If most land 25 to 100 ms (in the claim's block but mostly behind the bot): a second batch of 5 to 10 claims, the same
+  but tip 0.05 SOL (about +0.048 SOL a claim): whether a bid buys an earlier place. A buyer bidding above our 0.2 tip
+  was ahead of us in 3 of 8 copies on 21-22 Nov, so this is needed, not optional.
+- Corrected at 12:40 from the first version: "6 or more of the 10 within 25 ms is full value, within 60 ms is go". The
+  6th-fastest buy ignores the fast landings that carry the money: the checker found that rule calls "go" for ten
+  landings worth 23-28 % of the front and "fail" for ten worth 62-69 %.
 
 **What happened.** Nothing yet.
 

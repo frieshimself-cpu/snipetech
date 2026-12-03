@@ -1,9 +1,13 @@
 """Where each buy of the claim landing test landed: milliseconds after the first social fee claim it bought on, read from
 the chain (3 Dec 2026; docs/live-recipe.md, "The claim landing test at 0.1 SOL").
 
-Track T1 found that the first-claim plans make their money in the first 15 to 25 ms after the claim, and set the marks
-the test is judged by: 6 or more of its 10 buys within 25 ms is full value, within 60 ms is go, fewer fails. For every
-buy of the test wallet this reads:
+Track T1 found that the first-claim plans make their money in the first 15 to 25 ms after the claim. Its checker (3 Dec)
+showed that judging the test by its 6th-fastest buy can be wrong by a factor of two to three, so the test is judged by
+the averaged value of its landings (`value_share`, `grade`): each buy is worth the share of the front's value a plan
+keeps at its landing, three quarters or more is full value, a third or more is go, less fails. On the test period
+three quarters needs about 10-15 ms (aim there), 25 ms keeps about half. Sizing up also needs 7 of the last 10 buys in
+the claim's own block ahead of the claim bot and of any 20 % rise (track T2, checked: `grade_rows`). For every buy of
+the test wallet this reads:
 
 - **our buy**: its slot, its place in the block and the block's transaction count (the block's own list of signatures;
   since November blocks carry no vote transactions, T1's table: 0 % votes from 2026-11, so the list is the
@@ -26,6 +30,7 @@ import math
 import time
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
+from itertools import pairwise
 from typing import Any
 
 from ..measure import chain_landing as CL
@@ -39,8 +44,18 @@ CLAIM_KINDS = {
     bytes.fromhex("e115fb85a11ec7e2"): "claim_social_fee_pda",
     bytes.fromhex("114df0863abc3595"): "claim_social_fee_pda_v2",
 }
-FULL_MS, GO_MS, LATE_MS = 25.0, 60.0, 3000.0  # T1's marks, and "later than 3 s"
-NEEDED, BATCH = 6, 10  # 6 or more of the first 10 buys at or under a mark
+FULL_MS, GO_MS, LATE_MS = 25.0, 60.0, 3000.0  # T1's classes A and B1, and "later than 3 s"
+AIM_MS = 15.0  # three quarters of the front's value is kept to about 10-15 ms on the test period (T1's checker)
+BATCH = 10  # the first 10 buys are judged
+# T1's checker (3 Dec, v2_robust): the bot-size plan's SOL a day on the test period (Sep - 2 Dec 2026, 262 first claims
+# of 0.4 SOL+, world C), real with losses kept (winners x 0.7, losers as modelled), at each landing in ms after the
+# claim. As measured: 75 ms reads a little above 60 ms.
+VALUE_CURVE = ((0, 7.25), (5, 7.24), (10, 6.40), (15, 5.06), (20, 4.55), (25, 3.71), (30, 3.20), (40, 3.13), (50, 2.89),
+               (60, 2.71), (75, 2.74), (100, 2.55), (150, 2.21), (300, 1.87), (500, 1.43), (1000, 1.40), (2000, 0.96),
+               (3000, 0.59), (5000, -0.19), (8000, -0.67))  # fmt: skip
+FULL_SHARE, GO_SHARE = 0.75, 1 / 3  # of the front's value: full value, go
+CLOSE = 0.05  # a share this near a mark is a close call: 10 more claims decide
+AHEAD_NEEDED = 7  # of the batch, in the claim's block ahead of the bot and of a 20 % rise, before any size (T2)
 CLAIM_LOOKBACK_SLOTS = 20  # about 4 s at 215 ms a slot: a claim further back than that is no snipe of it
 LOOKBACK_SECS = 30  # the claim authority's signatures are listed from this long before the first buy
 BOT_WINDOW_SLOTS = 30  # a first-or-nothing wallet's buy of the coin is looked for this far after the claim
@@ -79,33 +94,65 @@ def landing_class(claim_slot: int, our_slot: int | None, ms: float | None) -> st
     return "C" if d == 1 else "D" if d <= 4 else "E" if d <= 14 else "F"
 
 
-def grade(ms: Iterable[float | None], batch: int = BATCH) -> dict[str, Any]:
-    """The verdict on the first `batch` buys (None: a buy no claim could be found for, counted as later than 3 s):
-    "full value" with 6 or more within 25 ms, "go" with 6 or more within 60 ms, else "fail"; "so far" until there are
-    `batch`. `ten_more`: one buy short of a mark, so 10 more claims decide. `find_out_why`: more than 3 at 3 s or
-    later, which no plan survives."""
+def value_share(ms: float | None) -> float:
+    """The share of the front's value a plan keeps at a landing `ms` after the claim (VALUE_CURVE, straight lines
+    between the measured landings; past 8 s the 8 s value). None, a buy no claim could be found for: past 8 s."""
+    front = VALUE_CURVE[0][1]
+    if ms is None or ms >= VALUE_CURVE[-1][0]:
+        return VALUE_CURVE[-1][1] / front
+    x = max(0.0, float(ms))
+    for (a, va), (b, vb) in pairwise(VALUE_CURVE):
+        if a <= x <= b:
+            return (va + (vb - va) * (x - a) / (b - a)) / front
+    raise AssertionError("unreachable: the curve covers 0 ms to its last landing")
+
+
+def ahead_in_block(row: Mapping[str, Any]) -> bool:
+    """T2's first condition, for one buy: in the claim's own block (classes A, B1, B2), let through by the 20 % limit
+    (a buy behind a 20 % rise is refused: the limit refuses at about +25 %), and no first-or-nothing wallet ahead."""
+    return row.get("class") in ("A", "B1", "B2") and not row.get("failed") and not row.get("bots_before_us")
+
+
+def grade(ms: Iterable[float | None], batch: int = BATCH, ahead: Iterable[bool] | None = None) -> dict[str, Any]:
+    """The verdict on the first `batch` buys by the averaged value of their landings (`value_share`; None: a buy no claim
+    could be found for, past 8 s): "full value" at three quarters or more of the front's value, "go" at a third or
+    more, else "fail"; "so far" until there are `batch`. `close_call`: within 5 points of a mark, so 10 more claims
+    decide. `find_out_why`: more than 3 at 3 s or later, which no plan survives. `ahead`, per buy (`ahead_in_block`):
+    sizing up needs 7 of the batch (`enough_ahead`; None when not given)."""
     vals = list(ms)[:batch]
     n = len(vals)
-    full = sum(1 for m in vals if m is not None and m <= FULL_MS)
-    go = sum(1 for m in vals if m is not None and m <= GO_MS)
+    share = sum(value_share(m) for m in vals) / n if n else None
+    within = {k: sum(1 for m in vals if m is not None and m <= k) for k in (AIM_MS, FULL_MS, GO_MS)}
     late = sum(1 for m in vals if m is None or m >= LATE_MS)
-    ranked = sorted(math.inf if m is None else float(m) for m in vals)
-    sixth = ranked[NEEDED - 1] if n >= NEEDED and ranked[NEEDED - 1] != math.inf else None
-    verdict = "so far" if n < batch else "full value" if full >= NEEDED else "go" if go >= NEEDED else "fail"
-    ten_more = n >= batch and verdict != "full value" and NEEDED - 1 in (full, go)
+    flags = list(ahead)[:batch] if ahead is not None else None
+    n_ahead = sum(bool(f) for f in flags) if flags is not None else None
+    enough = (n_ahead >= AHEAD_NEEDED) if n_ahead is not None else None
+    verdict = ("so far" if n < batch or share is None else "full value" if share >= FULL_SHARE
+               else "go" if share >= GO_SHARE else "fail")  # fmt: skip
+    close = verdict != "so far" and min(abs(share - FULL_SHARE), abs(share - GO_SHARE)) < CLOSE
     words = {
         "so far": f"{n} of {batch} buys so far",
-        "full value": "full value: the plans can run at their paper size",
-        "go": "go: a third to three quarters of the plans' value",
-        "fail": "fail: no plan at its paper size",
+        "full value": "full value: the landings keep three quarters or more of the front's value",
+        "go": "go: the landings keep a third to three quarters of the front's value",
+        "fail": "fail: the landings keep under a third of the front's value",
     }[verdict]
-    if ten_more:
-        words += "; one buy short of a mark, so 10 more claims decide"
+    if close:
+        words += "; a close call, so 10 more claims decide"
     if late > 3:
         words += "; more than 3 at 3 s or later: find out why before any size"
-    return {"buys": n, "batch": batch, "within_25ms": full, "within_60ms": go, "late_3s": late,
-            "sixth_fastest_ms": sixth, "verdict": verdict, "ten_more": ten_more, "find_out_why": late > 3,
-            "words": words}  # fmt: skip
+    if n_ahead is not None and verdict != "so far":
+        words += (f"; {n_ahead} of {n} in the claim's block ahead of the claim bot and let through by the 20 % limit: "
+                  + ("enough for sizing up" if enough else f"sizing up needs {AHEAD_NEEDED}"))  # fmt: skip
+    return {"buys": n, "batch": batch, "value_share": share, "within_15ms": within[AIM_MS],
+            "within_25ms": within[FULL_MS], "within_60ms": within[GO_MS], "late_3s": late,
+            "ahead_in_claim_block": n_ahead, "enough_ahead": enough, "verdict": verdict, "close_call": close,
+            "find_out_why": late > 3, "words": words}  # fmt: skip
+
+
+def grade_rows(rows: Iterable[Mapping[str, Any]], batch: int = BATCH) -> dict[str, Any]:
+    """`grade` on `check_wallet`'s rows: their milliseconds and, per buy, T2's first condition."""
+    rows = list(rows)
+    return grade([r.get("ms") for r in rows], batch, [ahead_in_block(r) for r in rows])
 
 
 # -- a claim, read off its transaction ----------------------------------------------------------------------------------
@@ -300,6 +347,7 @@ def render(rows: list[dict[str, Any]], verdict: Mapping[str, Any]) -> str:
         lines.append(f"{when:19} {r['mint'][:8] + '…':9} {sol:>9} {claim_at:>24} {ours:>24} {ms:>7} {r['class']:5} "
                      f"{bot}" + (" (failed)" if r["failed"] else "") + (f"\n    {r['note']}" if r["note"] else ""))  # fmt: skip
     v = verdict
-    lines.append(f"{v['within_25ms']} within 25 ms, {v['within_60ms']} within 60 ms, {v['late_3s']} at 3 s or later, "
-                 f"of {v['buys']}: {v['words']}")  # fmt: skip
+    kept = f"; they keep {v['value_share']:.0%} of the front's value" if v.get("value_share") is not None else ""
+    lines.append(f"{v['within_15ms']} within 15 ms, {v['within_25ms']} within 25 ms, {v['within_60ms']} within 60 ms, "
+                 f"{v['late_3s']} at 3 s or later, of {v['buys']}{kept}: {v['words']}")  # fmt: skip
     return "\n".join(lines)

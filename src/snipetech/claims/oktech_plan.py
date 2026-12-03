@@ -11,11 +11,20 @@ from __future__ import annotations
 from typing import Any
 
 from ..config import Config
+from ..fees import OKTECH_MIN_PRIORITY_SOL as MIN_PRIORITY_SOL
+from ..fees import OKTECH_MIN_TIP_SOL as MIN_TIP_SOL
+from ..fees import SELL_SENDS_PER_SALE
 from ..oktech import MAX_STAGES, PlannedSniper, autosell, execution_params
 from .exits import Exit, FillTakeProfit, Ladder, Timer
 from .plan import Plan
 
-MIN_PRIORITY_SOL, MIN_TIP_SOL = 0.001, 0.002  # OKTech's form minimums
+# Our 86 buys of 20 Nov used 50,908 to 79,304 compute units; OKTech asks for 150,000 by default and a leader ranks a
+# send by its fee per unit asked, so the same priority ranks 1.5 times higher at 100,000, for nothing (research run of
+# 3 Dec, T6, checked). Whether ClaimSniper honours the field has not been seen yet: the landing test shows it.
+CLAIM_COMPUTE_UNITS = 100_000
+# The buy that uses up OKTech's cap has been left unsold (2 of 4 on 5-6 Nov, about 5 of 21 on 23 Nov) and refused sends
+# spend shots too, so the cap sits well above the buys wanted and the sniper is stopped by hand while it holds nothing.
+CLAIM_MAX_BUYS = 20
 
 
 def _r(x: float, nd: int = 4) -> float:
@@ -40,7 +49,8 @@ def _ladder_autosell(ex: Ladder, notes: list[str], sell_tip: float, sell_priorit
             "sellAfterSeconds": _r(ex.start + (ex.pieces - 1) * ex.step, 1), "sellPercent": 100}  # fmt: skip
 
 
-def exit_autosell(ex: Exit, notes: list[str], sell_tip: float = 0.002, sell_priority: float = 0.0001) -> dict[str, Any]:
+def exit_autosell(ex: Exit, notes: list[str], sell_tip: float = 0.002,
+                  sell_priority: float = MIN_PRIORITY_SOL) -> dict[str, Any]:  # fmt: skip
     """A claim exit as OKTech's autoSell."""
     if isinstance(ex, Timer):
         out = autosell({"max_hold_secs": ex.secs}, notes, sell_tip_sol=sell_tip, sell_priority_sol=sell_priority)
@@ -58,31 +68,54 @@ def exit_autosell(ex: Exit, notes: list[str], sell_tip: float = 0.002, sell_prio
     return out
 
 
-def claim_snipers(plan: Plan, tip: float = MIN_TIP_SOL, priority: float = MIN_PRIORITY_SOL, max_buys: int = 10,
-                  sell_tip: float = 0.002, sell_priority: float = 0.0001,
-                  cfg: Config | None = None) -> list[PlannedSniper]:  # fmt: skip
+def sales_of(ex: Exit) -> int:
+    """The most sales an exit makes: each one pays its tip and, on itself and its failed duplicates, the priority."""
+    if isinstance(ex, Ladder):
+        return ex.pieces
+    if isinstance(ex, FillTakeProfit):
+        return len(ex.stages) + (0 if sum(share for _, share in ex.stages) >= 1 - 1e-9 else 1)
+    return 1
+
+
+def round_trip_fees(ex: Exit, tip: float, priority: float, sell_tip: float, sell_priority: float) -> float:
+    """SOL of OKTech fees for one buy and its sales: tip + priority on the buy; on each sale its tip, and its priority
+    on the landed send and on about 1.47 failed duplicates (docs/oktech-playbook.md, 1d). Pump.fun's own fee is apart."""
+    return tip + priority + sales_of(ex) * (sell_tip + SELL_SENDS_PER_SALE * sell_priority)
+
+
+def claim_snipers(plan: Plan, tip: float = MIN_TIP_SOL, priority: float = MIN_PRIORITY_SOL,
+                  max_buys: int = CLAIM_MAX_BUYS, sell_tip: float = 0.002, sell_priority: float | None = None,
+                  compute_units: int | None = CLAIM_COMPUTE_UNITS, cfg: Config | None = None) -> list[PlannedSniper]:  # fmt: skip
     """One `claimsniper` per layer, smallest claim first. `tip` / `priority` are each buy's bid (OKTech's minimums at
     least); `max_buys` is each sniper's cap on buys (OKTech's totalSnipes, not a hard limit: 4 buys on a cap of 3 on
-    12 Nov)."""
+    12 Nov). A sale goes out at the buy's priority at least (`sell_priority` None: the buy's): OKTech sends it at the
+    buy's priority when the sale's is set lower (46 of 47 sends since 8 Nov)."""
     cfg = cfg or Config()
     prio, tip_amount = _r(max(MIN_PRIORITY_SOL, float(priority))), _r(max(MIN_TIP_SOL, float(tip)))
+    asked_sell = prio if sell_priority is None else float(sell_priority)
+    sell_prio = _r(max(prio, asked_sell), 6)
     layers = sorted(plan.layers, key=lambda x: x.min_claim)
     out, total = [], 0.0
     for n, layer in enumerate(layers, 1):
         notes: list[str] = []
         if prio > float(priority) or tip_amount > float(tip):
             notes.append(f"the bid is raised to OKTech's minimums: priority {prio:g} SOL, tip {tip_amount:g} SOL")
-        sell = exit_autosell(layer.exit, notes, sell_tip, sell_priority)
+        if sell_prio > asked_sell:
+            notes.append(f"a sale's priority below the buy's priority is not used: OKTech sends the sale at the buy's "
+                         f"{prio:g} SOL (46 of 47 sends since 8 Nov), so the sale goes out at {sell_prio:g}")  # fmt: skip
+        sell = exit_autosell(layer.exit, notes, sell_tip, sell_prio)
         caps = max(1, min(100, int(max_buys)))
         config: dict[str, Any] = {
             "mode": "claimsniper", "claimMinSol": layer.min_claim,
             "claimGithubUsers": [], "claimMintAddresses": [], "claimWalletClaims": [],
             "buyAmount": _r(layer.buy_sol), "priorityFee": prio, "tipAmount": tip_amount,
-            "singleSnipe": True, "totalSnipes": caps, "autoSell": sell, "extraParams": execution_params(),
+            "singleSnipe": True, "totalSnipes": caps, "autoSell": sell,
+            "extraParams": execution_params(compute_units=compute_units),
         }  # fmt: skip
         if cfg.oktech.preconf:
             config["preconf"] = True
         total += layer.buy_sol
+        fees = round_trip_fees(layer.exit, tip_amount, prio, sell_tip, sell_prio)
         notes += [
             "set in OKTech's app (no known API name): 'Snipe Everything' on and 'First Claim Only' on",
             (
@@ -105,11 +138,17 @@ def claim_snipers(plan: Plan, tip: float = MIN_TIP_SOL, priority: float = MIN_PR
             ),
             f"sells {layer.exit.describe()}",
             (
-                f"fees: priority {prio:g} + tip {tip_amount:g} SOL a buy, sales at {sell_tip:g} tip + "
-                f"{sell_priority:g} priority SOL, no seed account"
+                f"fees: priority {prio:g} + tip {tip_amount:g} SOL a buy; a sale {sell_tip:g} tip + {sell_prio:g} "
+                f"priority, the priority paid again by about 1.47 failed duplicate sends; about {fees:.2g} SOL a "
+                f"round trip, {100 * fees / layer.buy_sol:.2g} % of the {layer.buy_sol:g} SOL buy, before pump.fun's "
+                f"1.25 % a side; compute units {compute_units or 'OKTech default'}, no seed account"
                 + (", preconfs requested" if config.get("preconf") else "")
             ),
-            f"stops after {caps} buys (not a hard limit: OKTech bought 4 on a cap of 3 on 12 Nov)",
+            (
+                f"stops after {caps} buys at most (not a hard limit: OKTech bought 4 on a cap of 3 on 12 Nov); the buy "
+                "that uses up the cap has been left unsold, so stop the sniper by hand once it has the buys wanted "
+                "and holds nothing"
+            ),
         ]
         name = f"snipetech claims {plan.name} {layer.min_claim:g}+"[:60]
         out.append(PlannedSniper("claim", f"{plan.name}:{layer.min_claim:g}", name, config, summary, notes))

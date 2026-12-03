@@ -82,31 +82,67 @@ def test_the_landing_classes_of_track_t1(our_slot, ms, cls):
     assert LC.landing_class(S, our_slot, ms) == cls
 
 
-def test_six_of_ten_within_25_ms_is_full_value():
-    g = LC.grade([10, 12, 20, 22, 24, 25, 70, 90, 300, None])
-    assert g["verdict"] == "full value" and g["within_25ms"] == 6 and g["within_60ms"] == 6
-    assert g["sixth_fastest_ms"] == 25 and not g["ten_more"] and not g["find_out_why"]
+def test_a_landing_is_valued_at_its_share_of_the_fronts_value():
+    # T1's checker (3 Dec): the bot-size plan on the test period, losses kept, 7.25 SOL a day at the front; 10 ms keeps
+    # 6.40, 25 ms 3.71, 60 ms 2.71; between two measured landings the value is read off the straight line.
+    assert LC.value_share(0) == 1.0
+    assert LC.value_share(10) == pytest.approx(6.40 / 7.25)
+    assert LC.value_share(25) == pytest.approx(3.71 / 7.25)
+    assert LC.value_share(12.5) == pytest.approx((6.40 + 5.06) / 2 / 7.25)
+    assert LC.value_share(None) == LC.value_share(20_000) < 0  # no claim found: later than 8 s, a loss
 
 
-def test_six_within_60_ms_is_go_and_five_within_25_asks_for_ten_more_claims():
-    g = LC.grade([10, 12, 20, 22, 24, 40, 55, 90, 300, 400])
-    assert g["verdict"] == "go" and g["within_25ms"] == 5 and g["within_60ms"] == 7 and g["ten_more"]
+def test_the_test_is_judged_by_the_averaged_value_not_by_the_sixth_fastest_buy():
+    # T1's checker: five at 5 ms and five at 100 ms keep about two thirds of the front (the 6-of-10 rule failed it);
+    # six at 60 ms and four at 3 s keep under a third (the 6-of-10 rule called it go).
+    g = LC.grade([5] * 5 + [100] * 5)
+    assert g["value_share"] == pytest.approx((7.24 + 2.55) / 2 / 7.25) and g["verdict"] == "go"
+    g = LC.grade([60] * 6 + [3000] * 4)
+    assert g["value_share"] < 1 / 3 and g["verdict"] == "fail"
 
 
-def test_fewer_than_six_within_60_ms_fails_and_more_than_three_late_says_find_out_why():
+def test_three_quarters_of_the_fronts_value_is_full_value():
+    g = LC.grade([5, 5, 5, 8, 10, 10, 12, 12, 15, 5])
+    assert g["verdict"] == "full value" and g["value_share"] >= 0.75
+    assert (g["within_15ms"], g["within_25ms"], g["within_60ms"]) == (10, 10, 10)
+    assert not g["close_call"] and not g["find_out_why"]
+
+
+def test_a_result_near_a_mark_asks_for_ten_more_claims():
+    g = LC.grade([13] * 10)  # 77 % of the front: full value, but within 5 points of the three-quarter mark
+    assert g["verdict"] == "full value" and g["close_call"] and "10 more claims" in g["words"]
+
+
+def test_more_than_three_buys_at_3_s_or_later_say_find_out_why():
     g = LC.grade([10, 50, 90, 200, 3000, 3500, None, None, 80, 70])
-    assert g["verdict"] == "fail" and g["within_60ms"] == 2 and g["late_3s"] == 4
-    assert g["find_out_why"] and not g["ten_more"]
+    assert g["verdict"] == "fail" and g["late_3s"] == 4 and g["find_out_why"]
 
 
 def test_fewer_than_ten_buys_is_a_count_so_far():
     g = LC.grade([10, 12])
-    assert g["verdict"] == "so far" and g["buys"] == 2 and g["sixth_fastest_ms"] is None
+    assert (
+        g["verdict"] == "so far"
+        and g["buys"] == 2
+        and g["value_share"] == pytest.approx((LC.value_share(10) + LC.value_share(12)) / 2)
+    )
 
 
 def test_only_the_first_ten_buys_are_judged():
-    g = LC.grade([100.0] * 10 + [1.0] * 6)
+    g = LC.grade([300.0] * 10 + [1.0] * 6)
     assert g["verdict"] == "fail" and g["buys"] == 10
+
+
+def test_sizing_up_needs_seven_of_ten_in_the_claims_block_ahead_of_the_bot_and_let_through():
+    # Track T2's first condition for size (checked): 7 or more of the last 10 buys in the claim's own block, ahead of
+    # the claim bot and of any buy that lifted the price 20 % (the 20 % limit refuses a buy behind such a rise).
+    fast = {"ms": 10.0, "class": "A", "failed": False, "bots_before_us": []}
+    late = {"ms": 150.0, "class": "C", "failed": False, "bots_before_us": []}
+    g = LC.grade_rows([fast] * 7 + [late] * 3)
+    assert g["ahead_in_claim_block"] == 7 and g["enough_ahead"] is True
+    rows = [{**fast, "bots_before_us": ["8GRAFG"]}, {**fast, "failed": True}] + [fast] * 5 + [late] * 3
+    g = LC.grade_rows(rows)
+    assert g["ahead_in_claim_block"] == 5 and g["enough_ahead"] is False and "needs 7" in g["words"]
+    assert LC.grade([10.0] * 10)["enough_ahead"] is None  # milliseconds alone say nothing about the bot
 
 
 # -- a claim, read off its transaction ----------------------------------------------------------------------------------

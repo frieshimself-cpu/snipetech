@@ -65,3 +65,22 @@ def test_a_first_or_nothing_sniper_that_bought_ahead_of_us_stays():
 def test_nothing_to_take_out_when_no_such_sniper_buys():
     claim = _market(3e-8, [("a", 1, 2.0), ("b", -1, 1.0)])
     assert without_late_first_buyers(claim, n_ahead=0) is None
+
+
+def test_a_claim_carries_its_venue_when_the_file_names_it(tmp_path):
+    import json
+
+    data = json.loads(FIXTURE.read_text())
+    data["claims"][0]["venue"] = "amm"
+    path = tmp_path / "claims.json"
+    path.write_text(json.dumps(data))
+    claims = load_claims(path)
+    assert claims[0].venue == "amm" and claims[1].venue is None  # an older file has none: the price rule decides
+
+
+def test_world_c_rebuilds_spots_in_the_claims_own_pool():
+    moves = [("ahead", 1, 1.0), (BOT, 1, 10.0), ("a", 1, 2.0)]
+    curve = _market(3e-8, moves)
+    amm = Claim(**{**curve.__dict__, "venue": "amm"})
+    got_curve, got_amm = without_late_first_buyers(curve, 1), without_late_first_buyers(amm, 1)
+    assert got_amm.trades[1].spot != pytest.approx(got_curve.trades[1].spot, rel=1e-6)

@@ -51,6 +51,7 @@ class Claim:
     p0: float
     claim_ix: int
     trades: tuple[Trade, ...]
+    venue: str | None = None  # "curve" or "amm" when the file names it; else the price decides (model.pool_k)
 
 
 def load_claims(path: str | Path) -> list[Claim]:
@@ -67,7 +68,7 @@ def load_claims(path: str | Path) -> list[Claim]:
         )
         out.append(Claim(key=c["key"], time=c["time"], month=c["month"], split=c.get("split", ""),
                          claim_sol=float(c["claim_sol"]), p0=float(c["p0"]), claim_ix=int(c["claim_ix"]),
-                         trades=trades))  # fmt: skip
+                         trades=trades, venue=c.get("venue")))  # fmt: skip
     return out
 
 
@@ -88,7 +89,7 @@ def without_late_first_buyers(claim: Claim, n_ahead: int, wallets: Iterable[str]
         if t.wallet in gone:
             net += t.sol if t.side == 1 else -t.sol
             continue
-        k = pool_k(t.spot)
+        k = pool_k(t.spot, claim.venue)
         x = max(math.sqrt(t.spot * k) - net, 1.0)
         kept.append(replace(t, spot=x * x / k))
     return replace(claim, trades=tuple(kept))

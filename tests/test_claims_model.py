@@ -57,3 +57,16 @@ def test_a_graduated_coin_uses_the_pumpswap_pool():
     spot = 5e-7
     x0 = math.sqrt(spot * K_AMM)
     assert tokens_for(1.0, spot) == pytest.approx(K_AMM / x0 - K_AMM / (x0 + 1.0), rel=1e-12)
+
+
+def test_a_named_venue_sets_the_pool_constant_whatever_the_price():
+    # Research run of 3 Dec (T7, and T6's checker): 121 coins already on PumpSwap were priced under the graduation
+    # price, so the price rule gave them the curve's constant (3.219e10) instead of their own (about 1.8e10).
+    low, high = GRADUATION_SPOT / 4, GRADUATION_SPOT * 2
+    assert pool_k(low, "amm") == K_AMM and pool_k(high, "curve") == K_CURVE
+    assert pool_k(low) == K_CURVE and pool_k(high) == K_AMM  # no venue: the price rule, as before
+    assert pool_k(low, "amm?") == K_AMM  # an uncertain call still names the venue
+    assert tokens_for(1.0, low, "amm") < tokens_for(1.0, low)  # a thinner pool: fewer tokens for the same SOL
+    assert sale_proceeds(1.0, low, [(1.0, low)], "amm") == pytest.approx(1.0)
+    with pytest.raises(ValueError):
+        pool_k(low, "raydium")

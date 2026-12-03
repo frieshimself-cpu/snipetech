@@ -77,13 +77,14 @@ def score(plan: Plan, claim: Claim) -> float | None:
     rest = seen.trades[e.n_ahead :]
     sizes = [x.buy_sol for x in layers]
     toks, total = [], 0.0
+    v = claim.venue
     for s in sizes:
-        before = tokens_for(total, e.spot)
+        before = tokens_for(total, e.spot, v)
         total += s
-        toks.append(tokens_for(total, e.spot) - before)
-    all_tokens = tokens_for(total, e.spot)
-    sales = layer_sales([x.exit for x in layers], sizes, toks, rest, e.t_in, e.spot)
-    got = sale_proceeds(total, e.spot, [(s.share * toks[s.layer] / all_tokens, s.spot) for s in sales])
+        toks.append(tokens_for(total, e.spot, v) - before)
+    all_tokens = tokens_for(total, e.spot, v)
+    sales = layer_sales([x.exit for x in layers], sizes, toks, rest, e.t_in, e.spot, v)
+    got = sale_proceeds(total, e.spot, [(s.share * toks[s.layer] / all_tokens, s.spot) for s in sales], v)
     per_layer = collections.Counter(s.layer for s in sales)
     extra = sum(max(n - 1, 0) for n in per_layer.values())
     return got - total * (1 + plan.round_trip) - plan.sale_fee_sol * extra

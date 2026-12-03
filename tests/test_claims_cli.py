@@ -47,6 +47,18 @@ def test_oktech_prints_the_settings_and_sends_nothing(capsys):
     assert "nothing was sent" in capsys.readouterr().out
 
 
+def test_oktech_defaults_to_a_cap_of_20_and_100k_compute_units(capsys):
+    # The CLI must not put back the old cap of 10 over the plan's own defaults (research run of 3 Dec, T6, checked).
+    assert cli.main(["claims", "oktech", "--plan", min(PLANS), "--json"]) == 0
+    cfgs = [s["config"] for s in json.loads(capsys.readouterr().out)["snipers"]]
+    assert all(c["totalSnipes"] == 20 and c["extraParams"]["computeUnits"] == 100_000 for c in cfgs)
+    assert (
+        cli.main(["claims", "oktech", "--plan", min(PLANS), "--max-buys", "12", "--compute-units", "0", "--json"]) == 0
+    )
+    cfgs = [s["config"] for s in json.loads(capsys.readouterr().out)["snipers"]]
+    assert all(c["totalSnipes"] == 12 and "computeUnits" not in c["extraParams"] for c in cfgs)
+
+
 def test_an_unknown_plan_is_an_error(capsys):
     assert cli.main(["claims", "oktech", "--plan", "no-such-plan"]) == 2
     assert "no-such-plan" in capsys.readouterr().err
@@ -83,6 +95,10 @@ def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
     (row,) = out["rows"]
     assert row["class"] == "A" and row["claim"]["linked"] and row["bots_after_us"] == [FIRST_OR_NOTHING[0]]
     assert out["grade"]["verdict"] == "so far" and out["grade"]["within_25ms"] == 1 and out["wallet"] == me
+    from snipetech.claims.landing_check import value_share
+
+    assert out["grade"]["ahead_in_claim_block"] == 1  # in the claim's block, let through, the claim bot behind it
+    assert out["grade"]["value_share"] == value_share(row["ms"])  # 22 ms after the claim keeps about 58 %
     assert cli.main(["claims", "check", "--wallet", me, "--since", since]) == 0
     assert "1 of 10 buys so far" in capsys.readouterr().out
 

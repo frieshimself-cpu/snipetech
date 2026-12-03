@@ -102,9 +102,10 @@ def _sell(left: list[float], ours: list[float], i: int, share: float) -> float:
 
 
 def layer_sales(exits: Sequence[Exit], sizes: Sequence[float], tokens: Sequence[float], rest: Sequence[Trade],
-                t_in: float, entry_spot: float) -> list[Sale]:  # fmt: skip
+                t_in: float, entry_spot: float, venue: str | None = None) -> list[Sale]:  # fmt: skip
     """Every sale of every layer, in time order. `sizes` and `tokens` are each layer's SOL and tokens, `rest` the trades
-    after our landing, `t_in` the seconds after the claim our buy lands, `entry_spot` the recorded spot it fills at."""
+    after our landing, `t_in` the seconds after the claim our buy lands, `entry_spot` the recorded spot it fills at,
+    `venue` the pool's (model.pool_k)."""
     sales: list[Sale] = []
     timed: list[tuple[float, int, float]] = []
     for i, ex in enumerate(exits):
@@ -117,7 +118,7 @@ def layer_sales(exits: Sequence[Exit], sizes: Sequence[float], tokens: Sequence[
     sales.extend(Sale(sec, i, share, spot_at_sec(rest, sec, entry_spot)) for sec, i, share in timed)
     tps = [i for i, ex in enumerate(exits) if isinstance(ex, FillTakeProfit)]
     if tps:
-        k = pool_k(entry_spot)
+        k = pool_k(entry_spot, venue)
         ours, left = list(sizes), [1.0] * len(exits)
         stage = dict.fromkeys(tps, 0)
         due, p = sorted(timed), 0

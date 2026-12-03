@@ -76,3 +76,40 @@ def test_the_summary_names_the_claim_minimum_the_size_and_the_most_a_claim_buys(
     snipers = claim_snipers(plan)
     text = " ".join(snipers[1].summary)
     assert "3" in text and "10 SOL" in text and "20 SOL" in text
+
+
+def test_compute_units_go_out_at_100k_by_default():
+    # Our 86 buys of 20 Nov used 50,908-79,304 units; the leader ranks by fee per unit, and OKTech's default is
+    # 150,000, so the same priority ranks 1.5 times higher at 100,000 (research run of 3 Dec, T6 and its check).
+    (sniper,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))))
+    assert sniper.config["extraParams"]["computeUnits"] == 100_000
+    (other,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))), compute_units=150_000)
+    assert other.config["extraParams"]["computeUnits"] == 150_000
+
+
+def test_a_sale_goes_out_at_the_buys_priority_never_below_it():
+    # OKTech sends a sale at the buy's priority when the sale's is set lower: 46 of 47 sends since 8 Nov
+    # (docs/oktech-playbook.md), so a lower number only prints a cost that is never paid.
+    (sniper,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))))
+    assert sniper.config["autoSell"]["sellPriorityFeeSol"] == 0.001
+    (low,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))), sell_priority=0.0001)
+    assert low.config["autoSell"]["sellPriorityFeeSol"] == 0.001
+    assert any("sale" in n and "buy's priority" in n for n in low.notes)
+    (high,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))), priority=0.001, sell_priority=0.003)
+    assert high.config["autoSell"]["sellPriorityFeeSol"] == 0.003
+
+
+def test_the_buy_cap_is_20_by_default_and_the_summary_says_to_stop_by_hand():
+    # The buy that uses up OKTech's cap has been left unsold (2 of 4 on 5-6 Nov, about 5 of 21 on 23 Nov), and refused
+    # sends spend shots too: the cap sits above the buys wanted, and the sniper is stopped by hand while it holds nothing.
+    (sniper,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))))
+    assert sniper.config["totalSnipes"] == 20
+    assert "by hand" in " ".join(sniper.summary)
+
+
+def test_the_summary_prints_what_a_round_trip_really_costs_in_fees():
+    # buy: tip + priority; each sale: its tip, plus the sale's priority on the landed send and on 1.47 failed
+    # duplicates (docs/oktech-playbook.md): 0.002 + 0.001 + 0.002 + 2.47 x 0.001 = 0.00747 SOL at the minimum bid.
+    (sniper,) = claim_snipers(_plan(Layer(0.4, 0.1, Timer(20))))
+    text = " ".join(sniper.summary)
+    assert "0.0075 SOL" in text and "7.5 %" in text
