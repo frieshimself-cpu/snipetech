@@ -3,6 +3,11 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 19:45 UTC (research run 3, checked):** nothing OKTech can run beats the plan below: no buy size,
+exit, filter or rule for one kind of claim. The first seconds after the buy predict the outcome, but selling early on
+them loses. A later sale (about 22 s instead of 20 s) is a lead for the live fills, not a finding. See the section "Buy
+sizes and exits claim by claim".
+
 **Update, 3 Dec about 13:50 UTC, after both research runs and their checkers: the plan is one OKTech sniper buying 10 SOL
 on every coin's first claim of 0.4 SOL or more, as close behind the claim as it can land, sold all at 20 s.** No other
 filter, no take-profit, no layers, never above 20 SOL. Landing level with the claim bot it made +1.78 SOL a day in the
@@ -808,7 +813,9 @@ tips apart):
 - `Aq3hx2wx…`: 7 coins, 45.5 SOL in, −2.5 SOL. `3nG9zBc6…`: 5 coins, 93 SOL in, −4.3 SOL (none of its five on a
   first claim).
 - The 10 SOL plan over the same day, on paper, level with the bot: −1.38 SOL on 4 first claims (not all the same four as
-  the bot's: its 20 % limit refuses a claim whose price already ran). It buys less and never a repeat claim.
+  the bot's: its 20 % limit refuses a claim whose price already ran). It buys less and never a repeat claim. Corrected
+  by run 3: the plan would have bought 5 claims, −0.36 SOL (−4.73 if the sellers answer our size); the 4 left out the
+  2 Dec 09:58 claim.
 - No first claim of 0.4 SOL or more since 3 Dec 03:32 UTC: of the 62 claims to 14:20 UTC, 2 were first claims, one of
   0.23 SOL and one paid in another token (Dune, 7.9 credits).
 
@@ -819,6 +826,86 @@ SOL on one sampled coin), and 64 % of the test period's SOL is on PumpSwap coins
 is 2–3 % high there; rebuilding those trades from pump.fun's own PumpSwap events (Dune) would close it. Scripts:
 scratchpad `dune/tracks/T3` to `T7`, their `-verify` folders, and `S23` (this section's landing curve, test expectation,
 last-four-weeks and pool-size checks).
+
+## Buy sizes and exits claim by claim, and what the winners share (research run 3, 3 Dec evening; owner: "do different buy amounts etc different exit things etc, and look at the ones that make money and find a pattern")
+
+**Answer: keep claims-10 as it is.** It buys 10 SOL on every first claim of 0.4 SOL or more and sells everything at
+20 s. Nothing OKTech can run beats it on the later months in both sellers' cases: no buy size, exit, filter or rule for
+one kind of claim.
+
+**How it was run.** Four tracks, each rebuilt by an independent checker that did not use the track's code.
+- Everything was picked on April–August and judged on 1 Sep to 2 Dec and on the last 28 days.
+- Both seller cases were run:
+  - the model case: sellers keep their pool SOL;
+  - the mixed case: sellers' tokens compete with our sale.
+- Figures are SOL a day, train / test / last 28 days.
+- The baseline is claims-10:
+  - model case +8.62 / +5.25 / +1.78;
+  - mixed case +7.16 / +3.40 / +0.66.
+- Brief and outputs are in the session scratchpad: `dune/BRIEF_U.md` and `dune/tracks/U0`–`U3` with their `-verify`
+  folders.
+
+**Buy size × exit (U0).** U0 tried 6 sizes (1–20 SOL) × 132 OKTech exits on 510 claims, at three landings. U3's checker
+compared 104,080 cells of the table with its own code and found no mismatch.
+- **Bigger buys and longer holds win only in the model case.**
+  - 20 SOL sold at 20 s: model +12.32 / +7.62 / +2.43, but mixed +7.67 / +1.60 / −1.32.
+  - The best cells on April–August were 20 SOL held 120 s (model) and 15 SOL sold at 30 s and 60 s (mixed). They rank
+    115th and 298th of 792 on the later months.
+- **Sell-all times at 10 SOL**, later months, model / mixed:
+
+  | Sold at | Model | Mixed |
+  |---|---|---|
+  | 15 s | +4.90 | +3.26 |
+  | 20 s | +5.25 | +3.40 |
+  | 25 s | +5.47 | +3.47 |
+  | 30 s | +5.07 | +2.98 |
+  | 60 s | +5.01 | +2.49 |
+  | 120 s | +4.60 | +1.64 |
+
+- **Every family lost to the 20 s sale** on the later months, in both cases: take-profit, stop-loss, trailing stop,
+  sell-when-quiet and ladder, each picked on April–August.
+- **The money exists, but nothing picks it in advance.** 368 of 510 claims make money at 10 SOL / 20 s (320 in the
+  mixed case), and 36 lose in all 792 cells. Taking each claim's best cell in hindsight would give +20.1 a day on the
+  later months.
+
+**After the buy (U2, checked).** The first seconds after the buy predict the outcome well: the price at 10 s scores 0.91
+out of 1 at telling a winner from a loser. But selling early on that signal always loses:
+- −4.80 a day on the later months if we sell at the first chance after a 1 s signal;
+- −0.81 a day after a 10 s signal.
+
+None of 8,214 OKTech exits and 2,286 research-only rules, picked on April–August, beats the 20 s sale. A quick exit
+does not make a bigger buy safe either.
+
+The checker found one lead. It came from looking at the later months, so it is not a finding:
+- selling at 21–23 s beat 20 s at every size and at both early landings;
+- 22 s gained +0.37 a day (model) and +0.29 (mixed) on the later months, ranges +0.07 to +0.68 and +0.00 to +0.60;
+- April–August alone would have chosen 60 s (model) or 29 s (mixed).
+
+The live fills should compare a 20 s sale with a 22 s one.
+
+**Before the buy (U1, checked).** U1 tested about 97,000 rules on 52 columns known before the buy: the claim, the coin,
+its last 24 h, the creator, the GitHub account.
+- **Claim size alone never helps.**
+- **Three rules pass the bar on paper, but none holds up.** They add +0.03 to +0.22 a day on the later months.
+  - One is a coin flip: its tie with a twin rule was broken by column order.
+  - The other two fail once the venue is taken as known at the claim, or under another reasonable build.
+  - All three lose their gain without their best 5 claims, and none can run on OKTech.
+- **What the winners look like:** a few big claims on quiet, older coins that are already on PumpSwap.
+- **Correction from the checker.** vlib labels 25 coins as PumpSwap that graduated within the 120 s after the claim.
+  With the venue as it was at the claim, PumpSwap claims make +2.80 (train) and +2.15 (test) SOL a claim more than the
+  rest, not +5.39 and +2.68.
+- **GitHub accounts.** Accounts under 50 days old make +0.81 SOL a claim on the later months against +2.42 for the rest,
+  but they still pay: skipping them costs 0.47 a day. OKTech's only GitHub filter, a list of named accounts, would cut
+  the later months from +5.25 to +1.69 a day.
+
+**One size and exit per kind of claim (U3, checked).** U3 tried 121 policies, 43 of them distinct; 31 are runnable as
+stacked claim snipers set by claim size. All lose to claims-10 on the later months in the mixed case.
+- Two research-only rules pass the bar on paper: claims of 0.6–1 SOL, and coins worth $19,133 or more. Both pass at a
+  rate random segments match. Their mixed gain (+0.08 a day on the later months) is gone without their best 5 claims.
+- OKTech has no maximum claim size, so extra snipers can only add buys on bigger claims. None of those passed.
+
+**The first day after the study (2–3 Dec), corrected.** claims-10 would have bought 5 claims: −0.36 SOL (model), −4.73
+(mixed). The −1.38 quoted above left out the 2 Dec 09:58 claim (+1.02).
 
 ## Limits
 

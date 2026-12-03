@@ -6,6 +6,25 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 19:45: research run 3 confirms the plan: nothing OKTech can run beats claims-10 (the section below still holds)
+
+- **The owner (3 Dec ~16:20 UTC):** "yeah but do different buy amounts etc different exit things etc, and look at the ones
+  that make money and find a pattern". Four tracks answered it, each rebuilt by an independent checker
+  (docs/research/2026-12-02-first-social-fee-claims.md, "Buy sizes and exits claim by claim"). All paper.
+- **Sizes and exits.** 6 buy sizes × 132 OKTech exits were tried on 510 claims. A bigger buy or a longer hold wins only if
+  sellers keep their SOL in the pool. If they compete with our sale, 20 SOL makes +1.60 a day on September – 2 December,
+  against +3.40 for claims-10. Every take-profit, stop, trailing stop and ladder loses to selling everything at 20 s.
+- **The pattern behind the winners.**
+  - The first seconds after the buy predict the outcome well, but selling early on them always loses.
+  - Before the buy, about 97,000 rules were tried on the claim, the coin, its creator and the GitHub account. Claim size
+    alone never helps, and the three rules that passed on paper fell apart under the checker.
+  - The money is in a few big claims on quiet, older coins already on PumpSwap. Nothing known before the buy picks
+    them out.
+- **One lead for the live fills:** selling at about 22 s instead of 20 s, +0.3 a day on September – 2 December. It was
+  seen on those months, not picked before them, so it is not a finding yet.
+- **Unchanged:** no live trading. The 0.1 SOL landing test still waits for the owner's yes. Research run 4 (ways around
+  the race with the claim bots) is still running.
+
 ## 3 Dec, 13:50: the plan after both research runs: one sniper buying 10 SOL on every first claim of 0.4 SOL+, sold at 20 s; at the last four weeks' rate about 115 $ a day landing level with the claim bot (the 55–85 $ of 11:45 is corrected)
 
 - **The owner (3 Dec 09:21 UTC):** "okay so do everything for the most profitable strategy adn find every possible way
@@ -33,7 +52,8 @@ first on the server's recording and only then run live in capped batches.
 
   - It rests on a few coins. Level with the bot, without the best coin (15 Nov) +0.76 a day (about 50 $), without the
     best three +0.24. Ahead of the bot, without the best coin, +1.43 (about 90 $).
-  - The first day after the study (2–3 Dec): −1.38 SOL on 4 claims.
+  - The first day after the study (2–3 Dec): −0.36 SOL on the 5 claims the plan would have bought, −4.73 if the sellers
+    answer our size. The −1.38 on 4 claims first quoted here left out the 2 Dec 09:58 claim (+1.02); corrected by run 3.
   - The real claim bot over the same day (read from the chain at 14:30): 4 first claims, 100 SOL in, 77 back, −23 SOL;
     with one repeat claim it also bought, −34 SOL. No first claim of 0.4 SOL+ since 3 Dec 03:32 UTC to 14:20 UTC; the bot has not
     traded since 03:03.
