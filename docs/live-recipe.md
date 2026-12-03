@@ -4,6 +4,44 @@ The log of every live test, newest first: each entry's fills are live, with the 
 paid; paper numbers in an entry name their lab and landing. (Until 22 Nov this head, written on 5 Nov, said every
 number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
+## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
+
+**Under which yes.** The standing yes of 12 Nov covers it (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from
+the sniper wallet, written here before and after). The owner's yes for this step is still asked, because nothing has run
+since the server went on 26 Nov and the sniper is made by hand. The owner asked at ~11:30 UTC: "Also you reckon we can
+get it started today?"
+
+**What it tests.** Where OKTech's ClaimSniper lands after a first social fee claim, in milliseconds after the claim. The
+first-claim plans (docs/research/2026-12-02-first-social-fee-claims.md; research track T1 of 3 Dec) make their money in
+the first 15 to 25 ms after the claim, ahead of the claim bot `8GRAFGxf…` (a median 22 ms after the claim in its block
+since August). Not what it tests: whether the plans make money. Ten claims at 0.1 SOL expect about +0.1 SOL (90 % of
+outcomes between about −0.05 and +0.5): its SOL result proves nothing.
+
+**What runs (made on OKTech's page by the owner).** One ClaimSniper on the sniper wallet (6VFrZ15V…): "Snipe Everything"
+on, "First Claim Only" on, minimum claim 0.4 SOL, 0.1 SOL a buy, slippage 20 %, priority 0.001 + tip 0.002 SOL a buy
+(OKTech's minimums), preconfirmations on, seed account off, auto-sell on: 100 % 20 s after the buy, no take-profit, no
+stop-loss; total snipes 10. `snipetech claims oktech --plan landing-test` prints the same as API fields (`mode`
+claimsniper, `claimMinSol` 0.4, `buyAmount` 0.1, the 20 s timer); the two switches have no known API name.
+
+**Stop rules.** Its 10 buys (OKTech's cap, not a hard limit: it bought 4 on a cap of 3 on 12 Nov, so the count is
+watched); 2 SOL lost in a day (out of reach at 0.1 SOL a buy); the owner's word. A sniper is stopped only when it holds
+nothing.
+
+**How it is read (marks chosen on April–August by track T1).** For each buy, from the chain: the claim's slot and index,
+our buy's slot and index (a buy the 20 % slippage refuses still lands as a failed transaction, with a place), the claim
+block's transaction count, and whether `8GRAFGxf…`, `Aq3hx2wx…` or `3nG9zBc6…` still bought after us. Milliseconds after
+the claim: in the claim's block, (our index − the claim's index) × 215 ÷ the block's transactions; d blocks later, (the
+claim block's transactions − the claim's index) ÷ its transactions × 215 + (d − 1) × 215 + our index ÷ that block's
+transactions × 215 (215 ms a slot since October); a buy that never lands counts as later than 3 s.
+- Full value: 6 or more of the 10 within 25 ms (today about the first 35 transactions after the claim).
+- Go: 6 or more within 60 ms (about the first 85 transactions): a third to three quarters of the plans' value.
+- Fail: fewer than 6 within 60 ms: no plan at its paper size.
+- Within one landing of a mark: 10 more claims. More than 3 of the 10 at 3 s or later: find out why before any size.
+- Most late in the claim's block or in the next block: a second batch at a higher tip shows whether a bid buys an
+  earlier place (the order inside a block is partly a fee auction).
+
+**What happened.** Nothing yet.
+
 ## The same copy behind Cented and Yugi at 0.2 SOL with our fill's ceiling at 75 SOL: ENDED 24 Nov 14:06:15 UTC on its plain-SOL rule, nothing held, its snipers stopped by the runner; -0.108 SOL from its own trades (7 fills, all behind Yugi; Cented never traded) (STARTED 24 Nov 09:15:12 UTC, runner 20261124-091510-fefe83; snipers Cented 6b055589ca420f45d7a957d1 and Yugi 6b05558aca420f45d7a957dd, $5,300 ceiling at the server's SOL price; the old two deleted 09:14; written ~09:10 UTC, before anything was made)
 
 **Under which yes.** The standing yes of 12 Nov (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from the sniper wallet, written here before and after). It runs while the owner decides on the 1 SOL day (asked 24 Nov ~03:15, no answer yet); a yes to that day stops this test once it holds nothing and starts the 1 SOL one.
