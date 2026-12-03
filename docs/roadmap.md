@@ -6,6 +6,27 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, 22:30: run 5 checked: the claims the study missed pay; on paper the plan makes +4.4 to +6.6 SOL a day over the last four weeks, not +1.78 (the sections below still hold)
+
+- **Confirmed with corrections** (docs/research/2026-12-02-first-social-fee-claims.md, "The claims the study never
+  priced"). All paper, model case, sold at 20 s, landing level with the claim bot.
+- **The new numbers:**
+  - **Last 4 weeks:** +6.61 SOL a day under the coin the claim bots buy, +4.36 under the study's coin rule. It was +1.78.
+  - **1 Sep – 2 Dec:** +8.33 and +6.52. It was +5.25.
+- **It rests on a few claims.** Over the last 4 weeks:
+  - without the best 5 claims: +1.52 (bots' coin) and +0.34 (study's rule);
+  - without the claims that traded on two venues in the first 20 s: +3.73.
+- **The 21:36 numbers to the owner were before the check** ("+5 to +8 a day; +1.9 without the best 5, +0.4 without the
+  best 10"). Corrected: +4.4 to +6.6; +0.3 to +1.5; −0.5 to +0.2.
+- **Not recomputed with the corrections:** the case where sellers dump into our buy. Before them it was about 1.6 SOL a
+  day below.
+- **November is not weaker than September – October** on the complete list. But the share of claims with someone ahead
+  of our landing keeps rising: 8 % in August – September, 17 % in October, 23 % in November.
+- **T2's market gate (28 first claims in 14 days)** was set and counted on the study's list (22 at midday). On the
+  complete list the 14 days to 3 Dec 06:45 hold 32. The gate has to be set again on the complete list before it is used.
+- **The first look's conclusions stand** with the corrections (22:10 below).
+- **Unchanged:** no live trading; the 0.1 SOL landing test waits for the owner's yes; run 6 is running.
+
 ## 3 Dec, 22:10: a first look at simple filters on all 646 claims: none beats buying every claim; on shared fee accounts, which coin we buy is worth about 2 SOL a day (the sections below still hold)
 
 - **The owner (~21:52 UTC):** "Bro why not in 30 mins".

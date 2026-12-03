@@ -26,7 +26,19 @@ DEPLOYS: only when `remote jobs` shows no lab, qualify, research search, rescore
 
 LIVE RUNS THAT END (since the audit of 22 Nov; docs/live-recipe.md, "The ends of a live run", has the rules): a run started with `remote run oktech cycle` or `remote run oktech guard` is a job and dies with a restart of the machine. When such a run is over, however it ended, the server's round stops its snipers once the wallet holds nothing of ours (two readings, and no buy on the tape they did not show; since the audit's third round, 23 Nov, none on the chain either, and a transaction the node cannot serve yet holds the stops a round; since 23 Nov 14:3x the owner's own coins beyond doubt are no holding, as for /stop, strays still are, and beside an owner's coin a sniper with no fee record keeps running); while a coin of ours is held it names them to the owner with /sell, and the book and the live tests add nothing beside them until then (operator/leftovers.py, operator/leftovers.json; the round's log says `leftovers: ...`). So after a restart or a kill during a live run, read operator/leftovers.json and `oktech status` before starting anything, and leave the stopping to the round: it stops them once the wallet holds nothing (a stopped sniper strands its coin, CLAUDE.md rule 1). A new run started on snipers OKTech reads armed already (a dead run left them so) reads the wallet twice and looks for a buy on its way before its start stops them, and may refuse ("Start the run again in a minute"): start it again, never with --ignore-mint for that coin. `remote run oktech guard` gets its `--max-minutes` plus 25 minutes as its job limit (the 15-minute watch at its end and 10 over) and refuses to start under a limit shorter than its minutes plus that watch; `remote run oktech cycle` sets its limit from its flags as before.
 
-STATE (3 Dec 22:10 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 21:55 (below). A 30-MINUTE FIRST LOOK AT SIMPLE FILTERS IS IN AND CHECKED (docs/roadmap.md 22:10).
+STATE (3 Dec 22:30 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 22:10 (below). RESEARCH RUN 5 IS COMPLETE AND CHECKED: CONFIRMED WITH CORRECTIONS (docs/research/2026-12-02-first-social-fee-claims.md, "The claims the study never priced"; docs/roadmap.md 22:30).
+- **claims-10 on all 646 first claims, model case, with W0-verify's corrections.**
+  - Bots' coin (TXBIG): +9.15 / +8.33 / +6.61 SOL a day (train / test / last 28 days).
+  - Study's coin rule (LAST): +9.05 / +6.52 / +4.36.
+  - The study's 510: +8.62 / +5.25 / +1.78.
+- **Concentration, last 28 days:** without the best 5, +1.52 (TXBIG) and +0.34 (LAST). Without the two-venue claims, +3.73.
+- **Mixed and tokens** were not recomputed with the corrections.
+- **Corrected to the owner at ~22:3x:** the 21:36 "+5 to +8 a day; +1.9 / +0.4 without the best 5 / 10" was before the check.
+- **New open point:** T2's market gate (28 first claims in 14 days) was counted on the study's list. On the complete list the 14 days to 3 Dec 06:45 hold 32, so the gate must be set again on the complete list.
+- **The first look (Q6)** holds with the corrections (Q6/q6_corrected.txt).
+- **Still running:** run 6 (wf_d95773ee-b2d). Nothing live; the 0.1 SOL test still waits for the owner's yes.
+
+STATE (3 Dec 22:10 UTC), ON TOP OF 3 Dec 21:55 (below). A 30-MINUTE FIRST LOOK AT SIMPLE FILTERS IS IN AND CHECKED (docs/roadmap.md 22:10).
 - **The owner (~21:52):** "Bro why not in 30 mins".
 - **The first look:** session scratchpad dune/tracks/Q6, rebuilt blind in Q6-verify, which matched to the cent. It uses run 5's W0 prices.
   - No claim-size minimum, venue filter or shared-account filter beats buying every claim on train AND test AND the last 28 days, under both coin rules and both seller cases.

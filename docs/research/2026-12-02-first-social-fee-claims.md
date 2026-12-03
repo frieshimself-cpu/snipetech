@@ -3,6 +3,22 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec about 22:30 UTC (research run 5, checked; a first look at simple filters, checked):**
+- **The claims the study missed pay.** There are 646 first claims of 0.4 SOL+ since April. The study had 93 of them
+  missing and 15 tied to another coin.
+- **claims-10 priced on all of them,** with the checker's corrections, model case, under the coin the claim bots buy:
+  - +6.61 SOL a day over 5 Nov – 2 Dec, instead of +1.78;
+  - +8.33 instead of +5.25 over 1 Sep – 2 Dec;
+  - under the study's coin rule, +4.36 and +6.52.
+- **It rests on a few claims.** Over the last four weeks, without the best 5 it makes +1.52 a day (+0.34 under the study's
+  coin rule). Without the claims that traded on two venues in the first 20 s it makes +3.73.
+- **No simple filter beats buying every claim:** not the claim size, not the venue, not shared fee accounts.
+- **On fee accounts fed by several coins, which coin we buy matters.** The bots' coin makes +2.26 SOL a day more over
+  1 Sep – 2 Dec. Which coin OKTech buys is not known.
+- **Research run 6** is searching the complete list for a filter.
+
+See "The claims the study never priced".
+
 **Update, 3 Dec about 20:50 UTC (research run 4, all checked):** none of the four ideas beats the plan:
 - getting in before the claim;
 - copying the winners;
@@ -1072,12 +1088,102 @@ worthless. Valued at 24 h after each buy, it is about −28 SOL. That is still n
   ties claims-10 rather than trailing it: +0.01 a day on test (range −0.32 to +0.35). It is not a hold: the second half is
   sold at a median 31 s.
 
+## The claims the study never priced (research run 5, 3 Dec evening), and a first look at simple filters (owner: "you have to find a way to properly filter which claims make money", "Bro why not in 30 mins")
+
+**Why.** Run 4's checker found the study never priced about one first claim in six. Two things caused it:
+- events.sql tied a claim to the last coin pushed into the fee account;
+- analyze.py dropped every coin with no trade in the 65 minutes before the claim.
+
+Run 5 listed every first claim of 0.4 SOL+ and priced claims-10 on each (track W0). An independent checker rebuilt it
+(W0-verify): **confirmed with corrections.** Everything is in the session scratchpad, dune/tracks/W0 and W0-verify.
+
+**Which coin a claim sniper buys.** Settled for the claim bots, not for OKTech.
+- A claim names no coin: the pump fees program's claim instructions carry no mint.
+- **The bots' coin ("TXBIG").** The claim bots buy the coin whose fees the claim's own transaction pushes. When the claim
+  transaction pushes nothing, they buy the coin that paid the account the most.
+- **The study's rule ("LAST")** is the last coin pushed.
+- **Where the two rules differ,** the bots bought TXBIG's coin 17 times and LAST's 3 times, all from September to
+  December. All 3 were bought by one bot, Aq3hx2. On 2 of them, another bot bought TXBIG's coin in the same second.
+- **OKTech's choice cannot be read from the chain,** so both rules are reported.
+
+**The list.** 646 first claims of 0.4 SOL+:
+
+| Period | Claims |
+|---|---|
+| April – August | 327 |
+| 1 Sep – 4 Nov | 257 |
+| 5 Nov – 2 Dec | 54 |
+| 2 – 3 Dec | 8 |
+
+- Of these, 93 were missing from the study and 15 were tied to another coin.
+- The checker agreed on all 646 and on each claim's SOL.
+
+**claims-10 on the complete list** (model case, SOL a day, with the checker's corrections):
+
+| | April – August | 1 Sep – 2 Dec | 5 Nov – 2 Dec |
+|---|---|---|---|
+| The study (510 claims) | +8.62 | +5.25 | +1.78 |
+| All claims, the bots' coin | +9.15 | +8.33 | +6.61 |
+| All claims, the study's coin rule | +9.05 | +6.52 | +4.36 |
+| All claims, the bots' coin, without claims that traded on two venues in the first 20 s | +7.84 | +7.16 | +3.73 |
+
+- **Against the study (bots' coin):** +0.53 [90 % +0.10 to +1.06] / +3.07 [+1.71 to +4.68] / +4.83 [+1.31 to +9.28].
+  - Since 1 Sep: better on 27 days and worse on 7.
+  - Last 28 days: better on 7 and worse on none.
+- **The checker's corrections.** Before them the track had +9.06 and +8.35.
+  - A transaction the public node failed to return was a buy, not "no trade": +6.85, not +6.66.
+  - 5Vz1w7 (26 Nov) moved from the curve to PumpSwap inside the 20 s. The one-pool model overstated it: +62.4, not +84.4.
+  - BgUri8VE was priced on the wrong venue: +18.4, not +19.4.
+  - The 3 claims where a bot took the other coin are priced at that coin.
+- **Concentration, last 28 days.** Without the best 1 / 5 / 10 claims:
+  - bots' coin: +4.38 / +1.52 / +0.22;
+  - study's coin rule: +2.13 / +0.34 / −0.51.
+- **Not yet known:**
+  - The mixed and tokens cases were not recomputed with the corrections. Before them, mixed was about 1.6 SOL a day below
+    the model over the last 28 days.
+  - 26 April – August claims stay unpriced (the public-node budget ran out) and count as nothing.
+  - The forward day (2 – 3 Dec) is too few to trust: −0.37 a day on 5 claims.
+  - The April – August data cover 123 days, not 153: the first claim is 30 Apr.
+- **The drift by month.**
+  - The drop after August holds: +7.7 SOL a claim in August, against +2.3 to +5.0 in September – November.
+  - The study's further slide into November does not hold. On the complete list November is level with or above
+    September and October.
+  - What keeps rising is the share of claims with someone ahead of our landing: 8 % in August – September, 17 % in
+    October, 23 % in November.
+- **T2's market gate has to be set again.** It needs 28 first claims in 14 days. That number was set and counted on the
+  study's list (22 at midday, 3 Dec). On the complete list, the 14 days to 3 Dec 06:45 hold 32.
+
+**A first look at simple filters.**
+- The owner asked for results in 30 minutes, so this ran beside research run 6.
+- A second check rebuilt it blind and matched it to the cent (dune/tracks/Q6 and Q6-verify).
+- Run 5's corrections change none of its conclusions (Q6/q6_corrected.txt). The numbers below are corrected. The
+  shared-account line prices the bots' own coin on every such claim, without the checker's swap to the coin one bot took
+  on 3 of them; with that swap it is +3.94 a claim and +1.78 a day.
+
+The results:
+- **Claim size.** Every minimum above 0.4 SOL loses, on April – August and on 1 Sep – 2 Dec. Even claims of 0.4–0.6 SOL
+  make money on average.
+  - A 1 SOL minimum costs 1.39 SOL a day over 1 Sep – 2 Dec.
+  - A 0.5–0.6 SOL minimum gains +0.08 a day over the last 28 days, from 3–4 skipped claims: too few to trust.
+- **Venue.**
+  - Coins already on PumpSwap make about +4.5 SOL a claim over 1 Sep – 2 Dec; bonding-curve coins make about +1.5.
+  - The curve coins still add about 3.3 SOL a day, so either venue alone loses.
+- **Shared fee accounts** (1 claim in 7 since September, counting only claims where the two rules disagree).
+  - The bots' coin makes +5.01 SOL a claim; the last coin pushed makes −0.06.
+  - That is +2.26 SOL a day over 1 Sep – 2 Dec, about +0.4 without the best 10 claims.
+  - This is the one lever the first look found. It depends on which coin OKTech's sniper buys.
+
+**Next: research run 6** searches the complete list for a filter. It adds new columns, a 200-shuffle check against luck,
+coin-level rules that a watcher could feed to OKTech's coin list, and an independent check of every rule (brief in the
+session scratchpad, dune/BRIEF_X.md).
+
 ## Limits
 
 - 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than
   a few months, so older claims could not be priced.
 - The coin is the one whose fees were paid into the address just before its first claim; an address fed by several
-  coins was tied to the most recent one.
+  coins was tied to the most recent one. Run 5 rebuilt every first claim of 0.4 SOL+ with the claim bots' coin rule:
+  see "The claims the study never priced".
 - The exact-trade read leaves out the 15 busiest coins.
 
 ## What it means
