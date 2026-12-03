@@ -3,6 +3,14 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 3 Dec morning (owner: "Updates on how profitable it is"): still paying on paper, at a fifth to a quarter of
+October's pace; nothing runs live, so nothing was made or lost.** On the first day after the study (2 Dec 08:31 to 3 Dec
+07:35 UTC) the rule would have taken 6 claims: +1.7 SOL bought in the claim's own block (4 buys), +3.0 SOL first in the
+next block (3 buys), all of it from one trade; landing last in the next block or later, it lost 2.5 to 3.2 SOL. The last
+7 days made +1.4 SOL a day at either landing, the last 30 days +0.4 to +1.2; October's weeks made +2 to +9 SOL a day.
+New since November: 13 wallets that sell into the claim bot's buys within seconds (5 of the 6 newest claims). Section
+"The first day after the study" below.
+
 **GitHub claims (owner, 2 Dec late night): every claim in this study is a GitHub claim.** All 991 social fee accounts
 are GitHub accounts, so the rule below is the rule for GitHub claims. Which account claims matters a little: young
 accounts with no profile picture give weaker trades (+13 % against +24 % on test, first in the next block) and a smaller
@@ -442,6 +450,66 @@ on it, since every cut tried loses SOL. Matched usernames are not a random sampl
 coin or owning a repository named like it. Scripts and data: the scratchpad's `gh/` (`avatar_fetch.py`, `meta_rpc.py`,
 `gh_batch.py`, `gh_fuzzy_par.py`, `gh_fame.py`, `gh_analyze.py`, `gh_money.py`, `gh_named.py`, `gh_ncoins.py`,
 `gh_fame_analyze.py`; the number-to-date anchors in `id_anchors.json`). No Dune credits.
+
+## The first day after the study, and the weeks before it (owner, 3 Dec morning: "Updates on how profitable it is")
+
+**Nothing runs live, so nothing has been made or lost.** There is no server since 26 Nov, and the 0.1 SOL OKTech test
+(playbook § 2e) still waits for the owner's yes. Everything below is paper, scored by the study's own code (`land()` in
+`fc_features.py`) at the rule of "Making the most of it": first claims of 0.4 SOL or more, the buy refused 20 % above
+the claim's price, sold 10 s after landing, 1, 2, 5 or 10 SOL by the claim's size, with the 3 % round trip and our own
+size's push on the price counted.
+
+**The first day the study never saw (2 Dec 08:31 to 3 Dec 07:35 UTC) paid, about at its average, from one trade.** Dune
+shows 11 new first claims. Two had no coin (no fee had been paid into the account before the claim), one took 0.32 SOL
+(under the rule), and two could not be priced: a 39.4 SOL claim by an account paid by 23 coins, whose latest coin did not
+trade within an hour of the claim, and a 1.9 SOL claim on a coin with no trade before it. That leaves six. Results are
+at the rule's size; "the bot" is `8GRAFGxf…`; "sellers" are the 13 wallets described below the weekly table.
+
+| claim (UTC) | SOL claimed | size | in the claim's block | first in the next block | what happened |
+|---|---|---|---|---|---|
+| 2 Dec 13:23:00 | 15.3 | 10 | not filled | not filled | another wallet bought 14 SOL 18 transactions after the claim (+54 %, over the 20 % limit); 10 sellers sold 6 SOL |
+| 2 Dec 13:23:03 | 9.4 | 5 | −26 %, −1.32 SOL | not filled | the bot bought 25 SOL 67 transactions after the claim; 10 sellers sold 11 SOL, most in the same block |
+| 2 Dec 13:53:03 | 3.2 | 5 | +63 %, +3.14 SOL | +63 %, +3.14 SOL | the bot bought 20 SOL as the next block's first transaction (a buy first in that block must beat it); no seller |
+| 2 Dec 16:23:07 | 14.2 | 10 | not filled | not filled | the bot bought 25 SOL 27 transactions after the claim (+72 %); 12 sellers sold 12.5 SOL |
+| 3 Dec 03:03:38 | 30.0 | 10 | +3 %, +0.31 SOL | +3 %, +0.31 SOL | the bot bought 30 SOL in the next block; 12 sellers sold 16 SOL |
+| 3 Dec 03:32:05 | 14.9 (fees shared 50 %) | 10 | −4.5 %, −0.45 SOL | −4.5 %, −0.45 SOL | another claim bot bought 5 SOL in the next block; 10 sellers sold 11 SOL |
+
+In the claim's own block: 4 buys, +1.68 SOL (+9 % a trade). First in the next block: 3 buys, +3.00 SOL (+20 % a trade).
+The study's September-December average is +3.4 and +1.9 SOL a day. One trade made all of it: without it, −1.46 and −0.14
+SOL. Later landings lost: last in the next block −3.23 SOL (2 buys), three blocks later −2.45 SOL (2 buys).
+
+**The weeks before: positive in every week but one, far below October.** The same rule by week, SOL:
+
+| week from (Monday) | claims of 0.4 SOL or more | in the claim's block | first in the next block |
+|---|---|---|---|
+| 28 Sep | 16 | +43.2 | +7.9 |
+| 5 Oct | 37 | +44.7 | +28.7 |
+| 12 Oct | 37 | +62.7 | +56.1 |
+| 19 Oct | 35 | +40.9 | +30.3 |
+| 26 Oct | 20 | +15.2 | +15.5 |
+| 2 Nov | 11 | +6.9 | +2.6 |
+| 9 Nov | 14 | +20.0 | −3.6 |
+| 16 Nov | 7 | +0.5 | +2.5 |
+| 23 Nov | 14 | +7.2 | +7.7 |
+| 30 Nov, to 3 Dec 07:35 | 12 | +3.2 | +3.5 |
+
+The last 7 days made +1.4 SOL a day at either landing (15 and 13 buys), the last 14 days +0.6 and +0.8, the last 30 days
++1.2 in the claim's block and +0.4 first in the next block. The weeks of 5 to 26 Oct made +2 to +9 SOL a day.
+
+**New since November: a group of sellers.** Thirteen wallets, besides the bot, sold within 10 s after 5 of the 6 new
+claims: each time 10 to 12 of them, 6 to 16 SOL together, often in consecutive transactions of one block (one operator,
+by the look of it). From April to October none of them sold into a claim of 0.4 SOL or more within 10 s; in November
+they did into 5 of 47, and into 2 of the 5 on 1 and 2 Dec. The day's one big winner was the claim they left alone. In
+November the three trades they sold into lost (−15 % a trade, first in the next block at 1 SOL) against +13 % for the
+other 28. That is too few to call, and the group cannot explain November's fall (it was in 5 of 47 claims), but it was
+in 5 of the 6 newest. The group was picked from the newest day, so its count there is high by construction; the counts
+before it are not.
+
+**What it means.** The rule still makes money on paper, at a fifth to a quarter of October's pace, and only when the buy
+lands in the claim's block or first in the next: later, it loses. Whether our buy gets ahead of the bot is still unknown;
+only the 0.1 SOL OKTech test can say. Scripts and data: the scratchpad's `dune/fwd_pull.py` (claims, fee payments and
+trades from Dune), `fwd_score.py`, `fwd_trend.py`, data in `dune/fwd/`; about 7 Dune credits (about 947 of the trial's
+2,500 used in all).
 
 ## Limits
 

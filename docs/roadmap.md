@@ -6,6 +6,22 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 3 Dec, morning: the first day after the study paid, from one trade; recent weeks run at a fifth to a quarter of October
+
+- **The owner:** "Updates on how profitable it is". Nothing runs live (no server; the 0.1 SOL OKTech test waits for the
+  owner's yes), so nothing was made or lost. On paper, by the study's own code (`research/2026-12-02-first-social-fee-claims.md`,
+  "The first day after the study"):
+- **The first day the study never saw** (2 Dec 08:31 to 3 Dec 07:35 UTC): 11 new first claims, 6 the rule acts on.
+  +1.68 SOL in the claim's own block (4 buys), +3.00 SOL first in the next block (3 buys); one +3.14 SOL trade made all
+  of it. Last in the next block −3.23 SOL, three blocks later −2.45.
+- **The weeks:** the last 7 days +1.4 SOL a day at either landing; the last 30 days +1.2 (claim's block) and +0.4 (first
+  in the next block); the weeks of 5 to 26 Oct +2 to +9 SOL a day.
+- **New:** 13 wallets sell into the claim bot's buys within 10 s (5 of the 6 newest claims, 10 to 12 of them each time,
+  often in consecutive transactions of one block). None did before November. The day's one big winner was the claim
+  they left alone.
+- The landing still decides it: the bot bought 20 to 30 SOL, 27 to 67 transactions after the claim or at the top of the
+  next block. Whether our buy gets ahead of it is what the 0.1 SOL test would show.
+
 ## 2 Dec, night: the claim's size picks the best first claims; about +1.9 SOL a day at the next block, less in November
 
 - **The owner:** "find a way to make as much as we possibly can keep looking for ways to filter the best ones"
