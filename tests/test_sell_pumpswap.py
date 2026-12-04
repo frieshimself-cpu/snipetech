@@ -3,8 +3,9 @@ sale OKTech landed from our wallet (tests/fixtures/pumpswap_sell_template.json: 
 `sell_v2`) re-derived per pool and coin, never written from memory.
 
 Everything here runs on recorded mainnet data: the template, the tape decoder's own sell_v2 fixture (another wallet's,
-27 Oct, through Jupiter) and the coin's pool as the chain held it on 7 Nov (tests/fixtures/pumpswap_pool_state.json).
-Nothing touches the network, and the fake chain below never lands anything."""
+27 Oct, through Jupiter), the coin's pool as the chain held it on 7 Nov (tests/fixtures/pumpswap_pool_state.json),
+and two sales PumpSwap refused for want of real SOL (8 and 13 Oct, kept as numbers); two made-up pools pin where that
+limit falls. Nothing touches the network, and the fake chain below never lands anything."""
 
 import asyncio
 import base64
@@ -154,6 +155,50 @@ def test_the_quote_is_what_two_real_sales_paid_to_the_lamport():
                             ev["virtual_quote_reserves"])  # fmt: skip
         assert out == ev["user_quote_amount_out"]
     assert S.amm_sol_out(0, 10**15, 10**11, S.AmmFees(20, 5, 95)) == 0
+
+
+# Two sales PumpSwap refused with error 6063, read from public RPC on 4 Dec: the pool's coin reserve, SOL vault and
+# virtual SOL as the next landed sale on it recorded them (a refused sale changes nothing, and its own balances before
+# it agree), the fees left unswept in the vault (the vault less the real SOL the program logged as "Left"), the amount
+# refused, and a sale that landed on the same state with what it paid. Both pools charged 2/93/30 bps.
+REFUSED_ON_CHAIN = [
+    # pool 7aTHfweo…, 8 Oct 02:06 UTC: 4jSC6JV2… refused (its log: "Left: 665636323", "Right: 8177902228"); utB582Xf…
+    (976_460_465_326_342, 667_724_078, 17_582_417_533, 2_087_755, 793_100_000_000_000, 1_271_656_465, 23_468),
+    # pool EYVu4zKJ…, 13 Oct 08:01 UTC: SSS7B16r… refused ("Left: 217332770", "Right: 1532349359"); 28cRYwLk…
+    (999_470_237_105_807, 219_352_984, 17_582_485_074, 2_020_214, 94_156_174_000_000, 94_156_174, 1_654),
+]
+
+
+def test_a_sale_the_pools_real_sol_cannot_pay_is_quoted_nothing():
+    """A boost pool prices a sale on its real SOL plus its virtual SOL (about 17.58 SOL), but the virtual SOL pays
+    nothing: the program refuses a sale that would take out more than the pool's real SOL (error 6063,
+    InsufficientRealQuoteReserves, in the IDL of the official PumpSwap SDK 2.2.0 and of pump-public-docs). On two
+    nearly dead pools, the sale the program refused quotes nothing, and the sale that landed on the same state still
+    quotes what it got, to the lamport."""
+    for base, vault, virtual, unswept, refused, landed, paid in REFUSED_ON_CHAIN:
+        assert S.amm_sol_out(refused, base, vault, S.AmmFees(2, 93, 30), virtual, unswept) == 0
+        assert S.amm_sol_out(landed, base, vault, S.AmmFees(2, 93, 30), virtual, unswept) == paid
+
+
+def test_the_lp_fee_stays_in_the_pool_so_it_is_not_taken_out_of_the_real_sol():
+    """A sale takes out of the pool's real SOL its own SOL less the LP fee, which stays in the pool: the seller's SOL
+    plus the protocol and creator fees (pump-amm's sell_amounts as the SDK 2.2.0 carries it; the "Right" of both
+    refusals above is exactly that). In a pool of 0.001 real SOL and 0.009 virtual SOL with a 1 % LP fee, a sale
+    worth 1,007,194 lamports before fees takes out 997,122 and fills; one worth 1,015,274 takes out 1,005,121 and is
+    refused."""
+    fees = S.AmmFees(100, 50, 50)
+    assert S.amm_sol_out(112_000_000, 10**9, 1_000_000, fees, 9_000_000) == 987_050
+    assert S.amm_sol_out(113_000_000, 10**9, 1_000_000, fees, 9_000_000) == 0
+
+
+def test_the_fees_left_unswept_in_the_vault_are_not_the_pools_to_pay_with():
+    """sell_v2 and buy_v2 leave the protocol and creator fees in the pool's SOL vault until a sweep pays them out (the
+    Pool account's protocol_fees and creator_fees). The program pays a sale only from the vault less those fees (both
+    refusals above logged a "Left" about 2,000,000 lamports under the vault), so the sale that fills from a vault of
+    1,000,000 lamports is refused once 10,000 of them are unswept fees."""
+    fees = S.AmmFees(100, 50, 50)
+    assert S.amm_sol_out(112_000_000, 10**9, 1_000_000, fees, 9_000_000, unswept_fees=0) == 987_050
+    assert S.amm_sol_out(112_000_000, 10**9, 1_000_000, fees, 9_000_000, unswept_fees=10_000) == 0
 
 
 def test_the_fee_rates_are_the_tier_of_the_pools_market_cap():
@@ -462,6 +507,51 @@ def test_a_pool_that_would_pay_nothing_is_refused(tmp_path, key):
     finally:
         st.close()
     assert row["skipped"].startswith("PumpSwap: ") and "pay nothing" in row["skipped"] and chain.sent == []
+
+
+def _vault(chain: Chain, lamports: int) -> None:
+    """The pool's SOL vault (its quote token account) holding `lamports`; the pool account stays as on 7 Nov."""
+    info = {"mint": WSOL_MINT, "owner": POOL, "tokenAmount": {"amount": str(lamports), "decimals": 9}}
+    chain.accounts[STATE["addresses"][2]] = {
+        "data": {"parsed": {"info": info, "type": "account"}},
+        "owner": TOKEN_PROGRAM,
+    }
+
+
+def test_a_holding_the_pools_real_sol_cannot_pay_for_is_refused_with_that_reason(tmp_path, key):
+    """The 7 Nov pool with 0.002 SOL left in its vault and its 17.58 SOL of virtual SOL still pricing it: the whole
+    holding would take about 0.0025 SOL out of it, which PumpSwap refuses (error 6063). Nothing is sent, and the reason
+    names the pool's real SOL: the pool would pay for a smaller amount, so "it would pay nothing" would be wrong."""
+    user, secret = key
+    chain, st = Chain(user), _store(tmp_path)
+    _vault(chain, 2_000_000)
+    try:
+        row = asyncio.run(S.Seller(chain, secret, store=st).sell(_holding(user), 0.5))
+    finally:
+        st.close()
+    assert row["skipped"].startswith("PumpSwap: ") and "real SOL" in row["skipped"], row
+    assert chain.sent == [] and "sendTransaction" not in chain.calls
+
+
+def test_the_fees_left_unswept_in_the_pools_vault_are_read_from_the_chain(tmp_path, key):
+    """The 7 Nov pool account records 1,996,764 lamports of fees left unswept in its vault (all creator fees; here
+    1,000,000 of them are moved to the protocol fees, so both fields count). With 0.0035 SOL in the vault, the whole
+    holding would take about 0.0025 SOL out: the vault covers it, the pool's real SOL (0.0015 SOL) does not, so PumpSwap
+    would refuse the sale and nothing is sent."""
+
+    def split_fees(raw: bytearray):  # protocol_fees and creator_fees (two u64) follow is_holder_reward
+        off = 8 + 1 + 2 + 32 * 6 + 8 + 32 + 2 + 16 + 8 + 2
+        raw[off : off + 16] = struct.pack("<QQ", 1_000_000, 996_764)
+
+    user, secret = key
+    chain, st = Chain(user, pool_patch=split_fees), _store(tmp_path)
+    _vault(chain, 3_500_000)
+    try:
+        row = asyncio.run(S.Seller(chain, secret, store=st).sell(_holding(user), 0.5))
+    finally:
+        st.close()
+    assert "real SOL" in row.get("skipped", ""), row
+    assert chain.sent == [] and "sendTransaction" not in chain.calls
 
 
 def test_a_holding_worth_less_than_the_fee_to_sell_it_is_left_alone(tmp_path, key):

@@ -280,6 +280,11 @@ How a PumpSwap coin is sold:
    and creator fees each round up, at the rates of the fee tier of the pool's market cap (`idl/pump_fees.json`). It
    matches the template's sale and a 27 Oct sale to the lamport. On 7 Nov about 21:00 UTC, 66 trades on 27 such pools
    were each charged their tier, and 63 sells paid exactly this arithmetic.
+   The virtual SOL prices a sale but pays nothing (checked 4 Dec). PumpSwap pays only from the pool's real SOL: its SOL
+   reserve less the protocol and creator fees left in it until a sweep, which the pool account records. It refuses a
+   sale whose SOL out, less the LP fee that stays in the pool, is more than that: error 6063,
+   `InsufficientRealQuoteReserves`. Two such refusals on chain (8 and 13 Oct) are in the tests. The quote of such a
+   sale is 0.
 3. **The sale:** the whole holding, with a floor at half the quote from `/sell`. The pool pays in WSOL into the wallet's
    WSOL account, as OKTech's sale did. The account is left open, as OKTech left it: OKTech trades from it (6 Nov 15:08 it
    wrapped 0.0996 SOL into it), and the book and the guard count WSOL as SOL.
@@ -287,7 +292,8 @@ How a PumpSwap coin is sold:
 Refused, with the reason in the reply: no pool yet (the move lands a slot or more after the curve completes), two
 pools on record, a pool that is not the coin's, a cashback coin (PumpSwap sells those only with its older `sell`, and we
 hold no landed copy of one), a wallet without a WSOL account (the template creates none), a coin held outside the
-wallet's own token account, and a pool that would pay nothing.
+wallet's own token account, a pool that would pay nothing, and a holding that would take more out of the pool than its
+real SOL (a nearly dead boost pool; PumpSwap would refuse the sale, so it is not sent).
 
 `sell_v2` takes 17 accounts. Six depend on the coin: the pool, the coin, the wallet's coin account, the pool's two token
 accounts, and the coin's token program. Three are our wallet's: the wallet, its WSOL account, and its volume

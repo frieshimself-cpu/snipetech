@@ -24,7 +24,10 @@ How a PumpSwap coin is sold:
    SOL reserve, which boost pools carry), the coin's supply and pump.fun's fee config (fee program, vendored IDL
    pump_fees.json). The swap is PumpSwap's constant product on the coin reserve and the SOL reserve plus the virtual
    one, rounded down; the LP, protocol and creator fees are each rounded up, at the rates of the fee tier of the pool's
-   market cap. Two landed sales match it to the lamport (tests/test_sell_pumpswap.py).
+   market cap. Four landed sales match it to the lamport (tests/test_sell_pumpswap.py). The virtual SOL prices the sale
+   but pays nothing: the program pays only from the pool's real SOL (the SOL reserve less the protocol and creator fees
+   left in it unswept, which the pool account records) and refuses a sale that would take out more (error 6063,
+   4 Dec), so such a sale is not sent.
 3. The sale: the curve sale's compute budget (both templates carry the same), then `sell_v2` with the whole holding and
    a floor at `1 - slippage` of the quote. The pool pays in WSOL into the wallet's WSOL account, as OKTech's own sale
    did, and the account is left open as the template leaves it: OKTech keeps its working WSOL there (6 Nov 15:08 it
@@ -32,8 +35,9 @@ How a PumpSwap coin is sold:
 
 Also refused, with the reason in plain words: a pool that is not the coin's, a cashback coin (PumpSwap sells those only
 with its older `sell`, and we hold no landed copy of one from our wallet), a wallet without its WSOL account (the
-template creates no account, so neither does the sale), a coin held outside the wallet's own token account, and a pool
-that would pay nothing. Never buys, never sells a coin not held, never more than held.
+template creates no account, so neither does the sale), a coin held outside the wallet's own token account, a pool
+that would pay nothing, and a holding that would take more out of the pool than its real SOL (a nearly dead boost
+pool). Never buys, never sells a coin not held, never more than held.
 
 The secret key is read from SNIPER_SECRET (base58, 64 bytes) in the environment and never logged.
 """
@@ -234,16 +238,35 @@ def tier_fees(tiers: list[tuple[int, AmmFees]], market_cap: int) -> AmmFees:
     return pick
 
 
-def amm_sol_out(amount: int, base_reserve: int, quote_reserve: int, fees: AmmFees, virtual_quote: int = 0) -> int:
-    """SOL a PumpSwap sale of `amount` coin units pays the seller: the constant product on the coin reserve and the SOL
-    reserve plus the pool's virtual SOL (signed; 0 outside boost pools), rounded down, less the LP, protocol and creator
-    fees, each rounded up. That is the program's integer math: the two landed sales in the tests match it to the
-    lamport, and so did all 63 sells read on 7 Nov about 21:00 UTC, each on its own recorded rates."""
+def amm_sale(amount: int, base_reserve: int, quote_reserve: int, fees: AmmFees,
+             virtual_quote: int = 0) -> tuple[int, int]:  # fmt: skip
+    """A PumpSwap sale of `amount` coin units in the program's integer math (pump-amm's sell_amounts): (the SOL it pays
+    the seller, the SOL it takes out of the pool's real SOL). The swap is the constant product on the coin reserve and
+    the SOL reserve plus the pool's virtual SOL (signed; 0 outside boost pools), rounded down; the LP, protocol and
+    creator fees are each rounded up. The LP fee stays in the pool, so the sale takes out the swap less the LP fee: the
+    seller's SOL plus the protocol and creator fees. The landed sales in the tests match it to the lamport, and so did
+    all 63 sells read on 7 Nov about 21:00 UTC, each on its own recorded rates."""
     effective = quote_reserve + virtual_quote
     if amount <= 0 or base_reserve <= 0 or effective <= 0:
-        return 0
+        return 0, 0
     gross = amount * effective // (base_reserve + amount)
-    return max(0, gross - sum(-(-gross * bps // 10_000) for bps in fees))
+    lp, protocol, creator = (-(-gross * bps // 10_000) for bps in fees)
+    return max(0, gross - lp - protocol - creator), gross - lp
+
+
+def amm_sol_out(amount: int, base_reserve: int, quote_reserve: int, fees: AmmFees, virtual_quote: int = 0,
+                unswept_fees: int = 0) -> int:  # fmt: skip
+    """SOL a PumpSwap sale of `amount` coin units pays the seller (`amm_sale`), or 0 when the program refuses the sale.
+
+    The program pays a sale only from the pool's real SOL: the SOL vault (`quote_reserve`) less the protocol and
+    creator fees sell_v2 and buy_v2 leave in it until a sweep (`unswept_fees`: the Pool account's protocol_fees and
+    creator_fees). A sale that would take out more fails with error 6063, InsufficientRealQuoteReserves (IDL of the
+    official PumpSwap SDK 2.2.0 and of pump-public-docs; read 4 Dec). A boost pool's virtual SOL (about 17.58 SOL on
+    pump.fun's pools) prices the sale but pays nothing, so a big sale into a nearly dead boost pool is refused: the
+    tests hold two such refusals of 8 and 13 Oct, where what each sale would take out is, to the lamport, what the
+    program logged."""
+    pays, takes = amm_sale(amount, base_reserve, quote_reserve, fees, virtual_quote)
+    return 0 if takes > quote_reserve - unswept_fees else pays
 
 
 @dataclass
@@ -266,6 +289,7 @@ class AmmPool:
     quote_reserve: int = 0
     supply: int = 0
     tiers: list[tuple[int, AmmFees]] = field(default_factory=list)
+    unswept_fees: int = 0  # the protocol and creator fees left in the SOL vault until a sweep (Pool account)
 
     @classmethod
     def decode(cls, address: str, data: bytes) -> AmmPool | None:
@@ -275,7 +299,8 @@ class AmmPool:
         f = dec[1]
         return cls(address, f["base_mint"], f["quote_mint"], f["creator"], f.get("coin_creator", ""),
                    f["pool_base_token_account"], f["pool_quote_token_account"], int(f.get("virtual_quote_reserves") or 0),
-                   int(f.get("creator_fee_bps") or 0), bool(f.get("is_mayhem_mode")), bool(f.get("is_cashback_coin")))  # fmt: skip
+                   int(f.get("creator_fee_bps") or 0), bool(f.get("is_mayhem_mode")), bool(f.get("is_cashback_coin")),
+                   unswept_fees=int(f.get("protocol_fees") or 0) + int(f.get("creator_fees") or 0))  # fmt: skip
 
     def market_cap(self) -> int:
         """pump-amm's Pool::market_cap (as the official SDK carries it): the SOL reserve with the virtual one, times the
@@ -291,8 +316,17 @@ class AmmPool:
         tier = tier_fees(self.tiers, self.market_cap())
         return tier._replace(creator_bps=max(tier.creator_bps, self.creator_fee_bps))
 
+    def real_sol(self) -> int:
+        """The SOL the pool pays sales from: its SOL vault less the fees left unswept in it (`amm_sol_out`)."""
+        return max(0, self.quote_reserve - self.unswept_fees)
+
     def sol_out(self, amount: int) -> int:
-        return amm_sol_out(amount, self.base_reserve, self.quote_reserve, self.fees(), self.virtual_quote_reserves)
+        return amm_sol_out(amount, self.base_reserve, self.quote_reserve, self.fees(), self.virtual_quote_reserves,
+                           self.unswept_fees)  # fmt: skip
+
+    def takes_out(self, amount: int) -> int:
+        """The SOL selling `amount` would take out of the pool's real SOL (`amm_sale`)."""
+        return amm_sale(amount, self.base_reserve, self.quote_reserve, self.fees(), self.virtual_quote_reserves)[1]
 
 
 def pool_on_record(mint: str, store=None) -> tuple[str | None, str | None]:
@@ -509,6 +543,9 @@ class Seller:
             return {"mint": holding.mint, "skipped": why}
         quote = pool.sol_out(holding.amount)
         if quote <= 0:
+            takes = pool.takes_out(holding.amount)
+            if takes > pool.real_sol():
+                return {"mint": holding.mint, "skipped": _beyond_real_sol(pool, takes)}
             return {"mint": holding.mint, "skipped": "PumpSwap: the pool would pay nothing for it"}
         if quote <= SALE_FEE_LAMPORTS:
             return {"mint": holding.mint, "skipped": f"PumpSwap: {_not_worth_it(quote)}"}
@@ -553,6 +590,13 @@ async def sweep(rpc, mints: list[str] | None = None, slippage: float = 0.5, dry_
 
 def _not_worth_it(quote: int) -> str:
     return f"worth less than the fee to sell it ({quote / LAMPORTS:.6f} SOL against {SALE_FEE_LAMPORTS / LAMPORTS:.6f})"
+
+
+def _beyond_real_sol(pool: AmmPool, takes: int) -> str:
+    return (f"PumpSwap: the pool pays a sale only from its real SOL ({pool.real_sol() / LAMPORTS:.6f} SOL; its "
+            f"{pool.virtual_quote_reserves / LAMPORTS:.2f} SOL of virtual SOL sets the price but pays nothing), and "
+            f"the whole holding would take {takes / LAMPORTS:.6f} SOL out of it, a sale PumpSwap refuses "
+            "(error 6063)")  # fmt: skip
 
 
 def _refused(exc: Exception) -> str:

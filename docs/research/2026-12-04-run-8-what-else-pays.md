@@ -116,8 +116,32 @@ asking how it could run. The claim plan is being re-priced on complete trade lis
    5 SOL+ buy rows are a buy and sell-back inside one transaction: use each transaction's net.
 5. **pump.fun's PumpSwap pools price on real SOL plus about 17.58 SOL of virtual SOL** (R8E, R8F). A seller can only get
    the real part, and a dead pool holds about 1.3 SOL of it. R8E reads the official kit's error 6063 as "a sale can
-   never take more than the real SOL". `amm_sol_out` in `src/snipetech/solana/sell.py` does not cap at that; this is
-   not yet checked against the program.
+   never take more than the real SOL". **Checked against the program (4 Dec, about 15:45 UTC): true, with two
+   corrections.**
+   - **The source.** 6063 is `InsufficientRealQuoteReserves` ("sell output exceeds the real quote vault") in the IDL of
+     the official PumpSwap SDK 2.2.0 and of pump-public-docs. The IDL account on the chain (`5fLnXN…`) is still the
+     old one and lacks it.
+   - **The first correction, the exact rule.** It comes from the SDK's `sell_amounts` and from two refused sales on
+     chain. The program refuses a sale when its SOL out, less the LP fee, is more than the pool's real SOL:
+     - the LP fee stays in the pool;
+     - real SOL is the SOL vault less the protocol and creator fees left in it until a sweep (the pool account's
+       `protocol_fees` and `creator_fees`).
+   - **The two refusals** (public RPC), each priced on the pool state the next landed sale recorded:
+     - what the sale would take out matches the program's own log ("Right") to the lamport;
+     - the real SOL in the log ("Left") is the vault less 2.0-2.1 M lamports of unswept fees, which fits the
+       17.5845 SOL below to within 212 lamports;
+     - the landed sale matches what it was paid.
+     The two: `4jSC6JV2…` on pool `7aTHfweo…`, 8 Oct 02:06 UTC, 793 M coins, which the old quote priced at 8.08 SOL,
+     against 0.666 SOL of real SOL; `SSS7B16r…` on pool `EYVu4zKJ…`, 13 Oct 08:01 UTC, priced at 1.51 SOL against
+     0.217 SOL.
+   - **The second correction: the virtual SOL does not follow deposits.** Boost pools refuse deposits and withdrawals
+     (error 6064). The virtual SOL falls as fees pile up in the vault and rises when they are swept. Virtual SOL plus
+     unswept fees is 17.5845 SOL within 1,000 lamports on 2,950 of the 3,000 most-traded boost pools. On those pools
+     the price rests on the real SOL plus 17.5845 SOL; the other 50 carry other amounts (up to 20.04 SOL).
+   - **Fixed in our own sale.** `amm_sol_out` quotes such a sale at 0. `/sell` and the sweep refuse it, with that
+     reason, instead of sending a sale that fails. Tests: tests/test_sell_pumpswap.py.
+   - **Not changed:** the research's own PumpSwap sale math (`analysis/amm_follow.sell_gross`, `sim/market.py`) has no
+     such cap yet. It matters only for a sale that is big against a dying boost pool's real SOL.
 6. **GeckoTerminal candles read low after a sale.** An hour that ends on a sale closes about one fee (1.2 %) under the
    pool's price (R8E, R8F).
 7. **`pda_mint_map.json` is not "every social fee address".** 57 % of its addresses are ordinary wallets (R8C).
