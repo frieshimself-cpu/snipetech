@@ -12,9 +12,15 @@ A credit is money and the seller is anonymous, so:
 - `compare` checks an hour of the vendor's trades against the same hour of our own tape before anything is trusted;
 - only the cloud session may run it (`history` is not one of the agents' commands), and the key is scrubbed from logs.
 
-Per trade the files hold the wallet, the slot, the signature, the amounts and the reserves after it, the creator and,
+Per trade the files hold the wallet, the slot, the signature, the amounts and the pool's reserves, the creator and,
 on creates, the name, symbol and metadata uri. They do not hold the place in the block (the reserves chain gives the
-order within a coin) or fees and tips."""
+order within a coin) or fees and tips.
+
+The reserves are the pool AFTER the trade on the curve (pump_fun) but BEFORE it on PumpSwap (pump_amm): checked 4 Dec
+2026 against the chain (20 of 20 swaps) and on 778,994 consecutive PumpSwap pairs (99.95 %). `order_report`'s chain
+reading and `history_scan.Orderer` fit curve files only; PumpSwap rows chain as in `amm_follow.chain_order`. The
+`lamports_decimal` column is wrong for some quote tokens (35 of 83 on 1-4 Dec): read a quote mint's decimals from the
+chain before converting amounts priced in a token other than SOL."""
 
 from __future__ import annotations
 
