@@ -56,6 +56,13 @@ any size.
 - `index` and `block_txs`: its place in the block, and the block's size.
 - `behind` and `behind_signers`: how many landed transactions of the same coin stood behind it in that block, and from
   how many fee payers other than its own. Above zero: someone did land right behind it.
+- `first_behind` (added 4 Dec ~21:15 UTC): the first three of those, in block order. Each gives its `index`, its `gap`
+  (transactions of any kind between the trigger and it; 0 is right behind), its fee `payer`, and what it paid for the
+  place: `priority` (its fee above 5,000 lamports a signature), `tip` and `tip_to` (lamports sent to a known landing
+  service's tip account, and which: Jito, Astralane, Nozomi, Helius Sender, bloXroute), `cu_price` and `cu_limit` (its
+  compute budget, None when it sets none) and `sol` (what its fee payer spent besides the fee and the tip: a buy's size,
+  roughly; below zero it took SOL in, a sale into the trigger). A follower that reached us before its trigger is named
+  with its bid None: the logger reads bids only for transactions after a trigger it holds.
 - `listed`: its buyer (or fee payer) is on the `--wallets` list.
 - `dead`: it sat on a fork that died (written, never counted). None: its slot never settled while the logger listened.
 - `wall` and `sent_at`: our clock and LaserStream's own stamp, to join the lines with other records.
@@ -78,8 +85,15 @@ only when `ms_left` is more than both trips plus the time to decide. That is abo
 (the default is 50), and 150 ms or more for a leader in Asia or America. Leaders change every few slots, so the shares
 at 100 and 200 ms matter as much as the verdict.
 
+**The price of the place (added 4 Dec ~21:15 UTC).** For the buys the verdict is about, the summary's `front` says how
+often someone landed right behind (`first_gap_le`: the shares whose first follower stood within 0, 2 and 10
+transactions), the spread of what that first follower paid (`first_priority`, `first_tip`, in lamports), the services
+it tipped (`first_tip_to`), and the ten fee payers that took the place most often (`first_payers`). A day of it prices
+the place on thousands of blocks; the trade files carry no fees, and the public node gives them only a block at a time.
+
 **What it does not say.** Whether a buy sent at that moment would land behind the trigger. That is the live step: at
-most 0.5 SOL at risk, and the owner's yes first. Nor which bid buys that place.
+most 0.5 SOL at risk, and the owner's yes first. Nor whether the bid the followers paid would buy the place for us:
+they may also see the trigger earlier than we do, or send from closer to the leader.
 
 **Its limits.**
 - It reads the processed stream: a transaction comes after the leader's block has run it, not when its shreds arrive.

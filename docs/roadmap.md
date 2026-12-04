@@ -28,6 +28,11 @@ first on the server's recording and only then run live in capped batches.
   for the keys on the server, typing hidden; only Helius matters for the test), and paste back the
   `SNIPETECH_OPS_URL=` line it prints. This session's ops key is in `deploy/ops_authorized_keys`; reaching the new
   host needs it added to this cloud environment's allowed hosts (one approval prompt for the owner).
+- **21:20: that study (FB) is running**, beside run 9's last checks: rule C on every whole day, the scalpers' choices
+  learned from 9-25 Nov and judged on 26 Nov - 4 Dec, and who holds the places right behind the triggers. Run 9's third
+  study (coins launched straight on PumpSwap) said no at OKTech's landing. The speed test's logger now also names the
+  first three wallets behind each big buy with what they paid (priority fee, tip and service), so its day prices the
+  place we would race for (docs/own-buyer.md).
 - **Unchanged:** waiting on the owner to rent the server for the speed test; no live trading.
 
 ## 4 Dec, 20:05: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)

@@ -220,6 +220,128 @@ def test_each_trigger_is_timed_against_its_own_slot_and_the_places_behind_it_in_
     assert v["go"] is None and v["share_high"] == 1.0 and v["share_low"] < 0.5  # one buy decides nothing
 
 
+COMPUTE_BUDGET, SYSTEM = "ComputeBudget111111111111111111111111111111", "11111111111111111111111111111111"
+JITO_TIP, ASTRALANE_TIP = "96gYZGLnJYVFmbjzopPSU6QiEV5fGqZNyN9nmNhvrZU5", "astra4uejePWneqNaJKuFFA8oonqCE1sqF6b45kDMZm"
+THIRD, FOURTH = key("a third wallet"), key("a fourth wallet")
+
+
+def _bid_tx(slot: int, index: int, keys: list[str], fee: int = 5000, cu_price: int | None = None,
+            cu_limit: int | None = None, tips: tuple = (), spent: int = 0):  # fmt: skip
+    """A landed transaction with what it paid for its place: its fee, its compute budget instructions, its transfers
+    to tip accounts; its fee payer (keys[0]) spends `spent` lamports besides the fee and the tips (a buy's SOL; below
+    zero, SOL it took in)."""
+    keys = keys + [COMPUTE_BUDGET, SYSTEM] + [a for a, _ in tips]
+    u = _tx(slot, index, keys)
+    info = u.transaction.transaction
+    info.transaction.signatures.append(info.signature)
+    msg, cb, system = info.transaction.message, keys.index(COMPUTE_BUDGET), keys.index(SYSTEM)
+    if cu_limit is not None:
+        msg.instructions.add(program_id_index=cb, data=b"\x02" + cu_limit.to_bytes(4, "little"))
+    if cu_price is not None:
+        msg.instructions.add(program_id_index=cb, data=b"\x03" + cu_price.to_bytes(8, "little"))
+    for account, lamports in tips:
+        msg.instructions.add(program_id_index=system, accounts=bytes([0, keys.index(account)]),
+                             data=(2).to_bytes(4, "little") + lamports.to_bytes(8, "little"))  # fmt: skip
+    info.meta.fee = fee
+    start = 10 * TL.LAMPORTS
+    info.meta.pre_balances.extend([start] + [0] * (len(keys) - 1))
+    info.meta.post_balances.extend([start - fee - sum(t for _, t in tips) - spent] + [0] * (len(keys) - 1))
+    return u
+
+
+def test_the_bid_of_a_real_transaction_is_its_fee_above_the_base_fee_its_tips_and_its_compute_budget():
+    """What a transaction paid for its place, read from the stream's form at no cost worth counting: its priority fee
+    (the fee above 5,000 lamports a signature), what it sent to a known landing service's tip account (and which),
+    its compute price and limit when it sets them, and what its fee payer spent besides (a buy's SOL)."""
+    sale = TL.bid(_pb("p2.bin").transaction.transaction)  # 400,000 units at 100,000 micro-lamports, no tip
+    assert sale["priority"] == 40_000 and sale["cu_limit"] == 400_000 and sale["cu_price"] == 100_000
+    assert sale["tip"] == 0 and sale["tip_to"] == []
+    sender = TL.bid(_pb("p3.bin").transaction.transaction)  # a Helius Sender tip, no compute budget instruction
+    assert sender["tip"] == 10_000 and sender["tip_to"] == ["helius-sender"]
+    assert sender["cu_price"] is None and sender["cu_limit"] is None and sender["priority"] == 2_565
+    assert sender["sol"] == pytest.approx(0.010416666)  # 10,434,231 lamports out, less the fee and the tip
+    amm = TL.bid(_pb("a2.bin").transaction.transaction)
+    assert amm["cu_price"] == 5_000 and amm["cu_limit"] == 322_153 and amm["priority"] == 1_611
+
+
+def test_each_buy_names_the_first_wallets_behind_it_in_its_block_with_what_they_paid_for_the_place():
+    """The place right behind a big buy is the one that paid the scalpers; what it costs to win is what the wallets
+    that took it paid. For each buy: the first three landed transactions of the same coin after it in its block, from
+    fee payers other than its own, each with its distance (transactions of any kind between them), its fee payer and
+    its bid. A trade of another coin and the buyer's own next transaction are no followers; a fourth is counted in
+    `behind` but not named."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(100, 10): [_buy(LEADER, COIN, 2.0)]}), emit=rows.append)
+    fast = _bid_tx(100, 11, [FOLLOWER, COIN, PUMP_PROGRAM], fee=200_000, cu_price=1_500_000, cu_limit=130_000,
+                   tips=((ASTRALANE_TIP, 1_000_000), (JITO_TIP, 17_501)), spent=500_000_000)  # fmt: skip
+    seller = _bid_tx(100, 15, [STRANGER, COIN, PUMP_PROGRAM], fee=15_000, spent=-300_000_000)
+    third = _bid_tx(100, 20, [THIRD, COIN, PUMP_PROGRAM], fee=55_000, cu_price=250_000, cu_limit=200_000,
+                    tips=((JITO_TIP, 100_000),), spent=1_000_000_000)  # fmt: skip
+    for update, at in [(_slot(100, FIRST_SHRED), 0.0), (_tx(100, 10, [LEADER, COIN, PUMP_PROGRAM]), 0.10), (fast, 0.11),
+                       (_bid_tx(100, 12, [STRANGER, OTHER_COIN, PUMP_PROGRAM]), 0.12),
+                       (_bid_tx(100, 13, [LEADER, COIN, PUMP_PROGRAM]), 0.13), (seller, 0.14), (third, 0.15),
+                       (_bid_tx(100, 22, [FOURTH, COIN, PUMP_PROGRAM]), 0.16), (_slot(101, FIRST_SHRED), 0.40),
+                       (_slot(100, CONFIRMED), 0.50)]:  # fmt: skip
+        probe.feed(update, at)
+    (row,) = rows
+    assert row["behind"] == 4 and row["behind_signers"] == 4
+    first, second, third_row = row["first_behind"]
+    assert first == {"index": 11, "gap": 0, "payer": FOLLOWER, "priority": 195_000, "tip": 1_017_501,
+                     "tip_to": ["astralane", "jito"], "cu_price": 1_500_000, "cu_limit": 130_000,
+                     "sol": pytest.approx(0.5)}  # fmt: skip
+    assert second["index"] == 15 and second["gap"] == 4 and second["payer"] == STRANGER
+    assert second["priority"] == 10_000 and second["tip"] == 0 and second["cu_price"] is None
+    assert second["sol"] == pytest.approx(-0.3)  # it took SOL in: a sale into the buy
+    assert third_row["index"] == 20 and third_row["gap"] == 9 and third_row["tip_to"] == ["jito"]
+    assert not any(k.startswith("_") for k in row)
+
+
+def test_a_follower_that_reached_us_before_its_trigger_is_named_without_its_bid():
+    """The stream sends a block's transactions about in their order, not surely so. A follower that came before the
+    buy it follows is named in its place, its bid not known (None), never left out (the first named would then be a
+    later one) and never guessed."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(200, 5): [_buy(LEADER, COIN, 3.0)]}), emit=rows.append)
+    for update, at in [(_slot(200, FIRST_SHRED), 0.0), (_bid_tx(200, 6, [FOLLOWER, COIN, PUMP_PROGRAM]), 0.05),
+                       (_tx(200, 5, [LEADER, COIN, PUMP_PROGRAM]), 0.06),
+                       (_bid_tx(200, 9, [STRANGER, COIN, PUMP_PROGRAM], fee=25_000), 0.07),
+                       (_slot(201, FIRST_SHRED), 0.40), (_slot(200, CONFIRMED), 0.50)]:  # fmt: skip
+        probe.feed(update, at)
+    (row,) = rows
+    early, later = row["first_behind"]
+    assert early["index"] == 6 and early["gap"] == 0 and early["payer"] == FOLLOWER
+    assert early["priority"] is None and early["tip"] is None and early["sol"] is None
+    assert later["index"] == 9 and later["priority"] == 20_000
+
+
+def test_the_summary_gives_the_price_of_the_place_right_behind_the_triggers():
+    """Over the buys the verdict is about: how often someone landed right behind (no transaction between), within 2
+    and within 10, what the first one paid (priority fee and tip, spread), through which services, and the wallets
+    that took that place most often: the price and the holders of the place a bot of our own would race for."""
+    rows = []
+    found = {(300 + 2 * i, 0): [_buy(LEADER, COIN, 1.0)] for i in range(4)}
+    probe = TL.TriggerProbe(decode=_decoder(found), emit=rows.append)
+    followers = {0: (1, FOLLOWER, 105_000, ((JITO_TIP, 50_000),)), 1: (1, FOLLOWER, 205_000, ((ASTRALANE_TIP, 1_000_000),)),
+                 2: (4, STRANGER, 5_000, ())}  # block 3: nobody behind  # fmt: skip
+    for i in range(4):
+        s, t = 300 + 2 * i, float(i)
+        updates = [(_slot(s, FIRST_SHRED), t), (_tx(s, 0, [LEADER, COIN, PUMP_PROGRAM]), t + 0.1)]
+        if i in followers:
+            index, payer, fee, tips = followers[i]
+            updates.append((_bid_tx(s, index, [payer, COIN, PUMP_PROGRAM], fee=fee, tips=tips), t + 0.12))
+        updates += [(_slot(s + 1, FIRST_SHRED), t + 0.4), (_slot(s, CONFIRMED), t + 0.5)]
+        for update, at in updates:
+            probe.feed(update, at)
+    front = probe.summary()["buys"]["front"]
+    assert front["n"] == 4 and front["with_follower"] == 0.75
+    assert front["first_gap_le"] == {"0": 0.5, "2": 0.5, "10": 0.75}
+    assert front["first_priority"] == {"n": 3, "p10": 0.0, "p50": 100_000.0, "p90": 200_000.0, "max": 200_000.0}
+    assert front["first_tip"]["p50"] == 50_000.0 and front["first_tip"]["max"] == 1_000_000.0
+    assert front["first_tip_to"] == {"jito": 1, "astralane": 1}
+    assert front["first_payers"] == [[FOLLOWER, 2], [STRANGER, 1]]
+    assert probe.summary()["claims"]["front"] is None  # a claim names no coin
+
+
 def test_a_trigger_on_a_dead_fork_is_written_but_never_counted_and_a_skipped_slot_does_not_stretch_its_time():
     """A processed transaction can sit on a fork that dies: it never landed, so it is no trigger anyone could follow.
     A slot with no block (skipped) sends no first shred, and a dropped stream misses some: the next first shred seen
