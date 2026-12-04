@@ -6,6 +6,30 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 22:05: nobody owns the place right behind a big buy, and it pays the wallets that hold it; winning it is a race of about 30 transactions (first part of the fast-bot study, not yet checked; the sections below still hold)
+
+- **Who holds the place (study FB3, 1.83 million buys of 1 SOL or more in fresh coins, 9 Nov - 4 Dec):** 7,000-12,000
+  different wallets a day win the first place after a big buy's run. The busiest takes 2-4 % of the places, the top 20
+  take 22-30 %, and 13-33 % of each day's places go to wallets never seen there before, so a newcomer can win some. The
+  two scalpers we studied take only 1-3 %.
+- **It pays:** the 20 wallets that hold it most make a median +37 SOL a day each by cash flow; 12 of them are up on
+  every day. Real buys of 0.5-2 SOL in that place made +1.8 % in 3 s (+4.9 % behind rule C's leaders), before network
+  fees, above zero on all 26 days. The crowd buys more after such a buy, not less.
+- **What winning costs:** in 40 crowded blocks read from a public node, the winner paid a median 0.0011 SOL in priority
+  fee and tips and landed a median 30 transactions (7 % of the block) after the big buy. 24 of the 40 sent the same buy
+  down several services at once. A median 13.5 other buys of the coin failed in each of those blocks, at about 0.0002
+  SOL each.
+- **Its warning for rule C:** 90 % of rule C's paper profit at that place came from another big buyer the model puts
+  right behind our buy. If our buy pushes that buyer out, rule C makes +0.031 SOL a 1 SOL trade instead of +0.077:
+  still up on every day, but 60 % less.
+- **Corrections it made:** the repo's tip table misses accounts the winners pay (the speed logger would undercount
+  their bid; to be fixed before the speed test); the fastest reactors land a median 30 transactions behind a big buy in
+  crowded blocks, not the 42-58 places own-buyer.md said (corrected there).
+- **Left for the speed test and the first live test:** can we land within about 30 transactions of the trigger, and
+  what happens to the buyer we push out. FB1 (rule C on every day) and FB2 (the scalpers' choices) are still running,
+  then the checkers.
+- **Unchanged:** waiting on the owner to rent the server for the speed test; no live trading.
+
 ## 4 Dec, 20:40: the two fast scalpers made money on every day in the trade files, about +29 and +37 SOL a day; the money at the front of the block is steady, and whether we can take it is the speed test's question (the sections below still hold)
 
 - **The owner asked (~20:15): "so any money to be made?"** Answered: yes, for the fastest bots; nothing we can switch

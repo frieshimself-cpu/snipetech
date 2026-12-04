@@ -18,7 +18,9 @@ measures exactly that, sends nothing and costs nothing (section "The speed test"
 **Why.** The scalper study of 4 Dec (docs/research/2026-12-04-run-8-what-else-pays.md) found the scalpers' money in
 the place right behind a big buy, inside that buy's own block. OKTech cannot take that place: it reacts to buys that
 have already landed. A bot of our own, on a fast server, might. It is not a given: the check of 24 Nov ("Not done
-yet", below) found the fastest reacting wallets a median 42-58 places behind big wallets' buys. Before any server time
+yet", below) found the fastest reacting wallets a median 42-58 places behind big wallets' buys (corrected 4 Dec 22:05:
+in crowded blocks the first outside trade after the leader's run lands a median 30 transactions after the big buy, IQR
+13-47, 7 % of the block; study FB3, 40 blocks read from a public node; the two samples differ). Before any server time
 or SOL goes into such a bot, this step measures its first condition on our own machine.
 
 **How to run it.** A list of leaders, if there is one, goes to the server first: `snipetech remote put leaders.txt`
@@ -42,6 +44,16 @@ connected pays) and any errors; then `nearest_jito`, the region to give `snipete
 machine. What it does not say: how long a block engine or Sender then takes to pass the buy on to the leader. The
 Sender addresses follow Helius's documentation; they could not be tried from the session's machine, whose network
 refuses those hosts, so a wrong one would show up as errors, never as a time.
+
+**What the winners of the place do (study FB3, 4 Dec, not yet checked; 40 crowded blocks read from a public node).** The
+wallet that won the first place after a big buy's run paid a median 0.0011 SOL in priority fee and tips (IQR
+0.0002-0.0018; 0.0016 counting SOL sent to accounts our tip table does not know), usually less than the big buy it
+followed. The usual setup: a compute-unit price around 2 million micro-lamports and a tip of about 0.001 SOL to Helius
+Sender, Astralane, Jito or Nozomi. 24 of the 40 used a durable nonce, which lets one buy go down several services at
+once, each copy with that service's tip, while only one copy can land. The winner landed a median 30 transactions
+(IQR 13-47) after the big buy, and a median 13.5 other buys of the coin failed in each of those blocks. Our buyer does
+none of this yet: it sends one Jito bundle to one region. Six of the 40 winners had the big buy's exact fee setup:
+probably the leader's own second wallet, a place no copy can take.
 
 Every trigger becomes one line of `speed/trigger-latency-<time>.jsonl`. It is not in `jobs/`, because the job tools read
 every .json file there as a job. The summary goes to `<that file>.summary.json` every minute, at every drop of the
@@ -256,7 +268,8 @@ range and its 30 blocks).
 - **What it is for (the check of 23 Nov, docs/roadmap.md 24 Nov 01:10):** a seat right behind a big wallet's buy,
   bought from whoever holds that order flow, with `--behind`. Sent on its own, reacting to a landed buy, it would land
   about where OKTech's copies land (the fastest reacting wallets stand a median 42-58 block places behind those buys,
-  OKTech about 68), so it is not built to race. The speed test of 4 Dec (above) measures, on our own machine, whether
+  OKTech about 68; corrected 4 Dec: in crowded blocks the first outside trade lands a median 30 transactions behind,
+  study FB3), so it is not built to race. The speed test of 4 Dec (above) measures, on our own machine, whether
   racing without a seat is possible at all.
 - **Not on the server's job list** (`ops.ALLOWED`), and not an agent's command. Adding it to the job list is its own
   step.
