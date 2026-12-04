@@ -31,8 +31,11 @@ only loads the machine.)
 
 Every trigger becomes one line of `speed/trigger-latency-<time>.jsonl`. It is not in `jobs/`, because the job tools read
 every .json file there as a job. The summary goes to `<that file>.summary.json` every minute, at every drop of the
-stream and at the end, and is printed at the end. Only the end's summary says `"done": true`; for a run cut short,
-`secs` against `secs_asked` shows how much of the time it listened. A dropped stream is opened again and counted.
+stream and at the end, and is printed at the end. Only the end's summary says `"done": true`, and that says only that
+the run reached its end. `secs_down` says how many of its seconds the stream was down: from the start, and from each
+drop, to the next update a stream delivered. A day with hours down gives a verdict that many hours short. For a run cut
+short, `secs` against `secs_asked` shows how far it got. A dropped stream is opened again; `reconnects` counts the
+tries. (Corrected 4 Dec ~20:00 UTC: this page first said `secs` was the time listened. It counted the time down too.)
 
 The time left needs the steps inside a slot (its first shred, its completion). These come only if LaserStream sends
 them, which is not checked yet. So if no first shred has come after 5 minutes, the run stops with an error that says
@@ -58,11 +61,14 @@ any size.
 - `wall` and `sent_at`: our clock and LaserStream's own stamp, to join the lines with other records.
 
 **The verdict (the stop rule).** Go when at least half the triggers reached us with more than `--margin-ms` left in
-their block. Stop when fewer did. Either way, only when there are enough triggers to be sure: the 95 % range of the
-share (`share_low` to `share_high`) must lie wholly on that side of a half. Otherwise `go` is empty: not sure yet. A day
-of every 1 SOL buy gives thousands, so the verdict is clear unless the share is within a few points of a half; a short
-wallet list may give too few. The triggers are the listed wallets' buys when a list is given, else every buy. The
-summary also gives the shares with more than 0, 50, 100 and 200 ms left.
+their block. Stop when fewer did. Either way, only when the timed triggers come from at least 30 different blocks
+(`slots`), and the 95 % range of the share (`share_low` to `share_high`) lies wholly on that side of a half. Triggers in
+one block share that block's end, so they are about one look, not several. Otherwise `go` is empty: not sure yet. A day
+of every 1 SOL buy gives thousands, so the verdict is clear unless the share is within a few points of a half. A short
+wallet list may give too few: the three leaders of the copy test (Cupseyy, Gake Side, Cooker) together made 41-104
+buys of 1 SOL or more a day on 1-3 Dec, each in its own block. The triggers are the listed wallets' buys when a list is given, else every
+buy; claims are timed but never part of the verdict. The summary also gives the shares with more than 0, 50, 100 and
+200 ms left. (Corrected 4 Dec ~20:00 UTC: until then four buys in time were enough for a go, even four in one block.)
 
 **What the margin must cover.** The trigger and the end of its block travel the same way from the leader to us, so
 those trips cancel: `ms_left` is about the time the leader still had once it had made the trigger, less the time the
@@ -91,10 +97,17 @@ most 0.5 SOL at risk, and the owner's yes first. Nor which bid buys that place.
   verdict.
 - `behind` leaves out only the trigger's own buyer and fee payer, so a leader's companion wallets count as followers.
   It is not part of the verdict.
+- The 95 % range counts each trigger once, though triggers in one block or one transaction tend to fare alike. On the
+  trade files of 1 and 3 Dec that widens the true range by at most about half a point (every 1 SOL buy) to one point
+  (a list of the most active buyers), so it matters only when the share is within about a point of a half.
+- A stream that stays open but stops sending data, still answering the pings, is not caught by the logger itself:
+  `first_shreds` stops growing in the per-minute summary. Nothing on record shows LaserStream doing this.
 
 Code: `src/snipetech/solana/trigger_latency.py`. Tests: `tests/test_trigger_latency.py` (real mainnet transactions in
-the stream's form, forks that die, skipped slots, copies of a transaction, a dropped stream, a feed without first
-shreds or with nothing at all, and the stop rule with its 95 % range).
+the stream's form, forks that die, skipped slots, copies of a transaction or of a slot step, a block that completes
+before the next slot's first shred, buys listed by buyer or by fee payer, claims kept out of the verdict, a dropped
+stream and the time it was down, a feed without first shreds or with nothing at all, and the stop rule with its 95 %
+range and its 30 blocks).
 
 ## How to run it
 

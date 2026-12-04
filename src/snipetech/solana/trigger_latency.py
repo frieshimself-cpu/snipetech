@@ -13,7 +13,8 @@ and how many landed transactions of the same coin stood behind it in that block,
 its own (`behind`, `behind_signers`: someone did land there). A trigger on a fork that died is written (`dead`) and
 never counted. The summary's verdict is the speed test's stop rule: go when at least half the triggers came with more
 than `margin_ms` left (the time to decide and send, and the trips between the leader and us: docs/own-buyer.md), stop
-when fewer did, each only when the 95 % interval of that share lies on its side of a half (else not sure yet).
+when fewer did, each only when the 95 % interval of that share lies on its side of a half and the timed triggers come
+from at least `MIN_SLOTS` blocks (else not sure yet).
 
 What it cannot say: whether a buy sent at that moment would have landed (step 3 of the test, live), nor the place a
 bid buys. Every update is stamped on this machine's clock as it is read, so a backlog here stamps the end of a block
@@ -53,6 +54,7 @@ NO_FIRST_SHRED_SECS = 300.0  # a run that has seen no first shred by then stops:
 NO_FIRST_SHRED = (f"no first shred came in {NO_FIRST_SHRED_SECS:.0f} s: the feed sends no steps inside a slot "
                   "(interslot updates) or nothing at all, so no trigger can be timed")  # fmt: skip
 Z95 = 1.96  # the verdict goes either way only when the 95 % interval of the share lies on that side of a half
+MIN_SLOTS = 30  # ... and only with timed triggers from this many blocks: triggers in one block share its end
 
 _CLAIM_AUTHORITY_KEY = b58decode(CLAIM_AUTHORITY)
 
@@ -201,7 +203,8 @@ class TriggerProbe:
         self.lag: Counter = Counter()  # ms between the stream's stamp and ours, for each first shred and completion
         self.open: dict[int, list[dict[str, Any]]] = {}  # slot -> its triggers, not written yet
         self.waiting: set[int] = set()  # confirmed slots still waiting for the next slot's first shred
-        self.done: list[tuple] = []  # (kind, listed, dead, ms_left, ms_after_first_shred, ms_before_completed, behind)
+        # (kind, listed, dead, ms_left, ms_after_first_shred, ms_before_completed, behind, slot)
+        self.done: list[tuple] = []
         self.top = self.pruned = 0
         self.seen_txs = self.decode_errors = self.first_shreds = 0
 
@@ -301,7 +304,7 @@ class TriggerProbe:
                 row["behind"] = row["behind_signers"] = None
             row["dead"] = dead
             self.done.append((row["kind"], row["listed"], dead, row["ms_left"], row["ms_after_first_shred"],
-                              row["ms_before_completed"], row["behind"]))  # fmt: skip
+                              row["ms_before_completed"], row["behind"], slot))  # fmt: skip
             if self.emit is not None:
                 self.emit(row)
 
@@ -330,11 +333,13 @@ class TriggerProbe:
         listed = [d for d in buys if d[1]]
         basis, rows = ("listed_buys", listed) if self.wallets is not None else ("buys", buys)
         timed = [d[3] for d in rows if d[3] is not None]
+        slots = len({d[7] for d in rows if d[3] is not None})
         share = low = high = go = None
         if timed:
             k = sum(v > margin_ms for v in timed)
             share, (low, high) = k / len(timed), _wilson(k, len(timed))
-            go = True if low >= 0.5 else False if high < 0.5 else None  # else not sure yet: too few, or too near half
+            if slots >= MIN_SLOTS:  # else not sure yet: too few blocks, too few triggers, or too near half
+                go = True if low >= 0.5 else False if high < 0.5 else None
         return {
             "triggers": len(self.done), "dead_triggers": sum(d[2] is True for d in self.done),
             "unresolved": sum(d[2] is None for d in self.done), "txs": self.seen_txs,
@@ -342,7 +347,7 @@ class TriggerProbe:
             "feed_lag_ms": _spread_counts(self.lag), "buys": _group(buys),
             "listed_buys": _group(listed) if self.wallets is not None else None,
             "claims": _group([d for d in landed if d[0] == "claim"], behind=False),
-            "verdict": {"basis": basis, "margin_ms": margin_ms, "n": len(timed), "share_in_time": share,
+            "verdict": {"basis": basis, "margin_ms": margin_ms, "n": len(timed), "slots": slots, "share_in_time": share,
                         "share_low": None if low is None else round(low, 3),
                         "share_high": None if high is None else round(high, 3), "go": go},
         }  # fmt: skip
@@ -388,9 +393,11 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
               subscribe: Subscribe | None = None, decode: Decode | None = None, retry_secs: float = 2.0,
               clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time) -> dict[str, Any]:  # fmt: skip
     """Listen for `secs` seconds and write every trigger as a line of `rows_path` (JSON), the summary to
-    `<rows_path>.summary.json` every minute, at every drop and at the end; returns the summary, with the stream's drops
-    (`reconnects`, the last `errors`), the seconds asked and listened (`secs_asked`, `secs`) and `done`, true only in
-    the summary of a run that listened its whole time (a run its job limit cut short leaves one that says false). A
+    `<rows_path>.summary.json` every minute, at every drop and at the end; returns the summary, with the stream's
+    tries to open it again (`reconnects`) and the last `errors`, the seconds asked and run (`secs_asked`, `secs`), the
+    seconds of those the stream was down (`secs_down`: from the start and from each drop to the next update a stream
+    delivered, or to the end) and `done`, true only in the summary of a run that reached its end (a run its job limit
+    cut short leaves one that says false; a day with hours down says done, and `secs_down` says how many). A
     dropped stream is opened again after `retry_secs`. A run that has seen no first shred after `NO_FIRST_SHRED_SECS`
     stops with an error that says so: no trigger could be timed. `subscribe(request)` gives each update with the moment
     it was read on `clock`'s time (the real stream: `grpc_subscribe`)."""
@@ -400,11 +407,14 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
     subscribe = subscribe if subscribe is not None else grpc_subscribe(endpoint, token)
     origin, wall0 = clock(), wall()
     drops: dict[str, Any] = {"reconnects": 0, "errors": []}
-    elapsed = 0.0
+    elapsed = down = 0.0
+    down_since: float | None = 0.0  # down from the start until a stream delivers its first update
 
     def summary(done: bool = False) -> dict[str, Any]:
-        return probe.summary(margin_ms) | drops | {"secs": round(elapsed, 1), "secs_asked": secs, "done": done,
-                                                   "min_sol": min_sol, "rows": str(rows_path)}  # fmt: skip
+        gap = 0.0 if down_since is None else max(0.0, elapsed - down_since)
+        return probe.summary(margin_ms) | drops | {"secs": round(elapsed, 1), "secs_down": round(down + gap, 1),
+                                                   "secs_asked": secs, "done": done, "min_sol": min_sol,
+                                                   "rows": str(rows_path)}  # fmt: skip
 
     with rows_path.open("a") as fh:  # noqa: ASYNC230 - one append-only file, a line a trigger
 
@@ -418,6 +428,8 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
             try:
                 async for u, at in subscribe(trigger_latency_request()):
                     elapsed = at - origin
+                    if down_since is not None:  # a stream delivers again: the time since the drop was not listened
+                        down, down_since = down + max(0.0, elapsed - down_since), None
                     probe.feed(u, elapsed, wall0 + elapsed)
                     if elapsed >= next_summary:
                         _write_json(summary_path, summary())
@@ -440,6 +452,8 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
                 break
             now = clock() - origin
             elapsed = max(elapsed, now)
+            if down_since is None:
+                down_since = elapsed
             if now >= secs:
                 break
             if not probe.first_shreds and now >= NO_FIRST_SHRED_SECS:  # no update at all, or none with a first shred

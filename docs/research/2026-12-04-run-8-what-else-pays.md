@@ -17,22 +17,32 @@ No track found a strategy that makes money on pump.fun coins at a landing OKTech
 pump.fun coins: coins launched straight on PumpSwap. After the first buy of 5 SOL or more into such a pool, buying in
 the next block and selling 60 s after the big buy made +0.079 SOL per 1 SOL trade. That was 1,616 trades in 26 hours,
 and every hour was up. It rests on those 26 hours only. A study (LD) is judging it on older days as they download, and
-asking how it could run. The claim plan is being re-priced on complete trade lists (CL). The two profitable scalpers'
+asking how it could run. (Corrected 4 Dec ~20:00 UTC: LD found the lead a replay error. In about one trade in seven
+the pool's creator empties the pool before our sale, and R8C's replay never lost our stake there. Counted properly the
+rule loses: −0.010 SOL per 1 SOL trade on 19 whole older days, −0.047 on 3-4 Dec.
+docs/research/2026-12-04-pumpswap-launch-lead.md.) The claim plan is being re-priced on complete trade lists (CL). The two profitable scalpers'
 edge is a rule only in the place right behind the trade that triggers it; OKTech cannot land there, and only a fast bot
 of our own could try (SC).
 
 | Track | Question | Answer | Checked |
 |---|---|---|---|
 | W-Fx, W-haqq | Can the two profitable scalper wallets be copied? | No. Copies lose at OKTech's landing: −0.005 to −0.008 SOL per 0.2 SOL copy of FxPeUc, −0.0102 of haqq6q. Their edge is being first, at 0.0007 to 0.0015 SOL a round trip against OKTech's 0.0075. | SC confirms: the edge is where they land |
-| DS | The owner's theory as a rule (buy right after the creator's first sale) and as copies of the wallets that do it | Loses at every landing OKTech can get. 0.84 % of fresh-coin first buys land there; counting the wallet that buys in the create transaction as the creator, 1.72 %, and 18 % of haqq6q's. As a rule: −0.0149 per 0.2 SOL over 21,862 newer trades. None of 36 candidate wallets is positive to copy in both halves. | DS2 confirmed by two skeptics, with those corrections; DS1 running |
+| DS | The owner's theory as a rule (buy right after the creator's first sale) and as copies of the wallets that do it | Loses at every landing OKTech can get. 0.84 % of fresh-coin first buys land there; counting the wallet that buys in the create transaction as the creator, 1.72 %, and 18 % of haqq6q's. As a rule: −0.0149 per 0.2 SOL over 21,862 newer trades. None of 36 candidate wallets is positive to copy in both halves. | DS2 confirmed by two skeptics, with those corrections; the full study DS (4 Dec): docs/research/2026-12-04-dev-sell-flip.md |
 | R8A | Hold coins hours to days before a first claim | All 64 plain rules lose (19 Sep – 25 Nov) | yes (claims doc) |
-| R8C | Which on-chain events pay a buyer who comes after them | None on pump.fun coins: −0.006 to −0.03 per 0.2 SOL at every landing. One lead outside them (below). | its own five trap checks; LD running |
+| R8C | Which on-chain events pay a buyer who comes after them | None on pump.fun coins: −0.006 to −0.03 per 0.2 SOL at every landing. One lead outside them (below). | its own five trap checks; LD (4 Dec ~20:00): the lead is a replay error and loses |
 | R8E | Providing liquidity on pump.fun's PumpSwap pools | Loses. No rule of 11,184 passes even on its own older part. The best one available loses −7.8 % a position on the newer part. | no |
 | R8F | Momentum, reversal, ranking and revival on coins 1–15 days past migration (hourly) | Loses. Chosen rules lose −0.008 to −0.016 per 0.2 SOL on the newer 6 days; none of 402 rules pays without its best 5 coins. | no |
 | SC | Is the scalpers' profit a rule we could run, or only their speed? | Speed and place. The best rule makes +0.086 per 1 SOL trade right behind the leader's trade, +0.010 to +0.013 where the scalpers really land, and loses at OKTech's landing (below). | two studies, two skeptics each, synthesis |
 | R8B | Holding migrated coins for 1 hour to 30 days (a dataset of the 58,707 migrations since 3 Oct) | Loses at every entry we can get. Every coin bought the minute after its migration: −0.106 per 0.2 SOL after 1 hour, −0.19 after 7 days. The one rule of 22,040 that survived its choosing part lost on newer days. | its own checks against the every-trade files; no skeptic |
 
 ### The lead: the first big buy into a coin launched straight on PumpSwap (R8C)
+
+**Corrected 4 Dec ~20:00 UTC (study LD, four checkers): the numbers below are a replay error.** R8C's exit price put
+our SOL back into the pool at the sale, so when the creator emptied the pool first (about one trade in seven), the
+replay lost almost nothing where the real trade loses the whole stake. Counted properly, R8C's own 1,616 trades make
+−0.056 per 1 SOL trade (not +0.079), and the rule loses on 19 whole older days (−0.010 per 1 SOL trade, 6 of 19 days
+up). docs/research/2026-12-04-pumpswap-launch-lead.md. The "Rugs" line below is wrong in the same way: the 17 %
+emptied pools are in the numbers, but at the wrong price.
 
 - **Which coins.** Pools created straight on PumpSwap, not pump.fun coins. In these pools SOL is the base and the coin
   the quote, the opposite of pump.fun's pools (checked on chain on 2 pools). About 2,350 new ones a day.

@@ -6,6 +6,33 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 20:15: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)
+
+- **The PumpSwap-launch lead (study LD: two studies, four checkers): no.** The replay that found it put our SOL back
+  into the pool at the sale. In about one trade in seven the pool's creator empties the pool before our 60 s sale; the
+  replay lost almost nothing there, where the real trade loses the whole stake. Counted properly:
+  - R8C's own 1,616 trades: −0.056 SOL per 1 SOL trade, not +0.079;
+  - 19 whole days it never saw (14 Nov - 2 Dec): −0.010 per 1 SOL trade, about −12 SOL a day, 6 of 19 days up;
+    −0.008 per 0.2 SOL trade, 1 of 19 days up;
+  - 3-4 Dec: −0.047 per 1 SOL trade. It has fallen since late October, and even the big buy's own block only breaks
+    even.
+  Two variants held on older days (pools from one operator's template; a big buy outside the creation's block). They are
+  worth a paper watch on new days, not a trade, and no live test is proposed.
+  docs/research/2026-12-04-pumpswap-launch-lead.md.
+- **So run 8 found nothing OKTech can run at a profit.** The only money still found is the first place behind a
+  trigger inside its own block, which needs a fast bot of our own: the speed test below.
+- **The speed logger, reviewed again** (four angles, each finding put to a skeptic):
+  - fixed: its verdict could say go after four buys in time, even four in one block. Go or stop now needs timed buys
+    from at least 30 different blocks;
+  - fixed: the time the feed was down counted as listening. The summary now says how long it was down (`secs_down`);
+  - `--margin-ms`'s help now says what the margin covers: the trips from the leader to us and back, plus deciding;
+  - four new tests cover what the review found untested.
+  Three other findings did not hold up: a feed that never marks a block complete, a stream that goes silent, and buys
+  in one block counted one by one. On a real day the last one moves the 95 % range by at most about a point.
+  docs/own-buyer.md, "The speed test".
+- **What we do next is unchanged:** the speed test, waiting on the owner to rent the server. Run 9 is still running.
+- **Unchanged:** no live trading. The 0.1 SOL claim landing test (the owner's yes of 09:48) has not started.
+
 ## 4 Dec, 19:00: what we do next is a speed test for a fast bot of our own (its logger is built); the dev-sell flip loses everywhere; the claim plan, re-priced, pays only ahead of the claim bots (the sections below still hold)
 
 - **The owner asked (~17:30): "ok so what do we do".** The only money found so far sits in the first place behind a
@@ -49,7 +76,8 @@ first on the server's recording and only then run live in capped batches.
   - hourly moves on coins 1-15 days past migration: −0.008 to −0.016 per 0.2 SOL;
   - holding migrated coins for 1 hour to 30 days (R8B, 15:40): −0.106 per 0.2 SOL after an hour for every coin bought
     the minute after its migration, −0.19 after 7 days; waiting only shrinks the loss to the round trip's cost.
-- **One lead, not yet judged:** coins launched straight on PumpSwap (not pump.fun coins). After the first buy of 5 SOL
+- **One lead, not yet judged** (judged at 20:15: a replay error that loses; see that section): coins launched straight on
+  PumpSwap (not pump.fun coins). After the first buy of 5 SOL
   or more within 60 s of the pool's creation, buy in the next block and sell 60 s after the big buy: +0.079 SOL per
   1 SOL trade, 1,616 trades in 26 hours, every hour up. It rests on those 26 hours. A study (LD) judges it on older
   days as they download, and asks how it could run (OKTech's Hunt mode on PumpSwap, or a watcher of our own).

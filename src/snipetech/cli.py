@@ -588,7 +588,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--wallets", metavar="FILE",
                     help="--trigger-latency: the leaders the verdict is about, one address a line (default: every buy)")  # fmt: skip
     sp.add_argument("--margin-ms", type=float, default=50.0,
-                    help="--trigger-latency: the time a bot needs to decide and send, in ms")  # fmt: skip
+                    help="--trigger-latency: the ms a buy needs left in the block: the trips from the leader to us "
+                         "and back plus the time to decide and send (about 30-50 near Frankfurt, 150+ for a far "
+                         "leader; docs/own-buyer.md)")  # fmt: skip
     sp.add_argument("--settings", action="store_true",
                     help="instead: what the settings file sets differently from today's defaults (a file written by "
                          "`init` pins the defaults of its day; values that could hold a key are not shown)")  # fmt: skip

@@ -376,6 +376,65 @@ def test_the_verdict_says_go_or_stop_only_when_there_are_enough_triggers_to_be_s
     assert half["share_in_time"] == 0.5 and half["go"] is None  # 40 % to 60 %: not sure either way
 
 
+def test_the_verdict_needs_timed_triggers_from_at_least_thirty_blocks():
+    """Review of 4 Dec: four buys in time gave go (the 95 % range of 4 in 4 starts at 0.51), and four buys in one block
+    share that block's end, so they are about one look, not four. Go or stop needs timed triggers from at least
+    `MIN_SLOTS` different blocks; the verdict says how many it had."""
+    assert TL.MIN_SLOTS == 30
+    four = _verdict([100] * 4)
+    assert four["share_low"] > 0.5 and four["slots"] == 4 and four["go"] is None
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(3000, i): [_buy(LEADER, COIN, 1.0)] for i in range(4)}), emit=rows.append)
+    for update, at in [(_slot(3000, FIRST_SHRED), 0.0), (_tx(3000, 0, [LEADER, COIN]), 0.10),
+                       (_tx(3000, 1, [LEADER, COIN]), 0.11), (_tx(3000, 2, [LEADER, COIN]), 0.12),
+                       (_tx(3000, 3, [LEADER, COIN]), 0.13), (_slot(3001, FIRST_SHRED), 0.40),
+                       (_slot(3000, CONFIRMED), 0.50)]:  # fmt: skip
+        probe.feed(update, at)
+    one_block = probe.summary(margin_ms=50.0)["verdict"]  # an operator's wallets on one coin, or one launch bundle
+    assert one_block["n"] == 4 and one_block["slots"] == 1 and one_block["share_low"] > 0.5 and one_block["go"] is None
+    late = _verdict([30] * 29)
+    assert late["share_high"] < 0.5 and late["slots"] == 29 and late["go"] is None
+    enough = _verdict([100] * 30)
+    assert enough["slots"] == 30 and enough["go"] is True
+
+
+def test_the_time_left_is_the_earlier_end_of_the_block_and_a_step_delivered_twice_keeps_its_first_stamp():
+    """Review of 4 Dec: no test had a block whose completion reached us before the next slot's first shred (the last
+    slot of a leader whose successor is far away), so a logger that took the first shred whenever it was known passed
+    every test. A step delivered twice (a reconnect, a switch between the stream's nodes) keeps its first stamp: a later
+    copy would stamp the end of the block late and stretch the time left."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(1500, 2): [_buy(STRANGER, COIN, 1.0)]}), emit=rows.append)
+    for update, at in [(_slot(1500, FIRST_SHRED), 0.0), (_tx(1500, 2, [STRANGER, COIN]), 0.10),
+                       (_slot(1500, COMPLETED), 0.12), (_slot(1501, FIRST_SHRED), 0.27),
+                       (_slot(1500, COMPLETED), 0.30), (_slot(1501, FIRST_SHRED), 0.45),
+                       (_slot(1500, CONFIRMED), 0.60)]:  # fmt: skip
+        probe.feed(update, at)
+    (row,) = rows
+    assert row["ms_left"] == pytest.approx(20.0) and row["ms_before_completed"] == pytest.approx(20.0)
+    assert row["ms_to_next_shred"] == pytest.approx(170.0) and row["next_shred_slot"] == 1501
+    assert probe.summary(margin_ms=50.0)["buys"]["left_over_ms"]["50"] == 0.0
+
+
+def test_a_buy_counts_as_listed_by_its_buyer_or_its_fee_payer_and_a_claim_is_never_in_the_verdict():
+    """Review of 4 Dec: in every test the buyer was its own fee payer, and no test had a claim next to the buys the
+    verdict reads. A listed leader's buy sent by another fee payer, and a buy a listed wallet sends for another buyer,
+    are both the leader's; a claim is timed and written, never part of the go or stop."""
+    rows = []
+    found = {(1600, 1): [_buy(FOLLOWER, COIN, 1.0)], (1600, 2): [_buy(LEADER, COIN, 1.0)],
+             (1600, 3): [{"kind": "claim", "user": LEADER, "pda": FOLLOWER, "sol": 0.5}],
+             (1600, 4): [_buy(STRANGER, COIN, 1.0)]}  # fmt: skip
+    probe = TL.TriggerProbe(decode=_decoder(found), wallets={LEADER}, emit=rows.append)
+    for update, at in [(_slot(1600, FIRST_SHRED), 0.0), (_tx(1600, 1, [LEADER, COIN]), 0.10),
+                       (_tx(1600, 2, [STRANGER, COIN]), 0.11), (_tx(1600, 3, [LEADER, FOLLOWER]), 0.12),
+                       (_tx(1600, 4, [STRANGER, COIN]), 0.13), (_slot(1601, FIRST_SHRED), 0.40),
+                       (_slot(1600, CONFIRMED), 0.50)]:  # fmt: skip
+        probe.feed(update, at)
+    assert [(r["kind"], r["listed"]) for r in rows] == [("buy", True), ("buy", True), ("claim", True), ("buy", False)]
+    out = probe.summary(margin_ms=50.0)
+    assert out["claims"]["n"] == 1 and out["verdict"]["basis"] == "listed_buys" and out["verdict"]["n"] == 2
+
+
 def test_the_run_reconnects_after_a_drop_writes_every_row_and_ends_on_time(tmp_path):
     """A day-long run outlives single streams: a drop is counted and the stream is opened again; every finished
     trigger is a line in the rows file, and the summary is rewritten at every drop, as the run goes and once at its
@@ -416,6 +475,7 @@ def test_the_run_reconnects_after_a_drop_writes_every_row_and_ends_on_time(tmp_p
     assert out["buys"]["n"] == 2 and out["verdict"]["n"] == 2
     assert out["first_shreds"] == 5  # slots 400, 401, 500, 501 and 502
     assert out["done"] is True and out["secs_asked"] == 5.0
+    assert out["secs_down"] == pytest.approx(1.0)  # from the drop after 1.0 s to the new stream's first update at 2.0
     (down,) = at_drop
     assert down["done"] is False and down["buys"]["n"] == 1 and "stream reset by peer" in down["errors"][0]
 
@@ -459,8 +519,36 @@ def test_a_run_the_feed_gives_nothing_stops_after_five_minutes_and_keeps_the_fee
 
     out = asyncio.run(TL.run(secs=86_400.0, rows_path=tmp_path / "speed.jsonl", subscribe=subscribe, retry_secs=0.0,
                              clock=lambda: float(next(ticks))))  # fmt: skip
-    assert out["reconnects"] == 2 and out["secs"] == pytest.approx(300.0)
+    assert out["reconnects"] == 2 and out["secs"] == pytest.approx(300.0) and out["secs_down"] == pytest.approx(300.0)
     assert "unauthenticated" in out["errors"][0] and "first shred" in out["errors"][-1]
+
+
+def test_the_summary_says_how_long_the_stream_was_down(tmp_path):
+    """Review of 4 Dec: the time the stream was down counted as listening, so a day refused after its first minutes
+    ended with `secs` equal to `secs_asked` and read as a whole day's verdict. `secs_down` is the time from the start
+    and from each drop to the next update a stream delivered (or to the run's end), and `reconnects` counts the tries
+    to open it again. `done` still says only that the run reached its end."""
+    ticks = iter([0.0, 10.0, 40.0, 70.0, 100.0])  # the run's clock: at its start, then at each look after a drop
+    opened = []
+
+    def subscribe(request):
+        opened.append(request)
+        n = len(opened)
+
+        async def updates():
+            if n == 1:
+                for s in range(11):
+                    yield _slot(2000 + s, FIRST_SHRED), float(s)
+                raise RuntimeError("PERMISSION_DENIED: project is suspended")
+            raise RuntimeError("PERMISSION_DENIED: project is suspended")
+            yield  # an async generator, like the real stream
+
+        return updates()
+
+    out = asyncio.run(TL.run(secs=100.0, rows_path=tmp_path / "speed.jsonl", subscribe=subscribe,
+                             decode=_decoder({}), retry_secs=0.0, clock=lambda: next(ticks)))  # fmt: skip
+    assert out["done"] is True and out["secs"] == pytest.approx(100.0) and out["secs_asked"] == 100.0
+    assert out["secs_down"] == pytest.approx(90.0) and out["reconnects"] == 3 and len(opened) == 4
 
 
 def test_doctor_runs_the_speed_log_only_when_asked_with_the_wallet_list_and_the_margin(tmp_path, capsys, monkeypatch):
