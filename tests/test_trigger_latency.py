@@ -7,6 +7,10 @@ says whether the triggers even reach us while their block is still being made: s
 
 import asyncio
 import json
+import threading
+import time
+from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -60,6 +64,10 @@ def _meta(slot: int, executed: int):
     )
 
 
+_CONFIG = {"priorityFee": "priority_fee", "computeUnitLimit": "compute_unit_limit",
+           "loadedAccountsDataSizeLimit": "loaded_accounts_data_size_limit", "heapSize": "heap_size"}  # fmt: skip
+
+
 def _pb_from_json(tx: dict, slot: int, index: int):
     """A getTransaction answer (json encoding) in the shape LaserStream sends the same transaction in."""
     from snipetech.solana.ys import geyser_pb2
@@ -70,6 +78,12 @@ def _pb_from_json(tx: dict, slot: int, index: int):
     info.index = index
     info.signature = b58decode(tx["transaction"]["signatures"][0])
     info.transaction.signatures.append(info.signature)
+    info.transaction.message.versioned = tx.get("version", "legacy") != "legacy"
+    for name, value in (msg.get("transactionConfig") or {}).items():  # version 1: the fee settings are the message's
+        if value is not None:
+            setattr(info.transaction.message.config, _CONFIG[name], value)
+    if "fee" in meta:
+        info.meta.fee = meta["fee"]
     info.transaction.message.account_keys.extend(b58decode(k) for k in msg["accountKeys"])
     for ix in msg["instructions"]:
         info.transaction.message.instructions.add(program_id_index=ix["programIdIndex"], accounts=bytes(ix["accounts"]),
@@ -175,6 +189,8 @@ def test_the_logger_reads_a_real_buy_and_a_claim_in_the_form_the_stream_sends_th
     buy, got = rows
     assert buy["kind"] == "buy" and buy["sol"] == pytest.approx(10.0) and buy["user"].startswith("8GRAF")
     assert buy["index"] == 4 and buy["mint"].startswith("5oVZ7o") and buy["ms_left"] == pytest.approx(150.0)
+    # the buy's own bid, from a version-1 message's fee fields: 0.32 SOL of priority fee over 88,114 units
+    assert buy["bid"]["priority"] == 320_000_000 and buy["bid"]["cu_limit"] == 88_114
     assert got["kind"] == "claim" and got["sol"] == pytest.approx(0.8) and got["pda"] == pda and got["user"] == user
     assert got["behind"] is None  # a claim names no coin: what stood behind it is not this logger's to say
 
@@ -223,61 +239,136 @@ def test_each_trigger_is_timed_against_its_own_slot_and_the_places_behind_it_in_
 COMPUTE_BUDGET, SYSTEM = "ComputeBudget111111111111111111111111111111", "11111111111111111111111111111111"
 JITO_TIP, ASTRALANE_TIP = "96gYZGLnJYVFmbjzopPSU6QiEV5fGqZNyN9nmNhvrZU5", "astra4uejePWneqNaJKuFFA8oonqCE1sqF6b45kDMZm"
 THIRD, FOURTH = key("a third wallet"), key("a fourth wallet")
+ROUTER, NONCE_ACCOUNT = key("a trading bot's router program"), key("a durable nonce account")
+RECENT_BLOCKHASHES = "SysvarRecentB1ockHashes11111111111111111111"
+VANITY_TIP, PLATFORM = key("a tip account no listed service owns"), key("a trading platform's fee account")
+# a real Axiom-routed buy of 2.97 SOL (tests/fixtures/tips/, test_tx_pays.py): the platform's 1 % and a tip to an
+# account the list of services does not know
+ATIFZK_FEE, ATIFZK_TIP = "3Tu1Y9aNveLFN4WTAwnAwXL6tbUp5MMe3RxyybG4jTAS", "8d5jPhXwjEa9cPkQG2aFHw5cwE6KjytnPFJbmH1RgN1M"
 
 
 def _bid_tx(slot: int, index: int, keys: list[str], fee: int = 5000, cu_price: int | None = None,
-            cu_limit: int | None = None, tips: tuple = (), spent: int = 0):  # fmt: skip
+            cu_limit: int | None = None, tips: tuple = (), spent: int = 0, paid: tuple = (), inner_tips: tuple = (),
+            nonce: bool = False):  # fmt: skip
     """A landed transaction with what it paid for its place: its fee, its compute budget instructions, its transfers
-    to tip accounts; its fee payer (keys[0]) spends `spent` lamports besides the fee and the tips (a buy's SOL; below
-    zero, SOL it took in)."""
-    keys = keys + [COMPUTE_BUDGET, SYSTEM] + [a for a, _ in tips]
+    to tip accounts (`tips`), to accounts no listed service owns (`paid`), and to tip accounts from inside a router's
+    instruction (`inner_tips`); `nonce`: its first instruction advances a durable nonce account. Its fee payer
+    (keys[0]) spends `spent` lamports besides all of those and the fee (a buy's SOL; below zero, SOL it took in)."""
+    extra = [COMPUTE_BUDGET, SYSTEM] + [a for a, _ in (*tips, *paid, *inner_tips)]
+    extra += ([ROUTER] if inner_tips else []) + ([NONCE_ACCOUNT, RECENT_BLOCKHASHES] if nonce else [])
+    keys = list(dict.fromkeys(keys + extra))
     u = _tx(slot, index, keys)
     info = u.transaction.transaction
     info.transaction.signatures.append(info.signature)
     msg, cb, system = info.transaction.message, keys.index(COMPUTE_BUDGET), keys.index(SYSTEM)
+
+    def transfer(to: str, lamports: int) -> dict:
+        return {"program_id_index": system, "accounts": bytes([0, keys.index(to)]),
+                "data": (2).to_bytes(4, "little") + lamports.to_bytes(8, "little")}  # fmt: skip
+
+    if nonce:  # AdvanceNonceAccount (System instruction 4): the nonce account, the sysvar, its authority
+        msg.instructions.add(program_id_index=system, data=(4).to_bytes(4, "little"),
+                             accounts=bytes([keys.index(NONCE_ACCOUNT), keys.index(RECENT_BLOCKHASHES), 0]))  # fmt: skip
     if cu_limit is not None:
         msg.instructions.add(program_id_index=cb, data=b"\x02" + cu_limit.to_bytes(4, "little"))
     if cu_price is not None:
         msg.instructions.add(program_id_index=cb, data=b"\x03" + cu_price.to_bytes(8, "little"))
-    for account, lamports in tips:
-        msg.instructions.add(program_id_index=system, accounts=bytes([0, keys.index(account)]),
-                             data=(2).to_bytes(4, "little") + lamports.to_bytes(8, "little"))  # fmt: skip
+    for account, lamports in (*tips, *paid):
+        msg.instructions.add(**transfer(account, lamports))
+    if inner_tips:  # the router's own instruction, and the transfers it makes inside it
+        msg.instructions.add(program_id_index=keys.index(ROUTER), accounts=bytes([0]))
+        group = info.meta.inner_instructions.add(index=len(msg.instructions) - 1)
+        for account, lamports in inner_tips:
+            group.instructions.add(**transfer(account, lamports))
     info.meta.fee = fee
-    start = 10 * TL.LAMPORTS
+    start, out = 10 * TL.LAMPORTS, sum(t for _, t in (*tips, *paid, *inner_tips))
     info.meta.pre_balances.extend([start] + [0] * (len(keys) - 1))
-    info.meta.post_balances.extend([start - fee - sum(t for _, t in tips) - spent] + [0] * (len(keys) - 1))
+    info.meta.post_balances.extend([start - fee - out - spent] + [0] * (len(keys) - 1))
     return u
 
 
 def test_the_bid_of_a_real_transaction_is_its_fee_above_the_base_fee_its_tips_and_its_compute_budget():
     """What a transaction paid for its place, read from the stream's form at no cost worth counting: its priority fee
     (the fee above 5,000 lamports a signature), what it sent to a known landing service's tip account (and which),
-    its compute price and limit when it sets them, and what its fee payer spent besides (a buy's SOL)."""
+    its compute price and limit when it sets them (a version-1 message states them as fields of its own, with no
+    compute budget instruction: review of 4 Dec), its payments to accounts no listed service owns, and what its fee
+    payer spent besides all that (a buy's SOL)."""
     sale = TL.bid(_pb("p2.bin").transaction.transaction)  # 400,000 units at 100,000 micro-lamports, no tip
     assert sale["priority"] == 40_000 and sale["cu_limit"] == 400_000 and sale["cu_price"] == 100_000
-    assert sale["tip"] == 0 and sale["tip_to"] == []
-    sender = TL.bid(_pb("p3.bin").transaction.transaction)  # a Helius Sender tip, no compute budget instruction
-    assert sender["tip"] == 10_000 and sender["tip_to"] == ["helius-sender"]
-    assert sender["cu_price"] is None and sender["cu_limit"] is None and sender["priority"] == 2_565
-    assert sender["sol"] == pytest.approx(0.010416666)  # 10,434,231 lamports out, less the fee and the tip
+    assert sale["tip"] == 0 and sale["tip_to"] == [] and sale["paid_other"] == [] and sale["nonce"] is False
+    sender = TL.bid(_pb("p3.bin").transaction.transaction)  # a Helius Sender tip, version 1
+    assert sender["tip"] == 10_000 and sender["tip_to"] == ["helius-sender"] and sender["priority"] == 2_565
+    assert sender["cu_limit"] == 256_468 and sender["cu_price"] == 10_001  # its 2,565 lamports over 256,468 units
+    assert sender["paid_other"] == [["KfHbT5Jrr5SV3CDkQVCLiSNWyVv5DmuVaCzbAHrzMFQ", 46_874]]
+    assert sender["sol"] == pytest.approx(0.010369792)  # 10,434,231 lamports out, less the fee, the tip and that
     amm = TL.bid(_pb("a2.bin").transaction.transaction)
     assert amm["cu_price"] == 5_000 and amm["cu_limit"] == 322_153 and amm["priority"] == 1_611
 
 
+def _tip_json(name: str) -> dict:
+    tx = json.loads((FX / "tips" / f"{name}.json").read_text())
+    return tx.get("result", tx)
+
+
+def test_a_payment_to_an_account_no_listed_service_owns_is_kept_with_its_address_never_read_as_no_tip():
+    """Study FB3 and the review of 4 Dec: the winners of the place pay tip accounts the list of services does not know
+    (a vanity account, an Axiom route's rotating ones), and a tip read as 0 priced the place too low. Such a payment (a
+    signer's transfer to an account outside the trade's own instructions: the tape's reading, `tx.TxEvents.pays`) is
+    kept with its address and amount, apart from the listed tips, so that the day's rows can be priced again once the
+    account is known; what the fee payer spent leaves it out. A real Axiom-routed buy of 2.97 SOL, version 1."""
+    b = TL.bid(_pb_from_json(_tip_json("AtifzK_4gW26W2jtV"), 900, 3).transaction.transaction)
+    assert b["tip"] == 0 and b["tip_to"] == []
+    assert b["paid_other"] == [[ATIFZK_FEE, 30_000_000], [ATIFZK_TIP, 796_456]]  # the platform's 1 %, then the tip
+    assert b["priority"] == 3_544 and b["cu_limit"] == 131_256 and b["cu_price"] == 27_000
+    assert b["sol"] == pytest.approx(2.97151384)  # the buy's 2.97 SOL and the rent of its token account
+
+
+def test_a_tip_a_router_pays_from_inside_its_own_instruction_counts():
+    """Review of 4 Dec: a trading bot's router can pay the landing service from inside its own instruction; read from
+    the transaction's top-level instructions alone, that tip was 0."""
+    b = TL.bid(_bid_tx(100, 11, [FOLLOWER, COIN, PUMP_PROGRAM], fee=105_000, inner_tips=((JITO_TIP, 300_000),),
+                       spent=200_000_000).transaction.transaction)  # fmt: skip
+    assert b["tip"] == 300_000 and b["tip_to"] == ["jito"] and b["paid_other"] == []
+    assert b["sol"] == pytest.approx(0.2)
+
+
+def test_a_bid_sent_on_a_durable_nonce_says_so():
+    """Study FB3: 24 of 40 winners of the place sent their buy on a durable nonce, which lets one signed buy go down
+    several services at once, each copy with that service's tip, while only one copy can land. A transaction whose
+    first instruction advances a nonce account is marked."""
+    on_nonce = TL.bid(_bid_tx(100, 11, [FOLLOWER, COIN, PUMP_PROGRAM], nonce=True).transaction.transaction)
+    plain = TL.bid(_bid_tx(100, 12, [FOLLOWER, COIN, PUMP_PROGRAM]).transaction.transaction)
+    assert on_nonce["nonce"] is True and plain["nonce"] is False
+
+
+def test_a_bid_whose_other_payments_cannot_be_read_keeps_its_fee_and_tips(monkeypatch):
+    """The bids are read outside the decoder's guard, and one transaction the tape's reader fails on must never end a
+    day's run: its other payments are then not known (None), nor what its fee payer spent; its fee and tips stand."""
+
+    def unreadable(*_args, **_kwargs):
+        raise ValueError("an instruction the reader cannot read")
+
+    monkeypatch.setattr(TL, "extract_from_transaction", unreadable)
+    b = TL.bid(_bid_tx(100, 11, [FOLLOWER, COIN, PUMP_PROGRAM], fee=25_000,
+                       tips=((JITO_TIP, 5_000),)).transaction.transaction)  # fmt: skip
+    assert b["paid_other"] is None and b["sol"] is None and b["priority"] == 20_000 and b["tip"] == 5_000
+
+
 def test_each_buy_names_the_first_wallets_behind_it_in_its_block_with_what_they_paid_for_the_place():
     """The place right behind a big buy is the one that paid the scalpers; what it costs to win is what the wallets
-    that took it paid. For each buy: the first three landed transactions of the same coin after it in its block, from
-    fee payers other than its own, each with its distance (transactions of any kind between them), its fee payer and
-    its bid. A trade of another coin and the buyer's own next transaction are no followers; a fourth is counted in
-    `behind` but not named."""
+    that took it paid. For each buy: the first landed transactions of the same coin after it in its block, from fee
+    payers other than its own, each with its distance (transactions of any kind between them), its fee payer, its bid
+    and whether that bid has the buy's own fee setup (`same_setup`); and the buy's own bid. A trade of another coin and
+    the buyer's own next transaction are no followers."""
     rows = []
     probe = TL.TriggerProbe(decode=_decoder({(100, 10): [_buy(LEADER, COIN, 2.0)]}), emit=rows.append)
+    trigger = _bid_tx(100, 10, [LEADER, COIN, PUMP_PROGRAM], fee=1_005_000, spent=2_000_000_000)
     fast = _bid_tx(100, 11, [FOLLOWER, COIN, PUMP_PROGRAM], fee=200_000, cu_price=1_500_000, cu_limit=130_000,
                    tips=((ASTRALANE_TIP, 1_000_000), (JITO_TIP, 17_501)), spent=500_000_000)  # fmt: skip
     seller = _bid_tx(100, 15, [STRANGER, COIN, PUMP_PROGRAM], fee=15_000, spent=-300_000_000)
     third = _bid_tx(100, 20, [THIRD, COIN, PUMP_PROGRAM], fee=55_000, cu_price=250_000, cu_limit=200_000,
                     tips=((JITO_TIP, 100_000),), spent=1_000_000_000)  # fmt: skip
-    for update, at in [(_slot(100, FIRST_SHRED), 0.0), (_tx(100, 10, [LEADER, COIN, PUMP_PROGRAM]), 0.10), (fast, 0.11),
+    for update, at in [(_slot(100, FIRST_SHRED), 0.0), (trigger, 0.10), (fast, 0.11),
                        (_bid_tx(100, 12, [STRANGER, OTHER_COIN, PUMP_PROGRAM]), 0.12),
                        (_bid_tx(100, 13, [LEADER, COIN, PUMP_PROGRAM]), 0.13), (seller, 0.14), (third, 0.15),
                        (_bid_tx(100, 22, [FOURTH, COIN, PUMP_PROGRAM]), 0.16), (_slot(101, FIRST_SHRED), 0.40),
@@ -285,15 +376,75 @@ def test_each_buy_names_the_first_wallets_behind_it_in_its_block_with_what_they_
         probe.feed(update, at)
     (row,) = rows
     assert row["behind"] == 4 and row["behind_signers"] == 4
-    first, second, third_row = row["first_behind"]
+    assert row["bid"]["priority"] == 1_000_000 and row["bid"]["tip"] == 0 and row["bid"]["sol"] == pytest.approx(2.0)
+    first, second, third_row, fourth = row["first_behind"]
     assert first == {"index": 11, "gap": 0, "payer": FOLLOWER, "priority": 195_000, "tip": 1_017_501,
-                     "tip_to": ["astralane", "jito"], "cu_price": 1_500_000, "cu_limit": 130_000,
-                     "sol": pytest.approx(0.5)}  # fmt: skip
+                     "tip_to": ["astralane", "jito"], "cu_price": 1_500_000, "cu_limit": 130_000, "paid_other": [],
+                     "nonce": False, "sol": pytest.approx(0.5), "same_setup": False}  # fmt: skip
     assert second["index"] == 15 and second["gap"] == 4 and second["payer"] == STRANGER
     assert second["priority"] == 10_000 and second["tip"] == 0 and second["cu_price"] is None
     assert second["sol"] == pytest.approx(-0.3)  # it took SOL in: a sale into the buy
     assert third_row["index"] == 20 and third_row["gap"] == 9 and third_row["tip_to"] == ["jito"]
+    assert fourth["index"] == 22 and fourth["payer"] == FOURTH
     assert not any(k.startswith("_") for k in row)
+
+
+def test_a_buy_names_its_first_ten_followers_and_counts_the_rest():
+    """Review of 4 Dec: a leader's own run (a launch bundle, companion wallets) can fill the first places behind its
+    buy, and the first outside follower behind it is the one that prices the place. Each buy names its first ten
+    followers with their bids (FB3 cut the run with companions learned from the two days before; the rows let that be
+    done again afterwards); an eleventh is counted in `behind` but not named."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(100, 0): [_buy(LEADER, COIN, 2.0)]}), emit=rows.append)
+    updates = [(_slot(100, FIRST_SHRED), 0.0), (_tx(100, 0, [LEADER, COIN, PUMP_PROGRAM]), 0.1)]
+    updates += [(_bid_tx(100, 1 + i, [key(f"follower {i}"), COIN, PUMP_PROGRAM]), 0.11 + i / 1000) for i in range(11)]
+    for update, at in updates + [(_slot(101, FIRST_SHRED), 0.4), (_slot(100, CONFIRMED), 0.5)]:
+        probe.feed(update, at)
+    (row,) = rows
+    assert TL.FIRST_BEHIND == 10 and row["behind"] == 11 and len(row["first_behind"]) == 10
+    assert all(f["priority"] == 0 for f in row["first_behind"])  # every named one's bid was read
+
+
+def test_a_follower_with_the_buys_own_fee_setup_is_flagged_and_the_place_is_priced_at_the_first_one_outside():
+    """Review of 4 Dec: the summary priced the first follower of any kind, so a leader's second wallet, landing right
+    behind its buy with its own fee setup, stood for the place a bot of ours would race for (FB3 found 6 of 40
+    winners of the place with the big buy's exact setup, even after its run was cut out). A follower is flagged
+    `same_setup` when it has the buy's tip services and a priority fee and compute price within 2 % of the buy's
+    (FB3's test); the summary's `front` is priced from the first follower not flagged, `front_any` from the first of
+    any kind (what `front` was until then)."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(100, 10): [_buy(LEADER, COIN, 2.0)]}), emit=rows.append)
+    setup = {"fee": 105_000, "cu_price": 500_000, "cu_limit": 200_000}
+    trigger = _bid_tx(100, 10, [LEADER, COIN, PUMP_PROGRAM], tips=((JITO_TIP, 1_000_000),), spent=2 * TL.LAMPORTS,
+                      **setup)  # fmt: skip
+    second_wallet = _bid_tx(100, 11, [FOLLOWER, COIN, PUMP_PROGRAM], tips=((JITO_TIP, 400_000),), spent=TL.LAMPORTS,
+                            **setup)  # fmt: skip
+    outsider = _bid_tx(100, 30, [STRANGER, COIN, PUMP_PROGRAM], fee=25_000, cu_price=2_000_000, cu_limit=10_000,
+                       tips=((ASTRALANE_TIP, 1_000_000),), spent=500_000_000)  # fmt: skip
+    for update, at in [(_slot(100, FIRST_SHRED), 0.0), (trigger, 0.10), (second_wallet, 0.11), (outsider, 0.12),
+                       (_slot(101, FIRST_SHRED), 0.40), (_slot(100, CONFIRMED), 0.50)]:  # fmt: skip
+        probe.feed(update, at)
+    (row,) = rows
+    assert row["bid"]["priority"] == 100_000 and row["bid"]["tip_to"] == ["jito"] and row["bid"]["cu_price"] == 500_000
+    assert [f["same_setup"] for f in row["first_behind"]] == [True, False]
+    buys = probe.summary()["buys"]
+    front, any_follower = buys["front"], buys["front_any"]
+    assert front["first_payers"] == [[STRANGER, 1]] and front["first_gap_le"] == {"0": 0.0, "2": 0.0, "10": 0.0}
+    assert front["first_tip_to"] == {"astralane": 1} and front["first_priority"]["p50"] == 20_000.0
+    assert any_follower["first_payers"] == [[FOLLOWER, 1]] and any_follower["first_gap_le"]["0"] == 1.0
+
+
+def test_two_bids_have_the_same_setup_only_when_the_buy_paid_something_to_be_known_by():
+    """FB3's test of one operator: the same tip services, a priority fee within 2 %, a compute price within 2 % (or
+    neither sets one). A buy that paid nothing for its place (no priority fee, no tip) names nobody by its setup, and
+    a bid that was not read is not known either way."""
+    buy = {"priority": 100_000, "tip": 1_000_000, "tip_to": ["jito"], "cu_price": 500_000}
+    assert TL.same_setup({**buy, "priority": 101_900, "tip": 5}, buy) is True  # the tip's amount is no part of it
+    assert TL.same_setup({**buy, "priority": 102_500}, buy) is False
+    assert TL.same_setup({**buy, "cu_price": 511_000}, buy) is False and TL.same_setup({**buy, "cu_price": None}, buy) is False
+    assert TL.same_setup({**buy, "tip_to": ["jito", "nozomi"]}, buy) is False
+    nothing = {"priority": 0, "tip": 0, "tip_to": [], "cu_price": None}
+    assert TL.same_setup(dict(nothing), nothing) is None and TL.same_setup(TL.NO_BID, buy) is None
 
 
 def test_a_follower_that_reached_us_before_its_trigger_is_named_without_its_bid():
@@ -311,6 +462,7 @@ def test_a_follower_that_reached_us_before_its_trigger_is_named_without_its_bid(
     early, later = row["first_behind"]
     assert early["index"] == 6 and early["gap"] == 0 and early["payer"] == FOLLOWER
     assert early["priority"] is None and early["tip"] is None and early["sol"] is None
+    assert early["paid_other"] is None and early["nonce"] is None and early["same_setup"] is None
     assert later["index"] == 9 and later["priority"] == 20_000
 
 
@@ -336,10 +488,37 @@ def test_the_summary_gives_the_price_of_the_place_right_behind_the_triggers():
     assert front["n"] == 4 and front["with_follower"] == 0.75
     assert front["first_gap_le"] == {"0": 0.5, "2": 0.5, "10": 0.75}
     assert front["first_priority"] == {"n": 3, "p10": 0.0, "p50": 100_000.0, "p90": 200_000.0, "max": 200_000.0}
+    # the tip's spread is over the two that paid a listed service, and the share says how many that was
+    assert front["first_tip"]["n"] == 2 and front["first_tip_found"] == pytest.approx(2 / 3)
     assert front["first_tip"]["p50"] == 50_000.0 and front["first_tip"]["max"] == 1_000_000.0
     assert front["first_tip_to"] == {"jito": 1, "astralane": 1}
     assert front["first_payers"] == [[FOLLOWER, 2], [STRANGER, 1]]
+    assert probe.summary()["buys"]["front_any"] == front  # no follower had a buy's own setup
     assert probe.summary()["claims"]["front"] is None  # a claim names no coin
+
+
+def test_the_summary_counts_the_payments_to_unlisted_accounts_and_the_durable_nonces_apart_from_the_tips():
+    """Review of 4 Dec: a tip the list of services does not know read as 0 and pulled the price of the place down. The
+    first follower's payments to accounts no listed service owns stand apart from its tips: the share that made one,
+    the spread of their sums and the accounts paid most often (an unlisted tip or a platform's share: the addresses say
+    which); and the share that sent on a durable nonce."""
+    found = {(400 + 2 * i, 0): [_buy(LEADER, COIN, 1.0)] for i in range(4)}
+    probe = TL.TriggerProbe(decode=_decoder(found))
+    followers = [{"tips": ((JITO_TIP, 50_000),)}, {"paid": ((VANITY_TIP, 400_000),), "nonce": True},
+                 {"paid": ((VANITY_TIP, 200_000), (PLATFORM, 30_000))}, {}]  # fmt: skip
+    for i, kw in enumerate(followers):
+        s, t = 400 + 2 * i, float(i)
+        for update, at in [(_slot(s, FIRST_SHRED), t), (_tx(s, 0, [LEADER, COIN, PUMP_PROGRAM]), t + 0.1),
+                           (_bid_tx(s, 1, [FOLLOWER, COIN, PUMP_PROGRAM], **kw), t + 0.12),
+                           (_slot(s + 1, FIRST_SHRED), t + 0.4), (_slot(s, CONFIRMED), t + 0.5)]:  # fmt: skip
+            probe.feed(update, at)
+    front = probe.summary()["buys"]["front"]
+    assert front["first_tip"]["n"] == 1 and front["first_tip_found"] == 0.25
+    assert front["first_paid_other"] == 0.5
+    assert front["first_paid_other_lamports"] == {"n": 2, "p10": 230_000.0, "p50": 230_000.0, "p90": 400_000.0,
+                                                  "max": 400_000.0}  # fmt: skip
+    assert front["first_paid_other_to"] == [[VANITY_TIP, 2], [PLATFORM, 1]]
+    assert front["first_nonce"] == 0.25
 
 
 def test_a_trigger_on_a_dead_fork_is_written_but_never_counted_and_a_skipped_slot_does_not_stretch_its_time():
@@ -671,6 +850,88 @@ def test_the_summary_says_how_long_the_stream_was_down(tmp_path):
                              decode=_decoder({}), retry_secs=0.0, clock=lambda: next(ticks)))  # fmt: skip
     assert out["done"] is True and out["secs"] == pytest.approx(100.0) and out["secs_asked"] == 100.0
     assert out["secs_down"] == pytest.approx(90.0) and out["reconnects"] == 3 and len(opened) == 4
+
+
+def test_a_snapshot_keeps_the_summary_of_its_moment_while_the_probe_goes_on():
+    """What a summary built on another thread reads (`run`): its own copy of the finished triggers and of the feed's
+    lag, which the triggers and stamps that come meanwhile leave as they were."""
+    found = {(1700, 2): [_buy(STRANGER, COIN, 1.0)], (1702, 2): [_buy(STRANGER, COIN, 1.0)]}
+    probe = TL.TriggerProbe(decode=_decoder(found))
+    for update, at in [(_slot(1700, FIRST_SHRED), 0.0), (_tx(1700, 2, [STRANGER, COIN]), 0.1),
+                       (_slot(1701, FIRST_SHRED), 0.4), (_slot(1700, CONFIRMED), 0.5)]:  # fmt: skip
+        probe.feed(update, at)
+    snap = probe.snapshot()
+    stamped = _slot(1702, FIRST_SHRED)
+    stamped.created_at.FromMicroseconds(1_800_000_000 * 1_000_000)
+    probe.feed(stamped, 0.8, 1_800_000_000.005)
+    for update, at in [(_tx(1702, 2, [STRANGER, COIN]), 0.9), (_slot(1703, FIRST_SHRED), 1.2),
+                       (_slot(1702, CONFIRMED), 1.3)]:  # fmt: skip
+        probe.feed(update, at)
+    later, then = probe.summary(), snap.summary()
+    assert later["triggers"] == 2 and later["feed_lag_ms"]["n"] == 1
+    assert then["triggers"] == 1 and then["feed_lag_ms"] == TL._spread_counts(Counter())
+
+
+def test_a_minutes_summary_is_built_off_the_loop_so_the_stream_is_read_on_and_the_last_summary_wins(tmp_path,
+                                                                                                    monkeypatch):
+    """Review of 4 Dec: the summary is rebuilt from every trigger once a minute, about 0.6 s at 100,000 triggers (a day
+    at 1 SOL). Built on the loop, it held the stream that long, and the updates read meanwhile were stamped late: the
+    very times the log measures. A minute's summary is built on a thread from a snapshot, while the stream is read on;
+    the run's last summary is written after any minute's still being built, so the file ends with it."""
+    real = TL.TriggerProbe.summary
+    built_on_the_loop = []
+
+    def slow_first(self, margin_ms=50.0):
+        built_on_the_loop.append(threading.current_thread() is threading.main_thread())
+        if len(built_on_the_loop) == 1:
+            time.sleep(0.6)  # a day's worth of triggers
+        return real(self, margin_ms)
+
+    monkeypatch.setattr(TL.TriggerProbe, "summary", slow_first)
+    pulls = []
+    rows_path = tmp_path / "speed.jsonl"
+
+    def subscribe(request):
+        async def updates():
+            for k, at in enumerate([0.0, 30.0, 61.0, 61.1, 61.2, 61.3, 61.4, 61.5, 62.0, 200.0]):
+                pulls.append(time.perf_counter())
+                yield _slot(3000 + k, FIRST_SHRED), at
+                await asyncio.sleep(0.03)
+
+        return updates()
+
+    out = asyncio.run(TL.run(secs=100.0, rows_path=rows_path, subscribe=subscribe, decode=_decoder({}),
+                             clock=lambda: 0.0))  # fmt: skip
+    assert max(b - a for a, b in pairwise(pulls)) < 0.3  # on the loop, one gap took the whole 0.6 s
+    assert built_on_the_loop[0] is False
+    written = json.loads(Path(str(rows_path) + ".summary.json").read_text())
+    assert written["done"] is True and written == out and out["first_shreds"] == 10
+
+
+def test_a_minutes_summary_that_cannot_be_written_is_an_error_of_the_run_and_no_drop(tmp_path, monkeypatch):
+    """A minute's summary written on a thread can fail (a full disk): the run goes on, says so in its errors, and
+    counts no drop of the stream for it."""
+    real = TL._write_json
+
+    def full(path, data):
+        if not data["done"] and threading.current_thread() is not threading.main_thread():
+            raise OSError(28, "No space left on device")
+        real(path, data)
+
+    monkeypatch.setattr(TL, "_write_json", full)
+
+    def subscribe(request):
+        async def updates():
+            for k, at in enumerate([0.0, 61.0, 62.0, 63.0, 200.0]):
+                yield _slot(3100 + k, FIRST_SHRED), at
+                await asyncio.sleep(0.02)
+
+        return updates()
+
+    out = asyncio.run(TL.run(secs=100.0, rows_path=tmp_path / "speed.jsonl", subscribe=subscribe,
+                             decode=_decoder({}), clock=lambda: 0.0))  # fmt: skip
+    assert out["done"] is True and out["reconnects"] == 0 and out["first_shreds"] == 5
+    assert any("No space left on device" in e for e in out["errors"])
 
 
 def test_doctor_runs_the_speed_log_only_when_asked_with_the_wallet_list_and_the_margin(tmp_path, capsys, monkeypatch):

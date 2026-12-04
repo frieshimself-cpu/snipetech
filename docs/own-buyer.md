@@ -37,13 +37,20 @@ remote run doctor --send-paths 5`) measures the first leg of it from the machine
 engine (Amsterdam, Frankfurt, New York, Tokyo, Salt Lake City) for its tip accounts, at the address the buy command
 sends its bundles to, and pings each Helius Sender region and Sender's global address. It sends no transaction. Every
 place is asked once a round, five rounds, a second apart (a block engine answers one request a second from one
-address); a round takes about a second when every place answers. It prints, per place, the first request's ms (with
-setting up the connection), the spread of the others (on the open connection, which is what a sender that stays
-connected pays) and any errors; then `nearest_jito`, the region to give `snipetech buy --region`, and
-`nearest_sender`. A place that refuses or fails is never named nearest. Run it before the speed test's day, on the same
+address); a round takes about a second when every place answers. It prints, per place, `first_ms` (the first good
+answer that had to set up a connection), `warm_ms` (the spread of the good answers on a connection already open, which
+is what a sender that stays connected pays), `reconnects` (connections it had to open after the first) and any errors;
+then `nearest_jito`, the region to give `snipetech buy --region`, and `nearest_sender`, each the place with the lowest
+warm median. Which answers are warm the connection itself says (httpx's own trace), never the round: a first round that
+failed, a place that closes its connections, or connections dropped while another place hung would otherwise pass a
+handshake off as the road. The probe's own client keeps idle connections open and gives up on a request after 3 s.
+(Corrected 4 Dec ~22:45 UTC, from a code review: until then every answer after the first round counted as warm, and
+the client dropped connections left idle 5 s, which one place hanging to its 10 s limit did to all the others.) A place
+none of whose requests got a good answer is never named nearest. Run it before the speed test's day, on the same
 machine. What it does not say: how long a block engine or Sender then takes to pass the buy on to the leader. The
 Sender addresses follow Helius's documentation; they could not be tried from the session's machine, whose network
-refuses those hosts, so a wrong one would show up as errors, never as a time.
+refuses those hosts. A wrong one would most likely show up as errors, but a Sender ping is judged by its status alone,
+so an address where something else answers 200 would pass as a time. (Corrected 4 Dec: this page said never.)
 
 **What the winners of the place do (study FB3, 4 Dec, not yet checked; 40 crowded blocks read from a public node).** The
 wallet that won the first place after a big buy's run paid a median 0.0011 SOL in priority fee and tips (IQR
@@ -57,7 +64,12 @@ probably the leader's own second wallet, a place no copy can take.
 
 Every trigger becomes one line of `speed/trigger-latency-<time>.jsonl`. It is not in `jobs/`, because the job tools read
 every .json file there as a job. The summary goes to `<that file>.summary.json` every minute, at every drop of the
-stream and at the end, and is printed at the end. Only the end's summary says `"done": true`, and that says only that
+stream and at the end, and is printed at the end. The minute's summary is built on a separate thread from a copy of
+the counts, so the stream waits for it a few ms at a time at most (Python switches threads every 5 ms), never the whole
+build. (Added 4 Dec ~22:45 UTC, from a code review: built in line,
+at a day's 100,000 triggers it held the stream about 0.6 s a minute, and the updates read meanwhile were stamped late:
+the very times the log measures.) A minute's summary that cannot be written goes into the run's `errors`; it is no
+drop of the stream. Only the end's summary says `"done": true`, and that says only that
 the run reached its end. `secs_down` says how many of its seconds the stream was down: from the start, and from each
 drop, to the next update a stream delivered. A day with hours down gives a verdict that many hours short. For a run cut
 short, `secs` against `secs_asked` shows how far it got. A dropped stream is opened again; `reconnects` counts the
@@ -82,13 +94,30 @@ any size.
 - `index` and `block_txs`: its place in the block, and the block's size.
 - `behind` and `behind_signers`: how many landed transactions of the same coin stood behind it in that block, and from
   how many fee payers other than its own. Above zero: someone did land right behind it.
-- `first_behind` (added 4 Dec ~21:15 UTC): the first three of those, in block order. Each gives its `index`, its `gap`
-  (transactions of any kind between the trigger and it; 0 is right behind), its fee `payer`, and what it paid for the
-  place: `priority` (its fee above 5,000 lamports a signature), `tip` and `tip_to` (lamports sent to a known landing
-  service's tip account, and which: Jito, Astralane, Nozomi, Helius Sender, bloXroute), `cu_price` and `cu_limit` (its
-  compute budget, None when it sets none) and `sol` (what its fee payer spent besides the fee and the tip: a buy's size,
-  roughly; below zero it took SOL in, a sale into the trigger). A follower that reached us before its trigger is named
-  with its bid None: the logger reads bids only for transactions after a trigger it holds.
+- `first_behind` (added 4 Dec ~21:15 UTC; ten since ~22:45, three before): the first ten of those, in block order.
+  Each gives its `index`, its `gap` (transactions of any kind between the trigger and it; 0 is right behind), its fee
+  `payer`, and what it paid for the place:
+  - `priority`: its fee above 5,000 lamports a signature;
+  - `tip` and `tip_to`: lamports sent to a known landing service's tip account (Jito, Astralane, Nozomi, Helius Sender,
+    bloXroute), and which, counted also when its own program pays them (an inner instruction);
+  - `paid_other`: the other SOL its signers sent by plain transfer, as [address, lamports], to accounts that are no
+    signer, no listed tip account and none of pump.fun's own instruction (the curve, pump's fee, the creator's share,
+    wrapped SOL): an unlisted service's tip or a trading platform's fee, the addresses say which (the tape's own reader
+    picks them, `tx.extract_from_transaction`);
+  - `cu_price` and `cu_limit`: its compute budget, from its compute-budget instructions or, in the newer transaction
+    format (version 1), from the transaction's own settings; None when it sets none;
+  - `nonce`: it was sent on a durable nonce (one buy can then go down several services at once, each copy with that
+    service's tip, and only one copy can land);
+  - `sol`: what its fee payer spent besides the fee, the tips and `paid_other`: a buy's size, roughly; below zero it
+    took SOL in, a sale into the trigger;
+  - `same_setup`: whether that is the trigger's own fee setup (study FB3's test of one operator: the same tip
+    services, a priority fee and a compute price each within 2 %): probably the leader's own second wallet or a launch
+    bundle, a place no copy can take. None when the trigger paid nothing to be known by.
+
+  The trigger's own `bid` is in its line too. A follower that reached us before its trigger is named with its bid None:
+  the logger reads bids only for transactions after a trigger it holds. (Corrected 4 Dec ~22:45 UTC, from study FB3
+  and a code review: until then a tip to an account the list lacks, or paid from inside a program, read as 0 and was
+  added to `sol`, and version-1 transactions read no compute budget.)
 - `listed`: its buyer (or fee payer) is on the `--wallets` list.
 - `dead`: it sat on a fork that died (written, never counted). None: its slot never settled while the logger listened.
 - `wall` and `sent_at`: our clock and LaserStream's own stamp, to join the lines with other records.
@@ -111,11 +140,18 @@ only when `ms_left` is more than both trips plus the time to decide. That is abo
 (the default is 50), and 150 ms or more for a leader in Asia or America. Leaders change every few slots, so the shares
 at 100 and 200 ms matter as much as the verdict.
 
-**The price of the place (added 4 Dec ~21:15 UTC).** For the buys the verdict is about, the summary's `front` says how
-often someone landed right behind (`first_gap_le`: the shares whose first follower stood within 0, 2 and 10
-transactions), the spread of what that first follower paid (`first_priority`, `first_tip`, in lamports), the services
-it tipped (`first_tip_to`), and the ten fee payers that took the place most often (`first_payers`). A day of it prices
-the place on thousands of blocks; the trade files carry no fees, and the public node gives them only a block at a time.
+**The price of the place (added 4 Dec ~21:15 UTC).** For the buys the verdict is about, the summary's `front` takes,
+for each buy, its first follower without the buy's own fee setup (`same_setup` not true): the first wallet of the
+place a bot of our own would race for. It says how often there was one (`with_follower`) and stood within 0, 2 and 10
+transactions (`first_gap_le`); the spread of its priority fee (`first_priority`, lamports); the spread of its tip over
+the followers whose tip went to a listed service (`first_tip`), with their share (`first_tip_found`: a tip the list
+does not know is no tip of 0) and the services (`first_tip_to`); the share that paid other accounts
+(`first_paid_other`), the spread of those sums (`first_paid_other_lamports`) and the ten accounts paid most often
+(`first_paid_other_to`), so the day's unlisted tip accounts can be read off it; the share on a durable nonce
+(`first_nonce`); and the ten fee payers that took the place most often (`first_payers`). `front_any` gives the same
+from the first follower of any kind. (Corrected 4 Dec ~22:45 UTC, from a code review: `front` read the first follower
+even when it was the leader's own run, which FB3 found in 6 of 40 crowded blocks.) A day of it prices the place on
+thousands of blocks; the trade files carry no fees, and the public node gives them only a block at a time.
 
 **What it does not say.** Whether a buy sent at that moment would land behind the trigger. That is the live step: at
 most 0.5 SOL at risk, and the owner's yes first. Nor whether the bid the followers paid would buy the place for us:
@@ -135,8 +171,14 @@ they may also see the trigger earlier than we do, or send from closer to the lea
   version that comes before the slot is confirmed ends all its triggers as dead, even if the other version landed
   (after the confirmation, a dead status changes nothing). This is rare, and it loses triggers rather than tilting the
   verdict.
-- `behind` leaves out only the trigger's own buyer and fee payer, so a leader's companion wallets count as followers.
-  It is not part of the verdict.
+- `behind` and `first_behind` leave out only the trigger's own buyer and fee payer, so a leader's companion wallets
+  count as followers. `same_setup` flags the ones that copy the trigger's fee setup, and `front` passes over them, but
+  a companion set up differently passes as an outsider. Each line keeps every named follower's fee payer and setup, so
+  a leader's run can be cut out afterwards with FB3's companion pairs (wallets seen together in a leader's next trades
+  on earlier days). None of it is part of the verdict.
+- A follower's tip sent in a separate transaction of its bundle never reaches the logger (that transaction names
+  neither pump.fun nor the claim authority), so such a tip is not counted: `first_tip` is the spread over the tips
+  found, and `first_tip_found` says how often one was.
 - The 95 % range counts each trigger once, though triggers in one block or one transaction tend to fare alike. On the
   trade files of 1 and 3 Dec that widens the true range by at most about half a point (every 1 SOL buy) to one point
   (a list of the most active buyers), so it matters only when the share is within about a point of a half.
@@ -147,7 +189,11 @@ Code: `src/snipetech/solana/trigger_latency.py`. Tests: `tests/test_trigger_late
 the stream's form, forks that die, skipped slots, copies of a transaction or of a slot step, a block that completes
 before the next slot's first shred, buys listed by buyer or by fee payer, claims kept out of the verdict, a dropped
 stream and the time it was down, a feed without first shreds or with nothing at all, and the stop rule with its 95 %
-range and its 30 blocks).
+range and its 30 blocks; since 4 Dec ~22:45 also a real Axiom buy whose tip goes to an unlisted account, a tip paid
+from inside a router, a durable nonce, version-1 compute settings, a leader's second wallet flagged and passed over
+by `front`, and a minute's summary built off the loop while the stream is read on). The send-path probe:
+`src/snipetech/solana/send_paths.py`, `tests/test_send_paths.py` (warm and cold told by the connection, on a fake
+client and on a real local server that keeps or closes its connections).
 
 ## How to run it
 

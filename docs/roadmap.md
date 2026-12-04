@@ -23,8 +23,14 @@ first on the server's recording and only then run live in capped batches.
   right behind our buy. If our buy pushes that buyer out, rule C makes +0.031 SOL a 1 SOL trade instead of +0.077:
   still up on every day, but 60 % less.
 - **Corrections it made:** the repo's tip table misses accounts the winners pay (the speed logger would undercount
-  their bid; to be fixed before the speed test); the fastest reactors land a median 30 transactions behind a big buy in
-  crowded blocks, not the 42-58 places own-buyer.md said (corrected there).
+  their bid; fixed 22:45, below); the fastest reactors land a median 30 transactions behind a big buy in crowded
+  blocks, not the 42-58 places own-buyer.md said (corrected there).
+- **Fixed 22:45 (tests first, from FB3 and a code review of the speed tools):** the speed logger now counts tips to
+  accounts the list lacks and tips paid from inside a program, reads the newer transaction format's fee settings,
+  names the first ten wallets behind each buy, and prices the place from the first one without the buy's own fee
+  setup (a leader's second wallet is no place we can take). Its minute summary no longer holds the stream. The
+  send-path check tells a fresh connection from an open one by the connection itself. Both are ready for the server
+  day (docs/own-buyer.md).
 - **Left for the speed test and the first live test:** can we land within about 30 transactions of the trigger, and
   what happens to the buyer we push out. FB1 (rule C on every day) and FB2 (the scalpers' choices) are still running,
   then the checkers.

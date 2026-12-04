@@ -5,6 +5,8 @@ it ride the open connection, which is what a resident sender pays on every buy, 
 
 import asyncio
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -36,27 +38,40 @@ class _Answer:
 
 class _HTTP:
     """Each request to a URL takes the next of its delays (seconds on the fake clock) and gives the next of its answers
-    (the last one again when they run out); an exception among the answers is raised, as a refused connection is."""
+    (the last one again when they run out); an exception among the answers is raised, as a refused connection is. A
+    request opens a connection, and tells its trace so as httpx does, when its URL has none open: at its first
+    request, after a request that raised (the connection failed), and after the requests `drop` names (their numbers
+    from 1: the place closed the connection after answering)."""
 
-    def __init__(self, clock: _Clock, delays: dict[str, list[float]], answers: dict[str, list[object]] | None = None):
+    def __init__(self, clock: _Clock, delays: dict[str, list[float]], answers: dict[str, list[object]] | None = None,
+                 drop: dict[str, set[int]] | None = None):  # fmt: skip
         self.clock, self.delays, self.answers, self.calls = clock, delays, answers or {}, []
+        self.drop, self.open, self.count = drop or {}, set(), {}
 
-    def _take(self, method: str, url: str, body: object = None):
+    async def _take(self, method: str, url: str, body: object = None, extensions: dict | None = None):
         self.calls.append((method, url, body))
+        k = self.count[url] = self.count.get(url, 0) + 1
+        if url not in self.open:
+            trace = (extensions or {}).get("trace")
+            if trace is not None:
+                await trace("connection.connect_tcp.started", {"host": url})
+            self.open.add(url)
         self.clock.t += self.delays[url].pop(0)
         answers = self.answers.get(url) or [None]
         a = answers.pop(0) if len(answers) > 1 else answers[0]
+        if isinstance(a, BaseException) or k in self.drop.get(url, ()):
+            self.open.discard(url)
         if isinstance(a, BaseException):
             raise a
         if a is None:
             a = _Answer(200, {"jsonrpc": "2.0", "id": 1, "result": ["tip"]}) if method == "post" else _Answer(200, "ok")
         return a
 
-    async def post(self, url: str, json: object = None):
-        return self._take("post", url, json)
+    async def post(self, url: str, json: object = None, extensions: dict | None = None):
+        return await self._take("post", url, json, extensions)
 
-    async def get(self, url: str):
-        return self._take("get", url)
+    async def get(self, url: str, extensions: dict | None = None):
+        return await self._take("get", url, None, extensions)
 
 
 def _run(http, n: int = 4, **kw):
@@ -74,7 +89,7 @@ def test_each_block_engine_is_timed_cold_then_warm_and_the_nearest_is_the_fastes
     out = _run(http, jito=jito, sender={})
     fra = out["jito"]["frankfurt"]
     assert fra["url"] == "https://fra/x" and fra["first_ms"] == pytest.approx(120.0) and fra["errors"] == []
-    assert fra["warm_ms"] == {"n": 3, "p10": 3.0, "p50": 4.0, "p90": 5.0, "max": 5.0}
+    assert fra["warm_ms"] == {"n": 3, "p10": 3.0, "p50": 4.0, "p90": 5.0, "max": 5.0} and fra["reconnects"] == 0
     assert out["jito"]["amsterdam"]["warm_ms"]["p50"] == pytest.approx(12.0)
     assert out["nearest_jito"] == "frankfurt"  # though Amsterdam's first answer came three times sooner
     assert out["nearest_sender"] is None
@@ -112,6 +127,26 @@ def test_an_engine_that_refuses_or_fails_is_reported_with_its_errors_and_never_n
     assert out["nearest_jito"] == "tokyo"
 
 
+def test_a_request_that_had_to_open_a_new_connection_is_never_counted_warm():
+    """Review of 4 Dec: every good answer after the first round counted as warm, so a request that opened a new
+    connection (the first round's failed, the place closed it, or it sat idle past the client's expiry while another
+    place hung) passed its handshake off as the road, with nothing in the output to say so. A request is warm only if
+    no connection was opened for it (httpx's trace says when one is); `first_ms` is the first good answer that opened
+    one, and `reconnects` counts the connections opened after the first."""
+    jito = {"frankfurt": "https://fra/x", "amsterdam": "https://ams/x"}
+    clock = _Clock()
+    http = _HTTP(clock, {"https://fra/x": [0.010, 0.100, 0.004, 0.005], "https://ams/x": [0.040, 0.012, 0.050, 0.011]},
+                 {"https://fra/x": [ConnectionError("connection reset by peer"), None]},
+                 drop={"https://ams/x": {2}})  # fmt: skip
+    out = _run(http, n=4, jito=jito, sender={})
+    fra, ams = out["jito"]["frankfurt"], out["jito"]["amsterdam"]
+    assert fra["first_ms"] == pytest.approx(100.0) and fra["reconnects"] == 1 and len(fra["errors"]) == 1
+    assert fra["warm_ms"] == {"n": 2, "p10": 4.0, "p50": 4.0, "p90": 5.0, "max": 5.0}
+    assert ams["first_ms"] == pytest.approx(40.0) and ams["reconnects"] == 1 and ams["errors"] == []
+    assert ams["warm_ms"] == {"n": 2, "p10": 11.0, "p50": 11.0, "p90": 12.0, "max": 12.0}  # never its 50 ms reconnect
+    assert out["nearest_jito"] == "frankfurt"
+
+
 def test_an_answer_that_is_no_json_is_a_refusal_too():
     clock = _Clock()
     http = _HTTP(clock, {"https://fra/x": [0.010, 0.002]}, {"https://fra/x": [_Answer(200, ValueError("not json"))]})
@@ -134,7 +169,7 @@ def test_helius_sender_is_pinged_and_the_engines_are_jitos_own_regions():
     assert SP.SENDER and all(u.startswith("http") and u.endswith("/ping") for u in SP.SENDER.values())
 
 
-def test_without_a_client_given_the_probe_opens_the_bundle_client_and_closes_it(monkeypatch):
+def test_without_a_client_given_the_probe_opens_its_own_and_closes_it(monkeypatch):
     clock = _Clock()
     http, closed = _HTTP(clock, {"https://fra/x": [0.010, 0.002]}), []
 
@@ -142,9 +177,75 @@ def test_without_a_client_given_the_probe_opens_the_bundle_client_and_closes_it(
         closed.append(True)
 
     http.aclose = aclose
-    monkeypatch.setattr(bundle, "http_client", lambda: http)
+    monkeypatch.setattr(SP, "http_client", lambda: http)
     out = asyncio.run(SP.probe(2, clock=clock, sleep=clock.sleep, jito={"frankfurt": "https://fra/x"}, sender={}))
     assert out["nearest_jito"] == "frankfurt" and closed == [True]
+
+
+def test_the_probes_own_client_keeps_idle_connections_and_gives_up_on_a_request_after_three_seconds(monkeypatch):
+    """Review of 4 Dec: the bundle client drops a connection after 5 s idle, and its 10 s timeout let one place that
+    never answers keep every other place idle that long, so they all reconnected every round. The probe's own client
+    never drops an idle connection on its side and gives up on a request after 3 s."""
+    import httpx
+
+    made = {}
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: made.update(kw) or "client")
+    assert SP.http_client() == "client"
+    assert made["timeout"] == httpx.Timeout(3.0) and made["limits"].keepalive_expiry is None
+
+
+class _Place(BaseHTTPRequestHandler):
+    """A place on this machine that answers every request with a block engine's JSON, keeping the connection open
+    (HTTP/1.1) unless its server says to close it after every answer; its server counts the connections it took."""
+
+    protocol_version = "HTTP/1.1"
+
+    def setup(self):
+        super().setup()
+        self.server.connections += 1
+
+    def _answer(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": ["tip"]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        if self.server.closes:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = _answer
+
+    def log_message(self, *_args):
+        pass
+
+
+def _place(closes: bool) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Place)
+    server.connections, server.closes = 0, closes
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_with_the_real_client_a_place_that_keeps_its_connection_is_warm_and_one_that_closes_it_never_is():
+    """End to end on this machine's own loopback, with the probe's own client: a place that keeps the connection open
+    is asked on it from the second request on (one connection, every later answer warm, no reconnect), and one that
+    closes it after every answer is never warm (a connection a request, each opened again) and never named nearest."""
+    keeps, closes = _place(closes=False), _place(closes=True)
+    try:
+        out = asyncio.run(SP.probe(3, gap=0.0, jito={"keeps": f"http://127.0.0.1:{keeps.server_port}/api/v1/bundles"},
+                                   sender={"closes": f"http://127.0.0.1:{closes.server_port}/ping"}))  # fmt: skip
+    finally:
+        for server in (keeps, closes):
+            server.shutdown()
+            server.server_close()
+    k, c = out["jito"]["keeps"], out["sender"]["closes"]
+    assert k["errors"] == [] and k["first_ms"] is not None and k["warm_ms"]["n"] == 2 and k["reconnects"] == 0
+    assert c["errors"] == [] and c["first_ms"] is not None and c["warm_ms"] is None and c["reconnects"] == 2
+    assert (keeps.connections, closes.connections) == (1, 3)
+    assert out["nearest_jito"] == "keeps" and out["nearest_sender"] is None
 
 
 def test_the_probe_needs_two_requests_an_endpoint_to_say_anything_warm():

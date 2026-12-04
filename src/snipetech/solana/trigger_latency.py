@@ -10,24 +10,29 @@ For every trigger it writes one line: how many ms after its slot's first shred i
 many ms its block still had when it came (`ms_left`: to the earlier of the next slot's first shred and its own slot's
 completion, both as they reached us; negative: too late for its block), its place in the block and the block's size,
 and how many landed transactions of the same coin stood behind it in that block, from how many fee payers other than
-its own (`behind`, `behind_signers`: someone did land there). The first three of those (`first_behind`) come with how
-far behind they stood, their fee payer and what they paid for the place (`bid`: priority fee, tip and the service it
-went to, compute price and limit, SOL spent), and the summary's `front` gives the price and the holders of the place
-right behind the triggers: the place a bot of our own would race for. A trigger on a fork that died is written
-(`dead`) and never counted. The summary's verdict is the speed test's stop rule: go when at least half the triggers
-came with more than `margin_ms` left (the time to decide and send, and the trips between the leader and us:
-docs/own-buyer.md), stop when fewer did, each only when the 95 % interval of that share lies on its side of a half and
-the timed triggers come from at least `MIN_SLOTS` blocks (else not sure yet).
+its own (`behind`, `behind_signers`: someone did land there). The first ten of those (`first_behind`) come with how
+far behind they stood, their fee payer, what they paid for the place (`bid`: priority fee, tips and the services they
+went to, other payments, compute price and limit, durable nonce, SOL spent) and whether that is the trigger's own fee
+setup (`same_setup`, study FB3's test of one operator: a leader's second wallet, a launch bundle); the trigger's own
+bid is in its row too. The summary's `front` gives the price and the holders of the place right behind the triggers'
+runs, from the first follower without the trigger's setup: the place a bot of our own would race for (`front_any`:
+from the first follower of any kind). A trigger on a fork that died is written (`dead`) and never counted. The
+summary's verdict is the speed test's stop rule: go when at least half the triggers came with more than `margin_ms`
+left (the time to decide and send, and the trips between the leader and us: docs/own-buyer.md), stop when fewer did,
+each only when the 95 % interval of that share lies on its side of a half and the timed triggers come from at least
+`MIN_SLOTS` blocks (else not sure yet).
 
 What it cannot say: whether a buy sent at that moment would have landed (step 3 of the test, live), nor the place a
 bid buys. Every update is stamped on this machine's clock as it is read, so a backlog here stamps the end of a block
-late and stretches the time left: the logger decodes only what may be a trigger (`worth_decoding`), and the summary
-gives the spread of the slot steps' delay against the stream's own stamp (`feed_lag_ms`) to show how far to trust it.
+late and stretches the time left: the logger decodes only what may be a trigger (`worth_decoding`), builds its
+minute's summary on a thread (`run`), and the summary gives the spread of the slot steps' delay against the stream's
+own stamp (`feed_lag_ms`) to show how far to trust it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import math
 import os
@@ -61,15 +66,20 @@ Z95 = 1.96  # the verdict goes either way only when the 95 % interval of the sha
 MIN_SLOTS = 30  # ... and only with timed triggers from this many blocks: triggers in one block share its end
 
 COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111"
-FIRST_BEHIND = 3  # each buy names this many of the first landed transactions of its coin behind it, with their bids
+# each buy names this many of the first landed transactions of its coin behind it, with their bids: enough to reach
+# past a leader's own run (its companions, a launch bundle) to the first outside follower, the one that prices the place
+FIRST_BEHIND = 10
 KEEP_BIDS = FIRST_BEHIND + 3  # bids read for the first followers to reach us (the stream's order is nearly the block's)
 FRONT_GAPS = (0, 2, 10)  # the summary's shares of buys whose first follower stood within this many transactions
+SAME_SETUP_WITHIN = 0.02  # FB3's test of one operator: a priority fee and a compute price each within 2 % of the other
 
 _CLAIM_AUTHORITY_KEY = b58decode(CLAIM_AUTHORITY)
 _COMPUTE_BUDGET_KEY, _SYSTEM_KEY = b58decode(COMPUTE_BUDGET), b58decode(SYSTEM)
 _TIP_KEYS = {b58decode(a): name for a, name in RELAY_TIP_ACCOUNTS.items()}
 _TRANSFER = (2).to_bytes(4, "little")
-NO_BID: dict[str, Any] = dict.fromkeys(("priority", "tip", "tip_to", "cu_price", "cu_limit", "sol"))
+_ADVANCE_NONCE = (4).to_bytes(4, "little")  # System instruction 4: the first instruction of a durable-nonce transaction
+NO_BID: dict[str, Any] = dict.fromkeys(("priority", "tip", "tip_to", "cu_price", "cu_limit", "paid_other", "nonce",
+                                        "sol"))  # fmt: skip
 
 Decode = Callable[[Any, int], list[dict[str, Any]]]
 Subscribe = Callable[[Any], AsyncIterator[tuple[Any, float]]]
@@ -136,37 +146,86 @@ def decode_triggers(tx: dict[str, Any], min_sol: float) -> list[dict[str, Any]]:
     return found
 
 
+def _paid_other(info) -> list[list[Any]] | None:
+    """A transaction's payments to accounts no listed landing service owns, [destination, lamports] in instruction
+    order: the tape's own reading (`tx.TxEvents.pays`: a signer's transfer to an account that is no signer, no listed
+    tip account and none of the trade's own, at any depth). A tip to a service the list does not know and a trading
+    platform's share both stand here; the addresses tell them apart afterwards. None when it could not be read."""
+    try:
+        ev = extract_from_transaction(LS.to_rpc_json(info, 0, None, raw=True), b58encode(info.signature))
+    except Exception:  # noqa: BLE001 - a transaction the reader fails on never ends a day's run: not known
+        return None
+    return [[address, lamports] for address, lamports in ev.pays]
+
+
 def bid(info) -> dict[str, Any]:
-    """What a landed transaction (the stream's SubscribeUpdateTransactionInfo) paid for its place: `priority`, its fee
-    above the base fee of every signature (lamports); `tip`, what it sent to known landing services' tip accounts
-    (lamports, `tips.RELAY_TIP_ACCOUNTS`) and `tip_to`, those services by name; `cu_price` (micro-lamports a unit) and
-    `cu_limit` from its compute budget instructions (None when it sets none); `sol`, what its fee payer spent besides
-    the fee and the tips (a buy's SOL with its fees and any rent, roughly; below zero, SOL it took in: a sale's). Read
-    only for the few transactions right behind a trigger, so its cost does not count."""
+    """What a landed transaction (the stream's SubscribeUpdateTransactionInfo) paid for its place, in lamports:
+    - `priority`: its fee above the base fee of every signature;
+    - `tip` and `tip_to`: what it sent to known landing services' tip accounts (`tips.RELAY_TIP_ACCOUNTS`), from its
+      own instructions or from inside a program's (a trading bot's router pays from there), and those services;
+    - `cu_price` (micro-lamports a unit) and `cu_limit`: from its compute budget instructions or, in version 1, from
+      the message's own fields (txmeta's rule: the price is the whole priority fee over the limit); None: none set;
+    - `paid_other`: its payments to accounts no listed service owns (`_paid_other`), None when not read;
+    - `nonce`: it advances a durable nonce, which lets one signed buy go down several services while one lands;
+    - `sol`: what its fee payer spent besides the fee, the tips and the other payments (a buy's SOL with any rent,
+      roughly; below zero, SOL it took in: a sale's); None when that cannot be told.
+    A transaction's tip in a bundle's separate tip transaction is not its own, and that one never reaches this logger
+    (it names neither pump.fun nor the claim authority). Read only for the triggers and the few transactions right
+    behind them, tens of microseconds each."""
     msg, meta = info.transaction.message, info.meta
     keys = LS.account_keys(info)
-    tip, tip_to = 0, []
     cu_price = cu_limit = None
     for ix in msg.instructions:
-        program, data = keys[ix.program_id_index], ix.data
-        if program == _COMPUTE_BUDGET_KEY:
+        if keys[ix.program_id_index] == _COMPUTE_BUDGET_KEY:
+            data = ix.data
             if data[:1] == b"\x02" and len(data) >= 5:
                 cu_limit = int.from_bytes(data[1:5], "little")
             elif data[:1] == b"\x03" and len(data) >= 9:
                 cu_price = int.from_bytes(data[1:9], "little")
-        elif program == _SYSTEM_KEY and len(ix.accounts) >= 2 and data[:4] == _TRANSFER and len(data) >= 12:
+    config = msg.config if msg.HasField("config") else None
+    if config is not None and config.HasField("compute_unit_limit"):
+        cu_limit = config.compute_unit_limit
+        if config.HasField("priority_fee") and cu_limit > 0:
+            cu_price = config.priority_fee * 1_000_000 // cu_limit
+    tip, tip_to = 0, []
+    for ix in (*msg.instructions, *(i for group in meta.inner_instructions for i in group.instructions)):
+        data = ix.data
+        if (keys[ix.program_id_index] == _SYSTEM_KEY and len(ix.accounts) >= 2 and len(data) >= 12
+                and data[:4] == _TRANSFER):  # fmt: skip
             service = _TIP_KEYS.get(keys[ix.accounts[1]])
             if service is not None:
                 tip += int.from_bytes(data[4:12], "little")
                 if service not in tip_to:
                     tip_to.append(service)
+    first = msg.instructions[0] if msg.instructions else None
+    nonce = first is not None and keys[first.program_id_index] == _SYSTEM_KEY and first.data[:4] == _ADVANCE_NONCE
+    paid_other = _paid_other(info)
     signatures = len(info.transaction.signatures) or msg.header.num_required_signatures or 1
     fee = int(meta.fee)
     sol = None
-    if meta.pre_balances and meta.post_balances:
-        sol = (meta.pre_balances[0] - meta.post_balances[0] - fee - tip) / LAMPORTS
+    if meta.pre_balances and meta.post_balances and paid_other is not None:
+        spent = meta.pre_balances[0] - meta.post_balances[0] - fee - tip - sum(n for _, n in paid_other)
+        sol = spent / LAMPORTS
     return {"priority": fee - BASE_FEE_PER_SIGNATURE * signatures, "tip": tip, "tip_to": sorted(tip_to),
-            "cu_price": cu_price, "cu_limit": cu_limit, "sol": sol}  # fmt: skip
+            "cu_price": cu_price, "cu_limit": cu_limit, "paid_other": paid_other, "nonce": nonce,
+            "sol": sol}  # fmt: skip
+
+
+def same_setup(a: dict[str, Any], b: dict[str, Any]) -> bool | None:
+    """Whether bid `a` has bid `b`'s fee setup: study FB3's test of one operator (or one bot product), which found 6
+    of 40 winners of the place behind a big buy with the buy's own setup even after its run was cut out. The same tip
+    services, and a priority fee and a compute price each within `SAME_SETUP_WITHIN` of the other's (or neither sets
+    a compute price); what the tips came to is no part of it. None when either bid is not known, or when `b` paid
+    nothing for its place (no priority fee, no tip): a setup of nothing names nobody."""
+    pa, pb = a.get("priority"), b.get("priority")
+    if pa is None or pb is None or (pb <= 0 and not b.get("tip")):
+        return None
+    if set(a["tip_to"]) != set(b["tip_to"]) or abs(pa - pb) > SAME_SETUP_WITHIN * max(pa, pb, 1):
+        return False
+    ca, cb = a["cu_price"], b["cu_price"]
+    if ca is None or cb is None:
+        return ca is None and cb is None
+    return abs(ca - cb) <= SAME_SETUP_WITHIN * max(ca, cb, 1)
 
 
 def _ms(a: float | None, b: float | None) -> float | None:
@@ -215,28 +274,51 @@ def _behind(txs: Iterable[tuple[int, bytes, tuple[bytes, ...]]], index: int, min
 
 
 def _first_behind(txs: Iterable[tuple[int, bytes, tuple[bytes, ...]]], index: int, mint: bytes, own: set[bytes],
-                  bids: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:  # fmt: skip
+                  bids: dict[int, dict[str, Any]], trigger_bid: dict[str, Any]) -> list[dict[str, Any]]:  # fmt: skip
     """The first `FIRST_BEHIND` followers `_behind` counts, in block order: each one's index, `gap` (transactions of
-    any kind between the trigger and it: 0, right behind), fee payer and bid (`bid`; all None when it reached us before
-    the trigger, so that its bid was not read)."""
+    any kind between the trigger and it: 0, right behind), fee payer, bid (`bid`; all None when it reached us before
+    the trigger, so that its bid was not read) and whether that bid has the trigger's own setup (`same_setup`)."""
     later = sorted((i, p) for i, p, keys in txs if i > index and p not in own and mint in keys)[:FIRST_BEHIND]
-    return [{"index": i, "gap": i - index - 1, "payer": b58encode(p), **bids.get(i, NO_BID)} for i, p in later]
+    named = []
+    for i, p in later:
+        b = bids.get(i, NO_BID)
+        named.append({"index": i, "gap": i - index - 1, "payer": b58encode(p), **b,
+                      "same_setup": same_setup(b, trigger_bid)})  # fmt: skip
+    return named
 
 
-def _front(done: list[tuple]) -> dict[str, Any] | None:
-    """The price and the holders of the place right behind these buys, from each one's first follower: how many had
-    one, the shares whose first follower stood within `FRONT_GAPS` transactions, the spread of its priority fee and of
-    its tip (lamports; the bids that were read), the services it tipped and the fee payers that took it most often."""
+# where each finished trigger's followers stand in `TriggerProbe.done`: its first one, and its first without its setup
+FIRST_ANY, FIRST_OUTSIDE = 8, 9
+
+
+def _front(done: list[tuple], at: int) -> dict[str, Any] | None:
+    """The price and the holders of the place right behind these buys, from each one's follower at `at` in the done
+    rows (`FIRST_OUTSIDE` or `FIRST_ANY`): how many had one; the shares whose follower stood within `FRONT_GAPS`
+    transactions; the spread of its priority fee (lamports, the bids that were read); the spread of its tip over those
+    whose tip went to a listed service (`first_tip_found`: their share; a tip to a service the list does not know is
+    no tip of 0) and the services; the share that paid accounts no listed service owns (`first_paid_other`), the
+    spread of those sums and the accounts paid most often (an unlisted tip or a platform's share: the addresses say
+    which); the share that sent on a durable nonce; and the fee payers that took the place most often."""
     if not done:
         return None
-    n, firsts = len(done), [d[8] for d in done if d[8] is not None]
+    n, firsts = len(done), [d[at] for d in done if d[at] is not None]
     known = [f for f in firsts if f["priority"] is not None]
-    services = Counter(s for f in known for s in f["tip_to"])
+    tipped = [f for f in known if f["tip"]]
+    read = [f for f in known if f["paid_other"] is not None]
+    paying = [f for f in read if f["paid_other"]]
+    services = Counter(s for f in tipped for s in f["tip_to"])
+    paid_to = Counter(a for f in paying for a in dict.fromkeys(a for a, _ in f["paid_other"]))
     return {
         "n": n, "with_follower": len(firsts) / n,
         "first_gap_le": {str(g): sum(f["gap"] <= g for f in firsts) / n for g in FRONT_GAPS},
-        "first_priority": LS._spread([f["priority"] for f in known]), "first_tip": LS._spread([f["tip"] for f in known]),
+        "first_priority": LS._spread([f["priority"] for f in known]),
+        "first_tip": LS._spread([f["tip"] for f in tipped]),
+        "first_tip_found": len(tipped) / len(known) if known else None,
         "first_tip_to": dict(services.most_common()),
+        "first_paid_other": len(paying) / len(read) if read else None,
+        "first_paid_other_lamports": LS._spread([sum(x for _, x in f["paid_other"]) for f in paying]),
+        "first_paid_other_to": [[a, k] for a, k in paid_to.most_common(10)],
+        "first_nonce": sum(1 for f in known if f["nonce"]) / len(known) if known else None,
         "first_payers": [[p, k] for p, k in Counter(f["payer"] for f in firsts).most_common(10)],
     }  # fmt: skip
 
@@ -250,7 +332,8 @@ def _group(done: list[tuple], behind: bool = True) -> dict[str, Any]:
         "ms_before_completed": LS._spread([d[5] for d in done if d[5] is not None]),
         "left_over_ms": {str(m): (sum(v > m for v in left) / len(left) if left else None) for m in LEFT_OVER_MS},
         "with_behind": (sum(1 for d in done if d[6]) / len(done) if done else None) if behind else None,
-        "front": _front(done) if behind else None,
+        "front": _front(done, FIRST_OUTSIDE) if behind else None,
+        "front_any": _front(done, FIRST_ANY) if behind else None,
     }  # fmt: skip
 
 
@@ -277,7 +360,8 @@ class TriggerProbe:
         self.lag: Counter = Counter()  # ms between the stream's stamp and ours, for each first shred and completion
         self.open: dict[int, list[dict[str, Any]]] = {}  # slot -> its triggers, not written yet
         self.waiting: set[int] = set()  # confirmed slots still waiting for the next slot's first shred
-        # (kind, listed, dead, ms_left, ms_after_first_shred, ms_before_completed, behind, slot)
+        # (kind, listed, dead, ms_left, ms_after_first_shred, ms_before_completed, behind, slot, its first follower,
+        # its first follower without its own fee setup: `FIRST_ANY`, `FIRST_OUTSIDE`)
         self.done: list[tuple] = []
         self.top = self.pruned = 0
         self.seen_txs = self.decode_errors = self.first_shreds = 0
@@ -319,6 +403,7 @@ class TriggerProbe:
         if found:
             sent = u.created_at.ToMicroseconds() / 1e6 if u.HasField("created_at") else None
             payer58 = b58encode(payer) if payer else ""
+            own_bid = bid(info)  # what the trigger itself paid: its followers' setups are measured against it
             for t in found:
                 user = t.get("user") or ""
                 listed = None if self.wallets is None else (user in self.wallets or payer58 in self.wallets)
@@ -336,7 +421,8 @@ class TriggerProbe:
                 self.open.setdefault(slot, []).append({
                     "kind": t["kind"], "sig": t.get("sig") or b58encode(info.signature), "slot": slot, "index": index,
                     "user": user, "payer": payer58, "mint": t.get("mint"), "pda": t.get("pda"), "sol": t.get("sol"),
-                    "listed": listed, "wall": wall, "sent_at": sent, "_at": at, "_own": own, "_mint": mint, "_bids": {},
+                    "bid": own_bid, "listed": listed, "wall": wall, "sent_at": sent, "_at": at, "_own": own,
+                    "_mint": mint, "_bids": {},
                 })  # fmt: skip
         self._advance(slot)
 
@@ -385,13 +471,16 @@ class TriggerProbe:
             row["block_txs"] = block
             if mint is not None:
                 row["behind"], row["behind_signers"] = _behind(txs, row["index"], mint, own)
-                row["first_behind"] = _first_behind(txs, row["index"], mint, own, bids)
+                row["first_behind"] = _first_behind(txs, row["index"], mint, own, bids, row["bid"])
             else:
                 row["behind"] = row["behind_signers"] = row["first_behind"] = None
             row["dead"] = dead
-            first_follower = row["first_behind"][0] if row["first_behind"] else None
+            named = row["first_behind"] or []
+            first_any = named[0] if named else None
+            # the first one that is not the trigger's own setup; one whose bid was not read is taken for an outsider
+            first_outside = next((f for f in named if f["same_setup"] is not True), None)
             self.done.append((row["kind"], row["listed"], dead, row["ms_left"], row["ms_after_first_shred"],
-                              row["ms_before_completed"], row["behind"], slot, first_follower))  # fmt: skip
+                              row["ms_before_completed"], row["behind"], slot, first_any, first_outside))  # fmt: skip
             if self.emit is not None:
                 self.emit(row)
 
@@ -413,6 +502,13 @@ class TriggerProbe:
         time left not known), every other open slot as unresolved."""
         for s in sorted(self.open):
             self._finish(s, dead=False if s in self.waiting else None)
+
+    def snapshot(self) -> TriggerProbe:
+        """A copy of what `summary` reads (the finished triggers, the feed's lag, the counts), for a summary built on
+        another thread while `feed` goes on (`run`)."""
+        snap = copy.copy(self)
+        snap.done, snap.lag = list(self.done), Counter(self.lag)
+        return snap
 
     def summary(self, margin_ms: float = 50.0) -> dict[str, Any]:
         landed = [d for d in self.done if d[2] is False]
@@ -475,19 +571,27 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def _write_summary(path: Path, probe: TriggerProbe, margin_ms: float, extra: dict[str, Any]) -> None:
+    """A minute's summary, built from a snapshot and written, on a thread (`run`)."""
+    _write_json(path, probe.summary(margin_ms) | extra)
+
+
 async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets: Iterable[str] | None = None,
               margin_ms: float = 50.0, *, endpoint: str = LS.DEFAULT_ENDPOINT, token: str | None = None,
               subscribe: Subscribe | None = None, decode: Decode | None = None, retry_secs: float = 2.0,
               clock: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time) -> dict[str, Any]:  # fmt: skip
     """Listen for `secs` seconds and write every trigger as a line of `rows_path` (JSON), the summary to
-    `<rows_path>.summary.json` every minute, at every drop and at the end; returns the summary, with the stream's
-    tries to open it again (`reconnects`) and the last `errors`, the seconds asked and run (`secs_asked`, `secs`), the
-    seconds of those the stream was down (`secs_down`: from the start and from each drop to the next update a stream
-    delivered, or to the end) and `done`, true only in the summary of a run that reached its end (a run its job limit
-    cut short leaves one that says false; a day with hours down says done, and `secs_down` says how many). A
-    dropped stream is opened again after `retry_secs`. A run that has seen no first shred after `NO_FIRST_SHRED_SECS`
-    stops with an error that says so: no trigger could be timed. `subscribe(request)` gives each update with the moment
-    it was read on `clock`'s time (the real stream: `grpc_subscribe`)."""
+    `<rows_path>.summary.json` every minute, at every drop and at the end. A minute's summary is built and written on a
+    thread from a snapshot taken here: from a whole day's triggers it takes a large part of a second, which the stream
+    must not wait (the updates read meanwhile would be stamped late); one that fails is an error of the run, never a
+    drop; the summary at a drop and at the end is written after any minute's still being built. Returns the summary,
+    with the stream's tries to open it again (`reconnects`) and the last `errors`, the seconds asked and run
+    (`secs_asked`, `secs`), the seconds of those the stream was down (`secs_down`: from the start and from each drop to
+    the next update a stream delivered, or to the end) and `done`, true only in the summary of a run that reached its
+    end (a run its job limit cut short leaves one that says false; a day with hours down says done, and `secs_down`
+    says how many). A dropped stream is opened again after `retry_secs`. A run that has seen no first shred after
+    `NO_FIRST_SHRED_SECS` stops with an error that says so: no trigger could be timed. `subscribe(request)` gives each
+    update with the moment it was read on `clock`'s time (the real stream: `grpc_subscribe`)."""
     rows_path = Path(rows_path)
     rows_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path = rows_path.with_name(rows_path.name + ".summary.json")
@@ -496,12 +600,34 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
     drops: dict[str, Any] = {"reconnects": 0, "errors": []}
     elapsed = down = 0.0
     down_since: float | None = 0.0  # down from the start until a stream delivers its first update
+    writing: asyncio.Future | None = None  # a minute's summary being built and written on a thread
 
-    def summary(done: bool = False) -> dict[str, Any]:
+    def parts(done: bool = False) -> dict[str, Any]:
+        """The run's own figures next to the probe's summary, as they stand now (copied: a minute's summary is built on
+        a thread while the run goes on)."""
         gap = 0.0 if down_since is None else max(0.0, elapsed - down_since)
-        return probe.summary(margin_ms) | drops | {"secs": round(elapsed, 1), "secs_down": round(down + gap, 1),
-                                                   "secs_asked": secs, "done": done, "min_sol": min_sol,
-                                                   "rows": str(rows_path)}  # fmt: skip
+        return {"reconnects": drops["reconnects"], "errors": list(drops["errors"]), "secs": round(elapsed, 1),
+                "secs_down": round(down + gap, 1), "secs_asked": secs, "done": done, "min_sol": min_sol,
+                "rows": str(rows_path)}  # fmt: skip
+
+    def settled() -> bool:
+        """Whether no minute's summary is still being written; one that failed goes into the run's errors."""
+        nonlocal writing
+        if writing is not None and writing.done():
+            failed = None if writing.cancelled() else writing.exception()
+            if failed is not None:
+                drops["errors"] = (drops["errors"] + [f"summary not written: {failed}"[:300]])[-20:]
+            writing = None
+        return writing is None
+
+    async def write_now(done: bool = False) -> dict[str, Any]:
+        """The summary as it stands, written after any minute's still being built: what a reader finds is this one."""
+        if writing is not None:
+            await asyncio.wait([writing])
+        settled()
+        out = probe.summary(margin_ms) | parts(done)
+        _write_json(summary_path, out)
+        return out
 
     with rows_path.open("a") as fh:  # noqa: ASYNC230 - one append-only file, a line a trigger
 
@@ -518,12 +644,13 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
                     if down_since is not None:  # a stream delivers again: the time since the drop was not listened
                         down, down_since = down + max(0.0, elapsed - down_since), None
                     probe.feed(u, elapsed, wall0 + elapsed)
-                    if elapsed >= next_summary:
-                        _write_json(summary_path, summary())
-                        next_summary = elapsed + SUMMARY_EVERY_SECS
                     if elapsed >= secs:
                         stop = True
                         break
+                    if elapsed >= next_summary and settled():
+                        writing = asyncio.ensure_future(asyncio.to_thread(
+                            _write_summary, summary_path, probe.snapshot(), margin_ms, parts()))  # fmt: skip
+                        next_summary = elapsed + SUMMARY_EVERY_SECS
                     if not probe.first_shreds and elapsed >= NO_FIRST_SHRED_SECS:
                         drops["errors"].append(NO_FIRST_SHRED)
                         stop = True
@@ -546,10 +673,8 @@ async def run(secs: float, rows_path: Path | str, min_sol: float = 1.0, wallets:
             if not probe.first_shreds and now >= NO_FIRST_SHRED_SECS:  # no update at all, or none with a first shred
                 drops["errors"] = (drops["errors"] + [NO_FIRST_SHRED])[-20:]
                 break
-            _write_json(summary_path, summary())  # what a reader finds while the stream is down
+            await write_now()  # what a reader finds while the stream is down
             drops["reconnects"] += 1
             await asyncio.sleep(retry_secs)
         probe.flush()
-    out = summary(done=elapsed >= secs)
-    _write_json(summary_path, out)
-    return out
+    return await write_now(done=elapsed >= secs)
