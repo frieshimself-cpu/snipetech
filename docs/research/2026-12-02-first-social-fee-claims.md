@@ -872,8 +872,11 @@ tips apart):
 
 Scripts: scratchpad `upd/bots_fwd.py` and `upd/new_firsts.py`.
 
-**Still open.** The PumpSwap trades the study used miss most aggregator-routed sales since September (73 % of the sale
-SOL on one sampled coin), and 64 % of the test period's SOL is on PumpSwap coins. Against the bot's real fills the model
+**Still open.** The PumpSwap trades the study used miss most PumpSwap sales since mid-October (73 % of the sale SOL on
+one sampled coin), and 64 % of the test period's SOL is on PumpSwap coins. (Corrected 4 Dec: the cause is not routing
+through aggregators. Dune's lists miss every sale made with PumpSwap's newer `sell_v2` instruction, routed or not, which
+started on 12 Oct: 37 % of PumpSwap sale SOL in October, 81 % in November, 68 % in December; see "The claims since the
+study, checked on complete trade lists".) Against the bot's real fills the model
 is 2–3 % high there; rebuilding those trades from pump.fun's own PumpSwap events (Dune) would close it. Scripts:
 scratchpad `dune/tracks/T3` to `T7`, their `-verify` folders, and `S23` (this section's landing curve, test expectation,
 last-four-weeks and pool-size checks).
@@ -1387,6 +1390,54 @@ misses the claim's block on about half of claims.
 - Not taken: Y1's advice to widen the test's slippage so a buy behind a big buy fills (most cheap buys that failed on
   slippage were behind another big buy, not a claim bot's: 10 of 51). A refused buy still has a place, which is all the
   test measures, and the plan refuses a buy behind a 20 % rise by design.
+
+## The claims since the study, checked on complete trade lists (research run 8, 4 Dec; owner: "keep looking and don't come back until you found a way")
+
+Track R8D scored the plan (claims-10) on every first social fee claim of 0.4 SOL or more after the study's data ended
+(2 Dec 08:30 to 4 Dec 11:19 UTC, 2.1 days); a separate checker redid it from its own listing of the claims and its own
+arithmetic on each pool's real reserves.
+
+**The answer: about break-even at the landing we can buy, and one claim carries it.**
+- 10 first claims (4.7 a day, against 1.9 a day in the study's last four weeks). Confirmed.
+- Level with the claim bot (the study's landing, world C, sellers keep their SOL): 6 bought, 2 made money, −0.45 SOL
+  (R8D: −1.06; the checker confirms the same 6 buys and 2 winners). First in the next block: +5.22 (R8D +4.67). One
+  claim, 3j7Dux6F, makes +10.41; without it both landings lose.
+- With other holders' sales competing with ours (the "mixed" case), R8D's −9.98 was refuted: the study's code takes each
+  sale's tokens from the price path with the bots removed, not from the tokens really sold. With each seller's real
+  tokens: +2.22 level, +6.38 next block. The study's own mixed figures use the same code and need a rerun.
+- Earlier landings (behind every trade within 0 to 30 transactions of the claim) would give +13.8 to +16.7 SOL, but the
+  bots pay 0.28 to 3.11 SOL a buy for those places, against the 0.0555 the model charges us. Not a landing we can buy.
+- Ten claims cannot tell +6 SOL a day from 0: the window sits in the bottom tenth of what the study's last four weeks
+  would give, not outside them.
+
+**Two loud findings, confirmed.**
+- **A fourth first-or-nothing claim bot**, `4fYFLhTLahrZU6B5sw5GFGGrtyxNXi7pdEHtki7nf3S5`, active since 11 Sep and in no
+  list the study used. It bought first on 3 of the 10 claims, 14 to 18 SOL each, ahead of our landing, after which the
+  price had already risen 52 to 94 %. It pays 1.6 to 2.5 SOL of priority fee a buy (its "0.18 tip" was a fee of 1 % of
+  every buy to another account, n6BTPZCA); after those costs it made about +15 SOL on these claims and lost about 12.8
+  on a repeat claim in the same days. Two of the listed bots tried two of its three claims and failed.
+- **Dune's PumpSwap trade lists miss every `sell_v2` sale** (PumpSwap's newer sale instruction, since 12 Oct): checked
+  trade for trade on six coins (all buys present; 122 of 122 `sell_v2` sales missing around 262 claims, 0 of 853 other
+  trades). Missing share of PumpSwap sale SOL: September 0 %, October 37 %, November 81 %, December 68 %. The vendor's
+  files match the chain (160 of 160 on one coin). Every PumpSwap claim since mid-October was scored on a price path
+  without those sales; on four forward claims the bias goes either way (world A −1.53 complete against +2.15 on Dune's
+  lists; world C with real tokens +2.60 against +1.20).
+
+**Two more errors in the claims model (research run 8, unchecked).**
+- It decides the venue from the price alone (`p0 >= GRAD`), so a graduated coin that fell below the curve's last price is
+  scored as a curve coin: 317 of 365 such claims in R8A's trades were on PumpSwap by GeckoTerminal, whose pools are
+  thinner (the model treats them as 1.35 times deeper; at 1 SOL into a coin of 100 SOL market cap, 3.5 % round-trip
+  impact instead of 4.8 %).
+- It charges a flat 3 % a round trip. pump.fun's PumpSwap fee falls with market cap (about 1.25 % a side under $30k,
+  0.8 % at $1-5M, 0.3 % above $5M), so above $1M the model is 1.4 to 2.4 points too harsh.
+
+**What it means.** The plan's profit rests on numbers that must be redone: PumpSwap claims since mid-October on complete
+trade lists, the mixed case with real tokens, the venue from the pool itself, and the fee by market cap. Until then the
+0.1 SOL test is a landing measurement, not a profit test. Holding coins hours to days before a first claim does not pay
+(R8A: all 64 plain rules lose on 19 Sep – 25 Nov).
+
+Files: scratchpad `dune/tracks/R8D/REPORT.md`, `dune/tracks/R8D-check/REPORT.md` (its `chk_*.txt` files),
+`dune/tracks/R8A/REPORT.md`, `dune/tracks/R8X/IDEAS.md`.
 
 ## Limits
 

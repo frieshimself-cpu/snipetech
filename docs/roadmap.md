@@ -6,6 +6,34 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 13:00: run 8 so far: the two profitable scalper wallets cannot be copied at a profit; the claim plan is about break-even on the claims since its study and its numbers must be redone (the sections below still hold, with these corrections)
+
+- **The owner asked (4 Dec 09:26 – 12:09):** "find something that works … there is a way"; their theory: bots buy right
+  after the creator's first sale, betting on the team's "main" buy; "how do we replicate this? … lmk if it makes
+  profits".
+- **The two wallets (first reads on the bought trade files, 2-4 Dec; checks running):**
+  - FxPeUc makes about +28 SOL a day, haqq6q about +100 SOL a day, both by scalping fresh coins for seconds at fixed
+    sizes, at about 0.0007-0.0015 SOL a round trip.
+  - Copying either at OKTech's landing loses at every landing and on every day tested: −0.005 to −0.011 SOL per 0.2 SOL
+    copy (OKTech costs about 0.0075 a round trip). Their edge is being first and cheap.
+  - The owner's theory fits neither: 6-13 % of their first buys come right after the creator's sale. They win when another
+    big buyer follows, and that buyer is almost never the coin's team.
+- **The claim plan (claims-10), forward-checked and checked again:** on the 10 first claims since its study, at the
+  landing we can buy, −0.45 SOL (one claim carries everything; first in the next block +5.22). Its history since
+  mid-October rests on Dune trade lists that miss every PumpSwap `sell_v2` sale, and the model also scores many
+  graduated coins as curve coins and charges a flat 3 % fee. The numbers must be redone before any size step; the 0.1 SOL
+  test (still waiting for the owner's yes) is a landing measurement, not a profit test. A fourth first-or-nothing claim
+  bot (4fYFLhTL…) beats our landing on 3 claims in 10. Details: docs/research/2026-12-02-first-social-fee-claims.md, "The
+  claims since the study".
+- **Also dead:** holding coins hours to days before a first claim (all 64 plain rules lose since 19 Sep).
+- **Running:** a study of whether the scalpers' profit is a rule we could run or only their speed (two studies, two
+  checkers each); the dev-sell study (the owner's theory as a rule and as copies); five more run 8 tracks. Untested ideas
+  ranked by R8X: Bags first fee claims; the "final stretch" of the curve (first look +0.005 per 0.2 SOL, to test on a
+  month of files).
+- **The data:** four weeks of every pump.fun and PumpSwap trade were bought (PumpFunData); 2.5 days are on disk, the rest
+  waits for the vendor, which slowed to 0.12 MB/s after the first 160 files.
+- **Unchanged:** no live trading.
+
 ## 4 Dec, 05:45: run 7 checked: the chain cannot say whether paying more or arriving first wins the claim race; the 0.1 SOL test runs two tips to find out on OKTech's own path (the sections below still hold)
 
 - **The question:** what tip lands ClaimSniper level with or ahead of the claim bots. OKTech's owner: "a higher tip moves
