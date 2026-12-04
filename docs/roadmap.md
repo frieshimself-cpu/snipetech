@@ -6,7 +6,7 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 4 Dec, 20:15: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)
+## 4 Dec, 20:05: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)
 
 - **The PumpSwap-launch lead (study LD: two studies, four checkers): no.** The replay that found it put our SOL back
   into the pool at the sale. In about one trade in seven the pool's creator empties the pool before our 60 s sale; the
@@ -76,7 +76,7 @@ first on the server's recording and only then run live in capped batches.
   - hourly moves on coins 1-15 days past migration: −0.008 to −0.016 per 0.2 SOL;
   - holding migrated coins for 1 hour to 30 days (R8B, 15:40): −0.106 per 0.2 SOL after an hour for every coin bought
     the minute after its migration, −0.19 after 7 days; waiting only shrinks the loss to the round trip's cost.
-- **One lead, not yet judged** (judged at 20:15: a replay error that loses; see that section): coins launched straight on
+- **One lead, not yet judged** (judged at 20:05: a replay error that loses; see that section): coins launched straight on
   PumpSwap (not pump.fun coins). After the first buy of 5 SOL
   or more within 60 s of the pool's creation, buy in the next block and sell 60 s after the big buy: +0.079 SOL per
   1 SOL trade, 1,616 trades in 26 hours, every hour up. It rests on those 26 hours. A study (LD) judges it on older
