@@ -3,6 +3,21 @@
 **Question (owner, 2 Dec, about 10:50 UTC):** "nah we need a bot like bro fee claims are genny sometimes", with the example
 Jellykit (`As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump`).
 
+**Update, 4 Dec about 02:30 UTC (research run 6, both searches checked): no filter beats buying every claim.**
+- **What was searched.** 136,868 skip and keep rules, plus scores, risk filters and stop rules.
+  - Each was chosen on April – August and judged on 1 Sep – 2 Dec and on the last 28 days.
+  - Each was also judged against 200 searches on shuffled results.
+- **The result.** None makes more SOL a day than buying every claim under both coin rules and both seller cases.
+- **What OKTech can run today** all loses: a minimum claim size, or GitHub lists. A 0.52 SOL minimum costs 0.17 SOL a day
+  since September (model case).
+- **The one rule that first passed failed its check.** It skipped a first-time creator with a GitHub account under a
+  month old. It failed once the missing creator histories were read from the chain.
+- **The coin choice holds.** On fee accounts fed by several coins, the coin that paid the most before the claim (the
+  bots' rule) makes +1.62 SOL a day more since September than the last coin that paid. That is the model case with run
+  5's corrections; the mixed case is +1.34. Most of it comes from the biggest claims.
+
+See "A filter for the claims that make money".
+
 **Update, 3 Dec about 22:30 UTC (research run 5, checked; a first look at simple filters, checked):**
 - **The claims the study missed pay.** There are 646 first claims of 0.4 SOL+ since April. The study had 93 of them
   missing and 15 tied to another coin.
@@ -1176,6 +1191,111 @@ The results:
 **Next: research run 6** searches the complete list for a filter. It adds new columns, a 200-shuffle check against luck,
 coin-level rules that a watcher could feed to OKTech's coin list, and an independent check of every rule (brief in the
 session scratchpad, dune/BRIEF_X.md).
+
+## A filter for the claims that make money (research run 6, 3–4 Dec; owner: "you have to find a way to properly filter which claims make money")
+
+**The answer: no filter makes more SOL a day than buying every claim.**
+- What matters is which coin we buy when one fee account is fed by several coins.
+- Both rule searches and their independent checks agree: each check says "confirmed with corrections". The one rule that
+  had passed did not survive its check.
+
+**How it was searched.** Four tracks, and an independent checker for each of the two rule searches. Each checker rebuilt
+the work without the track's code. Everything is in the session scratchpad: the brief is dune/BRIEF_X.md, and the work is
+in dune/tracks/X0 – X3, X2-verify and X3-verify.
+- **X0** sorted every rule by what can run it:
+  - tier A: OKTech today;
+  - tier B: OKTech plus a watcher that keeps its coin list current;
+  - tier C: our own trigger.
+- **X1** built 104 facts about each of the 646 claims, all known before the claim.
+  - Every signature list ends before the claim transaction.
+  - Separate code rebuilt 20 random rows, and they agree.
+- **X2** searched 136,868 skip and keep rules.
+- **X3** searched:
+  - small scores of 2–4 facts, also refitted month by month;
+  - risk filters and daily stop rules;
+  - the coin choice.
+- **The bar a rule had to clear:**
+  - it is chosen on April – August only;
+  - it then makes more SOL a day than buying every claim, over 1 Sep – 2 Dec and over the last 28 days;
+  - it does so under both coin rules and both seller cases (model and mixed);
+  - it beats 200 runs of the same search on shuffled results, which show how much luck alone finds.
+
+**Skip and keep rules (X2; the checker confirmed it, with corrections).**
+- **The best rule on April – August is luck.** It skips claims from GitHub accounts with the default picture, on coins
+  with 47 or more transactions in the day before.
+  - It gained 0.17 SOL a day there, then lost 0.03 a day since September (model case).
+  - The shuffled searches find rules just as good.
+- **What OKTech can run today** (a minimum claim size, or GitHub-matched or famous accounts only; 22 rules): all make less
+  than buying every claim. The best, a 0.52 SOL minimum, costs 0.17 SOL a day since September in the model case and
+  about nothing in the mixed case.
+- **Rules that need our own trigger:** the best loses 0.7 to 1.3 SOL a day since September. It skips a coin that traded
+  in the 37 s before the claim and had fewer than 538 transactions that day.
+- **Rules that keep only part of the list** halve the income when they keep half the claims. The best keeps claims of
+  1.6 SOL+ on coins whose fee goes to one account, and loses 0.8 to 1.8 SOL a day since September.
+- **The checker's corrections change the wording, not the answer:**
+  - The day's transaction count is unknown on the busiest coins, so the best rule in fact spares them.
+  - The GitHub picture was read on 2 Dec, after the claims, so any rule on it needs the picture at the time of the claim.
+  - On other reasonable cut points, "young GitHub account and the creator's first coin" beats luck in the mixed case. It
+    loses in the model case, so it misses the bar.
+
+**Scores, risk filters and stop rules (X3; the checker confirmed the answer and refuted the one rule that had passed).**
+- **The skip rule X3 passed does not hold.** It skipped claims where the coin's creator had launched no earlier coin and
+  the GitHub account was at most 31 days old.
+  - It never skipped claims whose coin had no creator history in the Dune data, and the young-account ones among those
+    did well.
+  - The checker read those creators from the chain. With them, the rule gains +0.02 SOL a day since September and loses
+    0.22 a day over the last 28 days (model case).
+  - It also fails with other reasonable cuts: an account of 90 or 146 days, or the account's age when the coin was made.
+  - Its gain is gone without the 5 biggest losers it skips.
+  - Its last 28 days turn on one claim. Counted another way, that claim's creator had launched a coin before (it signed
+    an earlier coin's launch, which is recorded under another wallet). The rule would then pass again on that period,
+    but it still fails the other cuts and the concentration check.
+- **Scores refitted month by month:** each month is scored only with a fit on the months before it.
+  - The best gains 0.07 SOL a day since September, but loses in the last 28 days under the study's coin rule.
+  - As many of them pass as luck alone gives.
+- **Risk filters and daily stop rules** cut April – August's worst day and deepest fall, but not September – December's,
+  and they cost SOL.
+  - For example, stopping for the day at −4 SOL costs 0.20 a day since September.
+  - It also turned the last 28 days' worst day from −0.85 into −7.17.
+
+**The coin choice (X3; the checker confirmed it, with smaller numbers).**
+- On 60 of the 646 claims, the fee account is fed by several coins and the two coin rules name different coins.
+- **Buying the coin that paid the account the most before the claim** (the claim bots' rule) beats buying the last coin
+  that paid. Since September, with run 5's corrections:
+  - +1.62 SOL a day in the model case [90 % +0.78 to +2.56];
+  - +1.34 in the mixed case [+0.57 to +2.23];
+  - better on 16 days and worse on 7; a sign-flip chance check gives p 0.0003.
+  - These count the 37 claims where both coins have a price. X3's +2.30 / +1.80 counted 6 unpriced coins as 0.
+- **How firm it is.** It rests mostly on the biggest differences: without the best 10 it is +0.16 a day (model) and
+  +0.03 (mixed). April – August shows only +0.09 a day, on 8 priced claims.
+- **Known before our buy?**
+  - On all 60, the deciding payment lands at least 3 slots (median 51) before the claim, and the claim transaction
+    pushes nothing.
+  - A watcher would have to refresh OKTech's coin list within about 15 s to name that coin (44 of the 60 claims; 10 at
+    15 minutes).
+  - On 8 other claims since September, the claim transaction itself pushes a coin, and the bots buy that one. A list
+    holding the biggest earlier payer would buy a different coin there, whose result was not measured. Those 8 carry
+    +29.69 SOL of the bots' rule's September – December result.
+  - Only our own trigger, reading the claim transaction, copies the bots' rule exactly.
+
+**Corrected levels and day counts.**
+- With run 5's corrections, buying every claim with the bots' coin makes +8.33 SOL a day since September and +6.61 over
+  the last 28 days in the model case.
+- In the mixed case it is about +6.08 and +5.08. That is approximate: the mixed value of a corrected claim moves with its
+  model value.
+- April – August is counted as 153 days, but only 106 of them hold a claim, and the first claim is on 30 Apr. Its SOL a
+  day reads about a fifth lower than per active day. That scales every rule alike and changes no ranking.
+
+**What it means for the plan.**
+- claims-10 stays as it is: buy every first claim of 0.4 SOL+, 10 SOL, sold at 20 s, with no filter.
+- On fee accounts fed by several coins, buy the coin the claim bots buy.
+  - Whether OKTech can do that depends on its answers to questions 34 and 35 in docs/oktech-playbook.md: how ClaimSniper
+    ties a claim to a coin, and which coin it buys on such accounts.
+  - Our own trigger would do it exactly.
+- The repo's claim code needs no change: it reads the coin from the research file (src/snipetech/claims/events.py).
+- Still open:
+  - the owner's yes for the 0.1 SOL landing test;
+  - T2's market gate, set again on the complete list.
 
 ## Limits
 

@@ -680,9 +680,17 @@ For the owner to paste to their support. Each is one sentence, and each changes 
 **ClaimSniper (3 Dec, research run 6, track X0).** These decide whether the claim plan can pick the right coin.
 
 Why the coin matters:
-- When one fee account is fed by several coins, the coin the claim bots buy made +2.26 SOL a day over 1 Sep – 2 Dec on
-  paper. The last coin pushed made nothing (docs/research/2026-12-02-first-social-fee-claims.md, "The claims the study
-  never priced").
+- When one fee account is fed by several coins (60 of 646 first claims), research run 6 compared two coins.
+  - The coin that paid the account the most before the claim is the one the claim bots buy.
+  - Over 1 Sep – 2 Dec it made +1.62 SOL a day more on paper than the last coin that paid (model case; mixed case +1.34).
+    This is checked, with run 5's corrections.
+  - Most of it comes from the biggest claims: without the best 10 it is +0.16.
+  - It is the one lever run 6 found. No filter beats buying every claim (docs/research/2026-12-02-first-social-fee-claims.md,
+    "A filter for the claims that make money").
+- **Timing.** That coin's last payment lands at least 3 slots (median 51) before the claim. A watcher feeding
+  `claimMintAddresses` would have to update the list within about 15 s.
+- **Claims that push a coin themselves.** On 8 claims since September the claim transaction itself pushed another coin,
+  and the bots bought that one. A list holding the biggest earlier payer would buy a different coin there.
 - A claim names no coin. Only 6 of the 54 first claims of 0.4 SOL+ in the last 28 days pushed a coin inside the claim
   transaction.
 

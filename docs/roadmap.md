@@ -6,6 +6,34 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 02:30: run 6 checked: no filter beats buying every claim; the one lever is buying the claim bots' coin on fee accounts fed by several coins (the sections below still hold)
+
+- **The owner asked (3 Dec):** "you have to find a way to properly filter which claims make money".
+- **The answer, checked twice independently:** no filter makes more SOL a day than buying every first claim of 0.4 SOL+
+  (docs/research/2026-12-02-first-social-fee-claims.md, "A filter for the claims that make money").
+- **The search.**
+  - Rules were chosen on April – August only, then judged on 1 Sep – 2 Dec and on the last 28 days.
+  - They were judged under both coin rules and both seller cases.
+  - Each was also judged against 200 searches on shuffled results.
+- **What was tried:**
+  - 136,868 skip and keep rules: the best on April – August is luck (+0.17 a day there, −0.03 since September);
+  - OKTech's own filters: all lose, and a 0.52 SOL minimum costs 0.17 a day since September (model case);
+  - rules needing our own trigger: they lose 0.7 to 1.3 a day;
+  - small scores: as many pass as luck gives;
+  - risk filters and stop rules: they cost SOL and do not cut September – December's falls.
+- **The one rule that had passed failed its check.** It skipped a first-time creator with a GitHub account under a
+  month old. With the missing creator histories read from the chain, it gains +0.02 a day since September and loses
+  0.22 a day over the last 28 days.
+- **The coin choice holds.** On 60 of 646 claims the fee account is fed by several coins.
+  - There, buying the coin that paid the most before the claim (the claim bots' rule) beats the last coin that paid.
+  - The gain is +1.62 SOL a day since September (model case, with run 5's corrections) and +1.34 in the mixed case.
+  - It is concentrated: +0.16 a day without the best 10 claims.
+  - The coin is set on chain seconds before the claim, so a watcher would have to update OKTech's coin list within about
+    15 s. Our own trigger reading the claim transaction would copy the bots exactly.
+  - Whether OKTech can buy that coin is questions 34 and 35 in docs/oktech-playbook.md.
+- **The plan is unchanged:** claims-10 on every claim, with the bots' coin on fee accounts fed by several coins.
+- **Unchanged:** no live trading; the 0.1 SOL landing test waits for the owner's yes.
+
 ## 3 Dec, 22:30: run 5 checked: the claims the study missed pay; on paper the plan makes +4.4 to +6.6 SOL a day over the last four weeks, not +1.78 (the sections below still hold)
 
 - **Confirmed with corrections** (docs/research/2026-12-02-first-social-fee-claims.md, "The claims the study never
