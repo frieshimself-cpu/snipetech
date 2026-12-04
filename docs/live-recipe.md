@@ -4,12 +4,15 @@ The log of every live test, newest first: each entry's fills are live, with the 
 paid; paper numbers in an entry name their lab and landing. (Until 22 Nov this head, written on 5 Nov, said every
 number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
-## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers, its expectation and value shares 13:50 UTC after research run 2, two tips (0.05, then 0.002) 4 Dec 05:15 UTC after research run 7; WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
+## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers, its expectation and value shares 13:50 UTC after research run 2, two tips (0.05, then 0.002) 4 Dec 05:15 UTC after research run 7; THE OWNER'S YES 4 Dec ~09:48 UTC; made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov); NOT YET STARTED
 
 **Under which yes.** The standing yes of 12 Nov covers it (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from
-the sniper wallet, written here before and after). The owner's yes for this step is still asked, because nothing has run
-since the server went on 26 Nov and the sniper is made by hand. The owner asked at ~11:30 UTC: "Also you reckon we can
-get it started today?"
+the sniper wallet, written here before and after). The owner's yes for this step was asked too, because nothing has run
+since the server went on 26 Nov and the sniper is made by hand. The owner asked at ~11:30 UTC on 3 Dec: "Also you reckon
+we can get it started today?", and answered on 4 Dec at ~09:48 UTC: "ok we can do a test if you want, what do I have to
+do". Read as the yes to this step: the sniper wallet, 0.1 SOL a buy, two arms of 10 buys (about 9 to 12 days), the
+settings and stop rules below. Not read into it: a bigger size, another wallet, a rule run for profit. The owner was sent
+the settings to make the sniper at ~09:50 UTC; the time it starts is written here when it is known.
 
 **What it tests.** Where OKTech's ClaimSniper lands after a first social fee claim, in milliseconds after the claim,
 and, in two arms of 10 buys, whether OKTech's tip moves that place ("The two tips", below). The
