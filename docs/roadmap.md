@@ -20,6 +20,14 @@ first on the server's recording and only then run live in capped batches.
   11 unseen hours. Next, when run 9 frees a lab slot: rule C judged on every whole day at the landings a fast bot could
   get, the scalpers' choice of coins and exits learned from weeks of their own trades, and who holds the places right
   behind the triggers.
+- **Correction (20:55): the speed test costs about $6-13, not $300-400 a month.** It needs one day, and Frankfurt servers
+  rent by the hour: a Latitude.sh m4.metal.small (bare metal) lists at about $0.26-0.55 an hour (two of its pages
+  disagree; the Frankfurt price is to be checked when ordering), and Vultr's dedicated-CPU plans bill hourly too. If the
+  test says stop, the server is deleted; if it says go, it runs the bot and brings the agents back. The owner was told
+  the steps: rent it (Frankfurt, Ubuntu 24.04, hourly), paste the one-line install from `deploy/bootstrap.sh` (it asks
+  for the keys on the server, typing hidden; only Helius matters for the test), and paste back the
+  `SNIPETECH_OPS_URL=` line it prints. This session's ops key is in `deploy/ops_authorized_keys`; reaching the new
+  host needs it added to this cloud environment's allowed hosts (one approval prompt for the owner).
 - **Unchanged:** waiting on the owner to rent the server for the speed test; no live trading.
 
 ## 4 Dec, 20:05: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)
@@ -55,7 +63,8 @@ first on the server's recording and only then run live in capped batches.
   trigger, inside the trigger's own block, and OKTech cannot take that place. So the answer is four steps towards a fast
   bot of our own (docs/own-buyer.md, "The speed test"):
   1. The logger: built (`snipetech doctor --trigger-latency`; sends nothing, costs nothing).
-  2. A day of it on a bare-metal server in Frankfurt that the owner rents (about $300-400 a month; the same server
+  2. A day of it on a bare-metal server in Frankfurt that the owner rents (about $300-400 a month; corrected 20:55:
+     billed by the hour, the test day costs about $6-13; the same server
      brings the agents back). Stop if most big buys reach us after their block has closed.
   3. With the owner's yes, at most 0.5 SOL at risk: 100 buys of 0.02 SOL through our own sender, each sold after 3 s.
      Pass if we land right behind the leader in at least 1 crowded block in 4.

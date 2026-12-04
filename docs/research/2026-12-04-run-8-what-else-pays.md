@@ -165,7 +165,8 @@ market blind to them. Each chose on 2 – 3 Dec and was judged once on 4 Dec 00:
   and cannot sell for about 1.3 s. Live 0.2 SOL copies of rule C's top leaders (Cented, Decu) and Yugi made +0.01 SOL,
   then −0.11 SOL (23 – 24 Nov).
 - **A fast bot of our own** would need:
-  - a bare-metal server near the block leaders (Frankfurt, $296 – 398 a month);
+  - a bare-metal server near the block leaders (Frankfurt, $296 – 398 a month; corrected 4 Dec 20:55: also billed by
+    the hour, about $0.26 – 0.55, so a day's speed test costs about $6 – 13);
   - Helius LaserStream at `processed` (already paid) on the listed wallets; rule A also needs raw shreds;
   - plain pump.fun transactions with a high compute price and small tips, as FxPeUc sends them (about 0.0015 SOL a
     round trip); the repo's own `snipetech buy` sends only Jito bundles, so this is new signing code.
