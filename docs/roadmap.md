@@ -6,6 +6,22 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 20:40: the two fast scalpers made money on every day in the trade files, about +29 and +37 SOL a day; the money at the front of the block is steady, and whether we can take it is the speed test's question (the sections below still hold)
+
+- **The owner asked (~20:15): "so any money to be made?"** Answered: yes, for the fastest bots; nothing we can switch
+  on today makes it; the way in is a fast bot of our own, whose first step (the speed test) spends no SOL.
+- **Checked the same evening on every whole day of the trade files** (docs/research/2026-12-04-fast-wallets-every-day.md):
+  - FxPeUc: +28.6 SOL a day after estimated fees and tips, 16 of 16 days up (18 Nov - 3 Dec), matching its on-chain
+    balance;
+  - haqq6q, SOL-priced coins only: +37.1 SOL a day, 25 of 25 days up (9 Nov - 3 Dec), +49.1 a day over the last eight;
+    its own fees and tips were not measured (FxPeUc's were assumed).
+  Both keep about 1-1.5 % of what they buy, over thousands of buys a day.
+- **What it does not show:** that a newcomer wins their places. Rule C (the fast bot's best paper rule) still rests on
+  11 unseen hours. Next, when run 9 frees a lab slot: rule C judged on every whole day at the landings a fast bot could
+  get, the scalpers' choice of coins and exits learned from weeks of their own trades, and who holds the places right
+  behind the triggers.
+- **Unchanged:** waiting on the owner to rent the server for the speed test; no live trading.
+
 ## 4 Dec, 20:05: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)
 
 - **The PumpSwap-launch lead (study LD: two studies, four checkers): no.** The replay that found it put our SOL back
