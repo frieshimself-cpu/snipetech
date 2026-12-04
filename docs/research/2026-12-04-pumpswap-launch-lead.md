@@ -105,4 +105,6 @@ cannot show that. They are worth a paper watch on new days, not a trade.
   sale strands the coin, nothing we have can sell it, and a sniper that holds a coin must not be stopped.
 
 Nothing was started. The studies' scripts and tables are in the session's scratchpad (`dune/tracks/LD1`, `LD2`, their
-checkers' folders and `LD-SYN`); they were not copied into the repo.
+checkers' folders and `LD-SYN`); they were not copied into the repo. Their per-hour extracts and event files (about
+6 GB) were removed the same evening to free disk. Each study's own scripts rebuild them from the downloaded trade files
+(LD1: `bash ld1_run_all.sh final4`, about 6 minutes).
