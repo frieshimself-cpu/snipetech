@@ -6,6 +6,36 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 19:00: what we do next is a speed test for a fast bot of our own (its logger is built); the dev-sell flip loses everywhere; the claim plan, re-priced, pays only ahead of the claim bots (the sections below still hold)
+
+- **The owner asked (~17:30): "ok so what do we do".** The only money found so far sits in the first place behind a
+  trigger, inside the trigger's own block, and OKTech cannot take that place. So the answer is four steps towards a fast
+  bot of our own (docs/own-buyer.md, "The speed test"):
+  1. The logger: built (`snipetech doctor --trigger-latency`; sends nothing, costs nothing).
+  2. A day of it on a bare-metal server in Frankfurt that the owner rents (about $300-400 a month; the same server
+     brings the agents back). Stop if most big buys reach us after their block has closed.
+  3. With the owner's yes, at most 0.5 SOL at risk: 100 buys of 0.02 SOL through our own sender, each sold after 3 s.
+     Pass if we land right behind the leader in at least 1 crowded block in 4.
+  4. With the owner's yes and a daily loss stop: 1 SOL buys, about +29 SOL a day on paper if 1 place in 4 holds. That
+     rests on 11 hours of data, and we race established bots.
+  Waiting on the owner: the server.
+- **The logger, reviewed twice (pushed 45226df).** For every buy of 1 SOL or more on a pump.fun curve and every social fee
+  claim, it writes how many ms the trigger's block still had when the trigger reached us, and who landed right behind
+  it. Its verdict says go or stop only once it is 95 % sure. It also says how late the slot markers reach us, which
+  shows when a slow machine makes the time left look longer than it was.
+- **The dev-sell flip (study DS, checked by four checkers): no.** Buying after a coin's creator (or a first-block wallet)
+  sells loses about its fees at every landing OKTech can buy, as a rule and as copies, on every judged day; it loses even
+  with free execution. docs/research/2026-12-04-dev-sell-flip.md.
+- **The claim plan re-priced on complete trade lists (study CL, checked): +5.5 SOL a day since 1 Sep at the study's
+  "level" spot, but that spot is ahead of the claim bots.** First in the next block, the last month is break-even; at
+  OKTech's likely landing it is about 0 without the best 5 claims. The landing test is now judged on the new curve (full
+  value about 29 ms after the claim, go about 95 ms, nothing from 125 ms; the old go mark of 230 ms would have passed a
+  losing landing), and the size steps use 20 % slippage instead of 35 %.
+  docs/research/2026-12-04-claim-plan-complete-lists.md.
+- **Still running:** LD (the PumpSwap-launch lead on older days, and how it could run) and run 9.
+- **Unchanged:** no live trading. The 0.1 SOL claim landing test (the owner's yes of 09:48) has not started; at OKTech's
+  likely landing the plan does not pay this month.
+
 ## 4 Dec, 15:10: run 8: everything tried on pump.fun coins loses at OKTech's landing; one lead on coins launched straight on PumpSwap is being judged on older days; the claim plan is being re-priced (the sections below still hold)
 
 - **Lose at a landing OKTech can buy** (each rule chosen on older hours, judged on newer ones;
@@ -248,7 +278,9 @@ first on the server's recording and only then run live in capped batches.
   - Which coins: every coin's first social fee claim of 0.4 SOL or more. Of 2,382 filters on 31 features, none picked
     better than the claim's size.
   - Speed: as close behind the claim as OKTech lands. The 0.1 SOL landing test measures where that is.
-  - Size: one sniper at 10 SOL, slippage 35 %, never above 20 SOL, no layers until the sellers are measured.
+  - Size: one sniper at 10 SOL, slippage 20 % (35 % until 4 Dec: on complete trade lists the extra buys it lets through
+    lose; docs/research/2026-12-04-claim-plan-complete-lists.md), never above 20 SOL, no layers until the sellers are
+    measured.
   - Exit: everything sold 20 s after the buy. No take-profit: our own buy lifts the price 19–36 %, so it would sell at
     OKTech's first look.
   - In the repo: `snipetech claims plans` (landing-test, claims-2, claims-5, claims-10); `snipetech claims oktech --plan

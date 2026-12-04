@@ -84,26 +84,28 @@ def test_the_landing_classes_of_track_t1(our_slot, ms, cls):
 
 
 def test_a_landing_is_valued_at_its_share_of_the_fronts_value():
-    # The corrected model (research run 2, 3 Dec; T1's landings rebuilt): the 10 SOL plan on the test period, 7.06 SOL
-    # a day at the front; 10 ms keeps 6.35, 25 ms 3.87; between two measured landings, the straight line.
+    # The claim plan re-priced on complete trade lists (4 Dec; its checker's replay at fixed landings): the 10 SOL plan
+    # on 5 Nov - 4 Dec, 6.30 SOL a day at the front; 10 ms keeps 5.99, 25 ms 6.22; between two measured landings, the
+    # straight line.
     assert LC.value_share(0) == 1.0
-    assert LC.value_share(10) == pytest.approx(6.35 / 7.06)
-    assert LC.value_share(25) == pytest.approx(3.87 / 7.06)
-    assert LC.value_share(12.5) == pytest.approx((6.35 + 5.17) / 2 / 7.06)
-    assert LC.value_share(None) == LC.value_share(20_000) < 0  # no claim found: later than 8 s, a loss
+    assert LC.value_share(10) == pytest.approx(5.99 / 6.30)
+    assert LC.value_share(25) == pytest.approx(6.22 / 6.30)
+    assert LC.value_share(12.5) == pytest.approx((5.99 + 6.29) / 2 / 6.30)
+    assert LC.value_share(None) == LC.value_share(20_000) < 0  # no claim found: later than 1 s, a loss
 
 
-def test_a_landing_anywhere_in_the_claims_block_keeps_about_a_third():
-    # The first curve (bot sizes, the sale formula's error, winners x 0.7) put the third at about 120 ms; corrected, a
-    # buy anywhere in the claim's 215 ms block keeps a third, the next blocks less.
-    assert LC.value_share(150) > 1 / 3 and LC.value_share(215) > 1 / 3 > LC.value_share(300)
+def test_since_november_a_landing_after_100_ms_keeps_nothing():
+    # On 5 Nov - 4 Dec the value falls off between 90 and 125 ms after the claim: 90 ms keeps 44 %, 100 ms 16 %, and
+    # from 125 ms on the plan loses. The curve of 3 Dec (September - 2 December, partial lists) kept a third anywhere
+    # in the claim's 215 ms block.
+    assert LC.value_share(90) > 1 / 3 > LC.value_share(100) and LC.value_share(125) < 0
 
 
 def test_the_test_is_judged_by_the_averaged_value_not_by_the_sixth_fastest_buy():
-    # T1's checker: five at 5 ms and five at 100 ms keep about two thirds of the front (the 6-of-10 rule failed it);
+    # T1's checker: five at 5 ms and five at 100 ms keep about three fifths of the front (the 6-of-10 rule failed it);
     # six at 60 ms and four at 3 s keep under a third (the 6-of-10 rule called it go).
     g = LC.grade([5] * 5 + [100] * 5)
-    assert g["value_share"] == pytest.approx((7.06 + 2.91) / 2 / 7.06) and g["verdict"] == "go"
+    assert g["value_share"] == pytest.approx((6.30 + 1.02) / 2 / 6.30) and g["verdict"] == "go"
     g = LC.grade([60] * 6 + [3000] * 4)
     assert g["value_share"] < 1 / 3 and g["verdict"] == "fail"
 
@@ -116,7 +118,7 @@ def test_three_quarters_of_the_fronts_value_is_full_value():
 
 
 def test_a_result_near_a_mark_asks_for_ten_more_claims():
-    g = LC.grade([14] * 10)  # 77 % of the front: full value, but within 5 points of the three-quarter mark
+    g = LC.grade([29] * 10)  # 77 % of the front: full value, but within 5 points of the three-quarter mark
     assert g["verdict"] == "full value" and g["close_call"] and "10 more claims" in g["words"]
 
 
@@ -372,11 +374,11 @@ def test_each_arm_is_graded_on_its_own_and_set_against_the_first():
     high = [_row(10.0, 1000 + i) for i in range(7)] + [_row(10.0, 1007 + i, tip=0.0) for i in range(3)]
     arms = LC.grade_arms(LC.assign_arms(low + high, [(100, "tip 0.002"), (1000, "tip 0.05")]))
     assert list(arms) == ["tip 0.002", "tip 0.05"]
-    assert arms["tip 0.002"]["verdict"] == "go" and arms["tip 0.05"]["verdict"] == "full value"
+    assert arms["tip 0.002"]["verdict"] == "fail" and arms["tip 0.05"]["verdict"] == "full value"
     assert arms["tip 0.05"]["tipped"] == 7 and arms["tip 0.002"]["median_ms"] == 150.0  # 3 landed without the tip
     assert arms["tip 0.002"]["against_first"] is None
     vs = arms["tip 0.05"]["against_first"]
-    assert vs["earlier"] is True and vs["sol_a_day"] == pytest.approx(6.35 - 2.53)  # 10 ms against 150 ms
+    assert vs["earlier"] is True and vs["sol_a_day"] == pytest.approx(5.99 + 0.16)  # 10 ms against 150 ms
     assert vs["paid_more_a_claim"] == pytest.approx(0.7 * 0.05 - 0.002)  # a tip is paid only by the version that lands
 
 
@@ -401,8 +403,8 @@ def test_an_arm_that_landed_measurably_later_than_the_first_says_so():
             + [_row((100.0, 150.0)[i % 2], 1000 + i, cls="B2", tip=0.002) for i in range(10)])  # fmt: skip
     arms = LC.grade_arms(LC.assign_arms(rows, [(100, "tip 0.05"), (1000, "tip 0.002")]))
     vs = arms["tip 0.002"]["against_first"]
-    assert vs["later"] is True and vs["earlier"] is False and vs["sol_a_day"] == pytest.approx(-2.81)
-    assert "measurably later (z -10.6)" in LC.render_arms(arms)
+    assert vs["later"] is True and vs["earlier"] is False and vs["sol_a_day"] == pytest.approx(-5.715)
+    assert "measurably later (z -29.6)" in LC.render_arms(arms)
     assert LC.grade_arms(LC.assign_arms(rows[:14], [(100, "a"), (1000, "b")]))["b"]["against_first"]["later"] is None
 
 
@@ -418,11 +420,11 @@ def test_the_arms_render_one_line_each():
                           [(100, "tip 0.002"), (1000, "tip 0.05")])  # fmt: skip
     text = LC.render_arms(LC.grade_arms(rows))
     low, high = text.splitlines()
-    assert low.startswith("tip 0.002: 10 buys, 10 landed with a tip, median 125 ms") and ": go" in low
+    assert low.startswith("tip 0.002: 10 buys, 10 landed with a tip, median 125 ms") and ": fail" in low
     assert "against" not in low  # the first arm is what the others are set against
     assert high.startswith("tip 0.05: 10 buys, 10 landed with a tip, median 15 ms") and ": full value" in high
-    assert "ours was ahead of it on 10" in high and "+2.81 SOL a day against tip 0.002" in high
-    assert "measurably earlier (z 10.6)" in high and "not measurably" not in high
+    assert "ours was ahead of it on 10" in high and "+5.71 SOL a day against tip 0.002" in high
+    assert "measurably earlier (z 29.6)" in high and "not measurably" not in high
 
 
 # -- the node call it needs ----------------------------------------------------------------------------------------------

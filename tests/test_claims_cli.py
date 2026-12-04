@@ -114,7 +114,7 @@ def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
     from snipetech.claims.landing_check import value_share
 
     assert out["grade"]["ahead_in_claim_block"] == 1  # in the claim's block, let through, the claim bot behind it
-    assert out["grade"]["value_share"] == value_share(row["ms"])  # 22 ms after the claim keeps about 58 %
+    assert out["grade"]["value_share"] == value_share(row["ms"])  # 22 ms after the claim keeps nearly all of it
     assert cli.main(["claims", "check", "--wallet", me, "--since", since]) == 0
     assert "1 of 10 buys so far" in capsys.readouterr().out
 

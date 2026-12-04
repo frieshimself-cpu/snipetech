@@ -55,14 +55,15 @@ def test_a_plans_bids_are_its_tip_and_oktechs_minimum_priority_on_the_buy_and_on
 
 def test_the_size_steps_are_one_sniper_each_at_2_5_and_10_sol_sold_at_20_s():
     # Research run 2 (T5 and its checker, 3 Dec): one sniper, no layers (their gain hangs on how sellers answer our
-    # size, not yet measured); 10 SOL is the most that stays positive in every sellers' case; slippage 35 %, because
-    # our own buy moves a small pool too (at 20 % about a third of 10 SOL buys were refused).
+    # size, not yet measured); 10 SOL is the most that stays positive in every sellers' case. Slippage 20 %, not run 2's
+    # 35 % (the plan re-priced on complete trade lists, 4 Dec, both checkers): the buys 35 % lets through after a 20-35 %
+    # rise lose; since 5 Nov, without the best 5 claims, +0.16 SOL a day against +0.94 at the level landing.
     from snipetech.claims.plans import PLANS
 
     for n in (2, 5, 10):
         p = PLANS[f"claims-{n}"]
         assert p.landing == CLAIM_BLOCK and p.layers == (Layer(0.4, float(n), Timer(20)),)
-        assert p.slippage == 0.35 and p.tip_sol == 0.05
+        assert p.slippage == 0.2 and p.tip_sol == 0.05
 
 
 def test_no_named_plan_buys_more_than_20_sol_or_sells_on_anything_but_one_timer():

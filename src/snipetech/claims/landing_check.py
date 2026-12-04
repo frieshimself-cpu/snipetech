@@ -4,9 +4,9 @@ the chain (3 Dec 2026; docs/live-recipe.md, "The claim landing test at 0.1 SOL")
 Track T1 found that the first-claim plans make their money in the first 15 to 25 ms after the claim. Its checker (3 Dec)
 showed that judging the test by its 6th-fastest buy can be wrong by a factor of two to three, so the test is judged by
 the averaged value of its landings (`value_share`, `grade`): each buy is worth the share of the front's value the plan
-to size up to keeps at its landing, three quarters or more is full value, a third or more is go, less fails. On the
-test period three quarters needs about 14 ms (aim at 15 ms or less), 25 ms keeps 55 %, and a buy anywhere in the
-claim's own block keeps a third (`VALUE_CURVE`, rebuilt with research run 2's corrected model). Sizing up also needs 7
+to size up to keeps at its landing, three quarters or more is full value, a third or more is go, less fails. Re-priced
+on complete trade lists (4 Dec), on 5 Nov - 4 Dec the front's whole value holds to about 25 ms, three quarters to about
+29 ms and a third to about 95 ms; from 125 ms on the plan loses (`VALUE_CURVE`; aim at 15 ms or less). Sizing up also needs 7
 of the last 10 buys in the claim's own block ahead of the claim bot and of any 20 % rise (track T2, checked:
 `grade_rows`). For every buy of the test wallet this reads:
 
@@ -59,18 +59,19 @@ CLAIM_KINDS = {
     bytes.fromhex("114df0863abc3595"): "claim_social_fee_pda_v2",
 }
 FULL_MS, GO_MS, LATE_MS = 25.0, 60.0, 3000.0  # T1's classes A and B1, and "later than 3 s"
-AIM_MS = 15.0  # three quarters of the front's value is kept to about 14 ms on the test period
+AIM_MS = 15.0  # the aim: the front's whole value holds to about 25 ms on 5 Nov - 4 Dec, three quarters to about 29 ms
 BATCH = 10  # the first 10 buys are judged
-# The plan to size up to (claims-10: 10 SOL on every first claim of 0.4 SOL+, sold at 20 s, 3 % + 0.0555 SOL a claim,
-# world C, the 20 % limit) on the test period (Sep - 2 Dec 2026, 262 first claims), in SOL a day at each landing in ms
-# after the claim, placed as T1 placed them (each block's own transaction count). The corrected model of research run 2
-# (no clamp on our SOL in the pool, each coin's own pool, PumpSwap buys net of their fee; scratchpad
-# tracks/S23/value_curve.py, which first reproduces the checked headline: +5.25 a day at 50 transactions). The first
-# curve (T1's checker: bot sizes, the old sale formula, winners x 0.7) put the third at about 120 ms instead of 230 ms.
-# As measured: 1 s reads a hair above 500 ms.
-VALUE_CURVE = ((0, 7.06), (5, 7.06), (10, 6.35), (15, 5.17), (20, 4.71), (25, 3.87), (30, 3.39), (40, 3.33), (50, 3.19),
-               (60, 3.05), (75, 3.04), (100, 2.91), (150, 2.53), (300, 2.20), (500, 1.76), (1000, 1.77), (2000, 1.50),
-               (3000, 0.94), (5000, 0.23), (8000, -0.18))  # fmt: skip
+# The plan to size up to (claims-10: 10 SOL on every first claim of 0.4 SOL+, sold at 20 s, real pump.fun fees and
+# 0.0555 SOL a claim, world C, sellers selling the tokens they really sold, the 20 % limit), re-priced on complete trade
+# lists on 4 Dec (study CL, docs/research/2026-12-04-claim-plan-complete-lists.md; its checker's replay at fixed
+# landings), on 5 Nov - 4 Dec, in SOL a day at each landing in ms after the claim, placed as T1 placed them (each
+# block's own transaction count). That month the value fell off between 90 and 125 ms; over 1 Sep - 4 Dec the same
+# replay gives 8.34 at 5 ms, 2.16 at 100 ms and 1.49 at 200 ms. The curve of 3 Dec (research run 2's model on partial
+# lists, September - 2 December) kept a third anywhere in the claim's block: 7.06 at the front, 2.91 at 100 ms.
+VALUE_CURVE = ((0, 6.30), (5, 6.30), (10, 5.99), (15, 6.29), (20, 6.30), (25, 6.22), (30, 4.50), (35, 4.06), (40, 4.06),
+               (50, 3.01), (60, 3.00), (75, 3.04), (90, 2.79), (100, 1.02), (125, -0.05), (150, -0.16), (175, -0.05),
+               (200, -0.08), (250, -0.07), (300, -0.17), (400, -0.40), (500, -0.44), (750, -0.46),
+               (1000, -0.46))  # fmt: skip
 FULL_SHARE, GO_SHARE = 0.75, 1 / 3  # of the front's value: full value, go
 CLOSE = 0.05  # a share this near a mark is a close call: 10 more claims decide
 AHEAD_NEEDED = 7  # of the batch, in the claim's block ahead of the bot and of a 20 % rise, before any size (T2)
@@ -114,7 +115,8 @@ def landing_class(claim_slot: int, our_slot: int | None, ms: float | None) -> st
 
 def value_share(ms: float | None) -> float:
     """The share of the front's value a plan keeps at a landing `ms` after the claim (VALUE_CURVE, straight lines
-    between the measured landings; past 8 s the 8 s value). None, a buy no claim could be found for: past 8 s."""
+    between the measured landings; past its last landing, 1 s, the 1 s value). None, a buy no claim could be found for:
+    past 1 s."""
     front = VALUE_CURVE[0][1]
     if ms is None or ms >= VALUE_CURVE[-1][0]:
         return VALUE_CURVE[-1][1] / front
@@ -139,7 +141,7 @@ def bot_bought(row: Mapping[str, Any]) -> bool:
 def grade(ms: Iterable[float | None], batch: int = BATCH, ahead: Iterable[bool] | None = None,
           bot: Iterable[bool] | None = None) -> dict[str, Any]:  # fmt: skip
     """The verdict on the first `batch` buys by the averaged value of their landings (`value_share`; None: a buy no claim
-    could be found for, past 8 s): "full value" at three quarters or more of the front's value, "go" at a third or
+    could be found for, past 1 s): "full value" at three quarters or more of the front's value, "go" at a third or
     more, else "fail"; "so far" until there are `batch`. `close_call`: within 5 points of a mark, so 10 more claims
     decide. `find_out_why`: more than 3 at 3 s or later, which no plan survives. `ahead`, per buy (`ahead_in_block`):
     sizing up needs 7 of the batch (`enough_ahead`; None when not given). `bot`, per buy (`bot_bought`): T2's count
@@ -225,7 +227,7 @@ def _paid(r: Mapping[str, Any]) -> float:
 def against(first: Sequence[Mapping[str, Any]], other: Sequence[Mapping[str, Any]], batch: int = BATCH,
             name: str | None = None) -> dict[str, Any]:  # fmt: skip
     """`other`'s first `batch` buys set against `first`'s: the value their landings keep, as SOL a day of the plan to
-    size up to (`sol_a_day`, VALUE_CURVE's front at 7.06), what each buy paid more to land (`paid_more_a_claim`), and
+    size up to (`sol_a_day`, VALUE_CURVE's front at 6.30), what each buy paid more to land (`paid_more_a_claim`), and
     the repo's tip rule (fees.py): once both have `batch` buys, `earlier` when Welch's z of the mean value kept is at
     or above the one-sided 80 % level, `later` when it is at or below minus that level (the first arm landed
     measurably earlier); None: too few buys yet."""

@@ -4,8 +4,10 @@ app. The live ladder runs them in order, each step only after the last one's che
 landing-test (0.1 SOL), then claims-2, claims-5 and claims-10 (docs/roadmap.md, 3 Dec 13:50).
 
 Research run 2 (3 Dec, checked) set the steps: one sniper, no layers (what layers add hangs on how sellers answer our
-size, not yet measured); one sale of everything at 20 s, no take-profit, stop or ladder; slippage 35 %, because our own
-buy moves a small pool too; never above 20 SOL a buy. The tip 0.05 SOL is the research's assumption: the landing test
+size, not yet measured); one sale of everything at 20 s, no take-profit, stop or ladder; never above 20 SOL a buy. The
+slippage is 20 %: run 2 set 35 % because our own buy moves a small pool too, but re-priced on complete trade lists
+(4 Dec, both checkers) the buys 35 % lets through after a 20-35 % rise lose (since 5 Nov, without the best 5 claims,
++0.16 SOL a day against +0.94 at the level landing). The tip 0.05 SOL is the research's assumption: the landing test
 sets the tip that lands ahead of the claim bot."""
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from .plan import Layer, Plan
 
 
 def _step(sol: float, note: str) -> Plan:
-    return Plan(f"claims-{sol:g}", CLAIM_BLOCK, (Layer(0.4, sol, Timer(20)),), tip_sol=0.05, slippage=0.35, note=note)
+    return Plan(f"claims-{sol:g}", CLAIM_BLOCK, (Layer(0.4, sol, Timer(20)),), tip_sol=0.05, slippage=0.2, note=note)
 
 
 PLANS: dict[str, Plan] = {

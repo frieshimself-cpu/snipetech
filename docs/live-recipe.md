@@ -68,13 +68,16 @@ it off the chain (read-only: the claim authority's signatures list every claim, 
 the address's earlier payout names the coin) and gives each buy its milliseconds, its class (A within 25 ms … F) and the
 verdict below.
 - Each buy is worth the share of the front's value the plan to size up to keeps at its landing (claims-10, 10 SOL sold at
-  20 s, on the test period, September to 2 December, in research run 2's corrected model, placed as track T1 placed
-  them): 5 ms keeps all of it, 10 ms 90 %, 15 ms 73 %, 25 ms 55 %, 60 ms 43 %, 100 ms 41 %, 300 ms 31 %, 1 s 25 %, 3 s
-  13 %, 5 s 3 %, 8 s a loss. A buy no claim is found for counts as later than 8 s. The test is judged by the average
-  over its first 10 buys. Corrected at 13:50 from the bot-size plan's 88, 70, 51, 37, 35, 26, 19 and 8 % and "5 s and
-  later a loss", which the model's two errors and the 0.7 patch had shaped (`claims check` judges by the new curve).
-- Full value: three quarters or more (about 14 ms). Go: a third or more (about 230 ms, so a buy anywhere in the claim's
-  own block). Fail: less. Aim: 15 ms or less.
+  20 s, re-priced on complete trade lists on 4 Dec, on 5 Nov to 4 Dec, placed as track T1 placed them;
+  docs/research/2026-12-04-claim-plan-complete-lists.md): up to 25 ms keeps nearly all of it, 30 ms 71 %, 50 ms 48 %,
+  90 ms 44 %, 100 ms 16 %, and from 125 ms on a buy keeps nothing (the plan loses there). A buy no claim is found for
+  counts as later than 1 s. The test is judged by the average over its first 10 buys. Corrected 4 Dec ~19:00 UTC from
+  the curve of 3 Dec 13:50 (September to 2 December, research run 2's model on partial lists: 5 ms all, 10 ms 90 %,
+  15 ms 73 %, 25 ms 55 %, 60 ms 43 %, 100 ms 41 %, 300 ms 31 %, 1 s 25 %, 3 s 13 %, 5 s 3 %, 8 s a loss), which had
+  corrected the bot-size plan's 88, 70, 51, 37, 35, 26, 19 and 8 % (`claims check` judges by the newest curve).
+- Full value: three quarters or more (about 29 ms). Go: a third or more (about 95 ms). Fail: less. Aim: 15 ms or less.
+  Corrected 4 Dec ~19:00 UTC from "full value about 14 ms, go about 230 ms, so a buy anywhere in the claim's own block":
+  on the complete lists such a buy loses since 5 Nov.
 - Within 5 points of a mark: 10 more claims decide. More than 3 of the 10 at 3 s or later: find out why before any size.
 - Sizing up also needs 7 of the 10 in the claim's own block, ahead of the claim bot and let through by the 20 % limit
   (track T2's first condition, checked), plus the market and real-fill conditions in docs/roadmap.md.
@@ -142,7 +145,8 @@ what OKTech's tip does:
 **After a pass.** The size steps in order, each with the owner's yes and an entry here before it starts:
 `snipetech claims oktech --plan claims-2` (then `claims-5`, `claims-10`) prints its one sniper: 2, 5 or 10 SOL on every
 first claim of 0.4 SOL+, tip 0.05 (higher tips tried at size only if arm 2 shows the tip moves OKTech's place),
-slippage 35 % (our own buy moves a small pool too), the same 20 s sale. Each step's
+slippage 20 % (corrected 4 Dec ~19:00 UTC from 35 %, "our own buy moves a small pool too": on complete trade lists the
+buys 35 % lets through after a 20-35 % rise lose), the same 20 s sale. Each step's
 checks, its stop and the market gates it also waits for (both fail today) are in docs/roadmap.md, 3 Dec 13:50.
 
 **What happened.** Nothing yet.
