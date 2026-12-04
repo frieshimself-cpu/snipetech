@@ -26,7 +26,29 @@ DEPLOYS: only when `remote jobs` shows no lab, qualify, research search, rescore
 
 LIVE RUNS THAT END (since the audit of 22 Nov; docs/live-recipe.md, "The ends of a live run", has the rules): a run started with `remote run oktech cycle` or `remote run oktech guard` is a job and dies with a restart of the machine. When such a run is over, however it ended, the server's round stops its snipers once the wallet holds nothing of ours (two readings, and no buy on the tape they did not show; since the audit's third round, 23 Nov, none on the chain either, and a transaction the node cannot serve yet holds the stops a round; since 23 Nov 14:3x the owner's own coins beyond doubt are no holding, as for /stop, strays still are, and beside an owner's coin a sniper with no fee record keeps running); while a coin of ours is held it names them to the owner with /sell, and the book and the live tests add nothing beside them until then (operator/leftovers.py, operator/leftovers.json; the round's log says `leftovers: ...`). So after a restart or a kill during a live run, read operator/leftovers.json and `oktech status` before starting anything, and leave the stopping to the round: it stops them once the wallet holds nothing (a stopped sniper strands its coin, CLAUDE.md rule 1). A new run started on snipers OKTech reads armed already (a dead run left them so) reads the wallet twice and looks for a buy on its way before its start stops them, and may refuse ("Start the run again in a minute"): start it again, never with --ignore-mint for that coin. `remote run oktech guard` gets its `--max-minutes` plus 25 minutes as its job limit (the 15-minute watch at its end and 10 over) and refuses to start under a limit shorter than its minutes plus that watch; `remote run oktech cycle` sets its limit from its flags as before.
 
-STATE (3 Dec 23:05 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 22:30 (below). RUN 6's TRACK X0 (WHAT OKTECH CAN RUN) IS IN; X1 (THE FEATURE TABLE) IS RUNNING.
+STATE (3 Dec 23:57 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 23:05 (below). RUN 6's TRACK X1 (THE FEATURE TABLE) IS IN. X2 (SKIP AND KEEP RULES) AND X3 (SCORES, RISK, COIN CHOICE) ARE RUNNING, EACH WITH ITS OWN CHECKER AFTER IT.
+- **The table:** dune/tracks/X1/x1_table.pkl in the session's scratch folder.
+  - It holds all 646 first claims under each coin rule (TXBIG, LAST), with every RECS field unchanged (23,979 checked).
+  - It adds 104 columns known before the claim: U1's 52, rebuilt, and 52 new ones (quietness, coin life, fee account, the claim against the coin, the market).
+  - The baseline reproduces exactly. TXBIG model is +9.15 / +9.06 / +8.35 SOL a day, from RECS as stored, before W0-verify's corrections.
+- **Look-ahead:** none found.
+  - All 706 signature lists and every node timestamp lie before the claim transaction.
+  - 20 random rows were rebuilt with separate code and agree. One spot price is off by 2.3 %, and the cause is known.
+  - Three of U1's columns were built from data after the claim (pool_sol0, claim_over_pool, venue_amm). They are kept and flagged, and their _pre versions replace them.
+  - The GitHub fame fields were read in December 2026, after the claims.
+- **A data correction:** W0's venue is wrong on 26 testable (account, coin) pairs.
+  - W0 says PumpSwap; the coin was on the curve, and 13 of them graduated 3–18 s after the claim.
+  - Re-pricing them moves the period sums by under 4 SOL and flips no winner. RECS is left as it is.
+- **First look (train only, descriptive; 104 columns looked at, one standard error about 0.035; no rule picked):**
+  - Winners more often had a creator who had already sold: cr_sold_sol AUC 0.73 / 0.76, study rows only.
+  - Winners had fallen further from their 24 h high: AUC 0.30.
+  - Winners were less often a new creator's first coin.
+  - Quietness hardly separates: 231 of 327 claims came within a minute of the coin's last trade.
+  - Whether any of this holds on test is X2's and X3's job.
+- Public node: 2,717 of the 3,000 calls allowed.
+- **ROUND 23:57:** no server (destroyed 26 Nov). The owner was told the table is done and the rule tests are running, and the offer to switch the hourly checks off was repeated.
+
+STATE (3 Dec 23:05 UTC), ON TOP OF 3 Dec 22:30 (below). RUN 6's TRACK X0 (WHAT OKTECH CAN RUN) IS IN; X1 (THE FEATURE TABLE) IS RUNNING.
 - **Tier A, OKTech now:** claimMinSol, "First Claim Only", maxMcapUsd (a cap on our own fill, not a coin filter) and fixed lists. None beats buying every claim (U1; Q6).
 - **Tier B, OKTech plus a watcher keeping claimMintAddresses:** coin-level rules known well before the claim. The best candidate is the coin choice on shared fee accounts.
   - It needs OKTech's answers first: questions 32–37 in docs/oktech-playbook.md section 4, for the owner to paste to OKTech support.
