@@ -37,9 +37,13 @@ SOL_QUOTES = (None, "", "So11111111111111111111111111111111111111112", "11111111
 COLUMNS = ("event_type", "slot_number", "timestamp", "token_mint", "token_creator", "action", "user_wallet",
            "lamports_amount", "fee_lamports", "virtual_token_reserve", "virtual_lamports_reserve", "symbol", "uri",
            "lamports_mint", "token_amount")  # fmt: skip
-WINDOW_SLOTS = 1500  # trades kept for a launch: ten minutes, the longest exit rule
+WINDOW_SLOTS = 1500  # trades kept for a launch: the longest exit rule (10 min at 0.4 s a slot, 5.4 since 21 Oct)
 # exit rules walked along a launch's path (`exit_return`): a time limit in slots, a stop under the entry, a take above
-# it, a trail under the highest price so far (fractions)
+# it, a trail under the highest price so far (fractions).
+# The names count slots at 0.4 s, the chain's slot time before 21 Oct 2026. Since then a slot is about 0.2145 s
+# (`live.SLOT_SECS_GUESS`, measured by the recorder), so on files after that date "t5s" (13 slots) is 2.8 s, "t60s"
+# (150) is 32 s and "t10m" (1,500) is 5.4 minutes, and a month that spans the change mixes both clocks: read a result by
+# its slots, not by its name (research run 8, 4 Dec 2026).
 EXITS: dict[str, dict[str, float]] = {
     "t5s": {"slots": 13},
     "t10s": {"slots": 25},
@@ -49,7 +53,7 @@ EXITS: dict[str, dict[str, float]] = {
     "t50s": {"slots": 125},
     "t59s": {
         "slots": 148
-    },  # the table's 60 s return ends one block before `t60s`: the pair shows a cliff at the minute
+    },  # the table's 60 s return ends one block before `t60s`: the pair shows a cliff at "the minute" (32 s since 21 Oct)
     "t60s": {"slots": 150},
     "t61s": {"slots": 152},
     "t70s": {"slots": 175},
