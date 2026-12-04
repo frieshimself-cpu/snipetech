@@ -6,22 +6,37 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 4 Dec, 22:05: nobody owns the place right behind a big buy, and it pays the wallets that hold it; winning it is a race of about 30 transactions (first part of the fast-bot study, not yet checked; the sections below still hold)
+## 4 Dec, 22:05 (data-checked 23:00): nobody owns the place right behind a big buy; whether holding it for 3 s pays is not shown; winning it is a race of about 30 transactions, about 16 ms (first part of the fast-bot study; the sections below still hold)
+
+**Corrected 4 Dec ~23:00 UTC by FB3's data check** (an independent rebuild from the trade files: every count and
+model mean came out the same; units, labels, one formula and some readings were wrong). The heading said "it pays
+the wallets that hold it", and the bullets below said so too; the corrected readings are marked.
 
 - **Who holds the place (study FB3, 1.83 million buys of 1 SOL or more in fresh coins, 9 Nov - 4 Dec):** 7,000-12,000
   different wallets a day win the first place after a big buy's run. The busiest takes 2-4 % of the places, the top 20
-  take 22-30 %, and 13-33 % of each day's places go to wallets never seen there before, so a newcomer can win some. The
-  two scalpers we studied take only 1-3 %.
-- **It pays:** the 20 wallets that hold it most make a median +37 SOL a day each by cash flow; 12 of them are up on
-  every day. Real buys of 0.5-2 SOL in that place made +1.8 % in 3 s (+4.9 % behind rule C's leaders), before network
-  fees, above zero on all 26 days. The crowd buys more after such a buy, not less.
+  take 22-30 %, and 13-22 % of each day's places go to wallets never seen there before (corrected: FB3 said 13-33 %;
+  the 33 % is 10 Nov, with one earlier day to compare with), so a newcomer can win some. The two scalpers we studied
+  take 1-5 % of the places that were taken (corrected: the 1-3 % FB3 gave counts the big buys nobody followed too).
+- **Whether it pays is not shown (corrected; FB3 said "it pays"):** the 20 wallets that hold it most make a median
+  +37 SOL a day each by cash flow, 12 of them up on every day. But 70 % of that comes back as sales on PumpSwap of
+  coins that completed the curve while they held them; their trades on the curve alone make a median +11 a day (14 of
+  20 up, 2 up on every day). The +1.8 % in 3 s for real buys of 0.5-2 SOL in that place (+4.9 % behind rule C's
+  leaders) is mostly the model's own 3 s sale: only 22 % of those buyers sold within the 3 s, and those made +0.4 %
+  before network fees. More buying does follow such a buy, but a third of those buyers trade mostly the leader's own
+  coins that day, so it may be the same operator, or their choice of coins, rather than the market answering; behind
+  the same leader, a real big buyer in that place about breaks even (+0.24 %).
 - **What winning costs:** in 40 crowded blocks read from a public node, the winner paid a median 0.0011 SOL in priority
-  fee and tips and landed a median 30 transactions (7 % of the block) after the big buy. 24 of the 40 sent the same buy
-  down several services at once. A median 13.5 other buys of the coin failed in each of those blocks, at about 0.0002
-  SOL each.
+  fee and tips (a floor: 0.0016 counting SOL sent to accounts our tip table does not know) and landed a median 30
+  transactions (7 % of the block) after the big buy: about 16 ms of a 214 ms slot (IQR 6-27 ms). That bid was the
+  highest among the coin's later landed transactions in only 14 of the 40 blocks, so it is not the price that wins the
+  place. 24 of the 40 sent the same buy down several services at once. A median 13.5 other transactions naming the
+  coin failed in each of those blocks (corrected: FB3 called them all buys; 280 of the 1,098 visibly were).
 - **Its warning for rule C:** 90 % of rule C's paper profit at that place came from another big buyer the model puts
-  right behind our buy. If our buy pushes that buyer out, rule C makes +0.031 SOL a 1 SOL trade instead of +0.077:
-  still up on every day, but 60 % less.
+  right behind our buy, and a quarter of those rows look like the leader's own operator (28 % of the profit): a place
+  no copy can take. Without them rule C makes +0.062 SOL a 1 SOL trade. If our buy pushes the big buyer out, it makes
+  +0.042 instead of +0.077 (corrected: FB3's formula gave +0.031; it left part of the pushed-out buy in the curve).
+  Still up on every day. 8.5 % of the profit comes from the 1.2 % of trades whose coin completes the curve before the
+  3 s sale, priced at the curve's last state.
 - **Corrections it made:** the repo's tip table misses accounts the winners pay (the speed logger would undercount
   their bid; fixed 22:45, below); the fastest reactors land a median 30 transactions behind a big buy in crowded
   blocks, not the 42-58 places own-buyer.md said (corrected there).
@@ -31,9 +46,9 @@ first on the server's recording and only then run live in capped batches.
   setup (a leader's second wallet is no place we can take). Its minute summary no longer holds the stream. The
   send-path check tells a fresh connection from an open one by the connection itself. Both are ready for the server
   day (docs/own-buyer.md).
-- **Left for the speed test and the first live test:** can we land within about 30 transactions of the trigger, and
-  what happens to the buyer we push out. FB1 (rule C on every day) and FB2 (the scalpers' choices) are still running,
-  then the checkers.
+- **Left for the speed test and the first live test:** can we land within about 30 transactions (about 16 ms) of the
+  trigger, and what happens to the buyer we push out. FB1 (rule C on every day) is in, not yet checked; FB2 (the
+  scalpers' choices) and FB3's second checker are still running.
 - **Unchanged:** waiting on the owner to rent the server for the speed test; no live trading.
 
 ## 4 Dec, 20:40: the two fast scalpers made money on every day in the trade files, about +29 and +37 SOL a day; the money at the front of the block is steady, and whether we can take it is the speed test's question (the sections below still hold)
@@ -45,7 +60,10 @@ first on the server's recording and only then run live in capped batches.
     balance;
   - haqq6q, SOL-priced coins only: +37.1 SOL a day, 25 of 25 days up (9 Nov - 3 Dec), +49.1 a day over the last eight;
     its own fees and tips were not measured (FxPeUc's were assumed).
-  Both keep about 1-1.5 % of what they buy, over thousands of buys a day.
+  Both keep about 1-1.5 % of what they buy, over thousands of buys a day. (Added 23:00, from FB3's data check: "steady"
+  holds for their whole cash flow, not for the 3-second trades alone. Much of it comes back as PumpSwap sales of coins
+  that completed the curve while they held them, which the report says for FxPeUc: its curve trades alone lose on 7 of
+  16 days, and make +3.9 SOL a day.)
 - **What it does not show:** that a newcomer wins their places. Rule C (the fast bot's best paper rule) still rests on
   11 unseen hours. Next, when run 9 frees a lab slot: rule C judged on every whole day at the landings a fast bot could
   get, the scalpers' choice of coins and exits learned from weeks of their own trades, and who holds the places right

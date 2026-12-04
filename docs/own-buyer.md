@@ -20,7 +20,7 @@ the place right behind a big buy, inside that buy's own block. OKTech cannot tak
 have already landed. A bot of our own, on a fast server, might. It is not a given: the check of 24 Nov ("Not done
 yet", below) found the fastest reacting wallets a median 42-58 places behind big wallets' buys (corrected 4 Dec 22:05:
 in crowded blocks the first outside trade after the leader's run lands a median 30 transactions after the big buy, IQR
-13-47, 7 % of the block; study FB3, 40 blocks read from a public node; the two samples differ). Before any server time
+13-47, 7 % of the block, about 16 ms; study FB3, 40 blocks read from a public node; the two samples differ). Before any server time
 or SOL goes into such a bot, this step measures its first condition on our own machine.
 
 **How to run it.** A list of leaders, if there is one, goes to the server first: `snipetech remote put leaders.txt`
@@ -52,15 +52,18 @@ Sender addresses follow Helius's documentation; they could not be tried from the
 refuses those hosts. A wrong one would most likely show up as errors, but a Sender ping is judged by its status alone,
 so an address where something else answers 200 would pass as a time. (Corrected 4 Dec: this page said never.)
 
-**What the winners of the place do (study FB3, 4 Dec, not yet checked; 40 crowded blocks read from a public node).** The
-wallet that won the first place after a big buy's run paid a median 0.0011 SOL in priority fee and tips (IQR
-0.0002-0.0018; 0.0016 counting SOL sent to accounts our tip table does not know), usually less than the big buy it
-followed. The usual setup: a compute-unit price around 2 million micro-lamports and a tip of about 0.001 SOL to Helius
-Sender, Astralane, Jito or Nozomi. 24 of the 40 used a durable nonce, which lets one buy go down several services at
-once, each copy with that service's tip, while only one copy can land. The winner landed a median 30 transactions
-(IQR 13-47) after the big buy, and a median 13.5 other buys of the coin failed in each of those blocks. Our buyer does
-none of this yet: it sends one Jito bundle to one region. Six of the 40 winners had the big buy's exact fee setup:
-probably the leader's own second wallet, a place no copy can take.
+**What the winners of the place do (study FB3, 4 Dec, its data checked at ~23:00 UTC; 40 crowded blocks read from a
+public node).** The wallet that won the first place after a big buy's run paid a median 0.0011 SOL in priority fee and
+tips (IQR 0.0002-0.0018; 0.0016 counting SOL sent to accounts our tip table does not know), usually less than the big
+buy it followed. That bid was the highest among the coin's later landed transactions in only 14 of the 40 blocks, so
+it is a floor, not the price that wins the place. The usual setup: a compute-unit price around 2 million
+micro-lamports and a tip of about 0.001 SOL to Helius Sender, Astralane, Jito or Nozomi. 24 of the 40 used a durable
+nonce, which lets one buy go down several services at once, each copy with that service's tip, while only one copy can
+land. The winner landed a median 30 transactions (IQR 13-47) after the big buy: about 16 ms of a 214 ms slot (IQR
+6-27 ms). A median 13.5 other transactions naming the coin failed in each of those blocks (corrected: this page said
+they were all buys; 280 of the 1,098 visibly were). Our buyer does none of this yet: it sends one Jito bundle to one
+region. Six of the 40 winners had the big buy's exact fee setup: probably the leader's own second wallet, a place no
+copy can take.
 
 Every trigger becomes one line of `speed/trigger-latency-<time>.jsonl`. It is not in `jobs/`, because the job tools read
 every .json file there as a job. The summary goes to `<that file>.summary.json` every minute, at every drop of the
