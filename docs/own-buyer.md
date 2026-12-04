@@ -9,6 +9,69 @@ A review of 23 Nov found 28 problems; all are fixed and each has a test (the lis
 Order-flow networks sell that place as a seat: they hand the buyer the leader's signed transaction before it lands.
 OKTech cannot use a seat, because it only reacts to buys that have already landed. This buyer can.
 
+**4 Dec: the speed test.** Can a bot of our own take that place without a seat, by reacting fast enough? The first
+condition is that the big buy reaches us while its block is still being made. `snipetech doctor --trigger-latency`
+measures exactly that, sends nothing and costs nothing (section "The speed test" below).
+
+## The speed test (4 Dec 2026): does a big buy reach us while its block is still open?
+
+**Why.** The scalper study of 4 Dec (docs/research/2026-12-04-run-8-what-else-pays.md) found the scalpers' money in
+the place right behind a big buy, inside that buy's own block. OKTech cannot take that place: it reacts to buys that
+have already landed. A bot of our own, on a fast server, might. It is not a given: the check of 24 Nov ("Not done
+yet", below) found the fastest reacting wallets a median 42-58 places behind big wallets' buys. Before any server time
+or SOL goes into such a bot, this step measures its first condition on our own machine.
+
+**How to run it.** On the server: `snipetech doctor --trigger-latency 86400 [--min-sol 1] [--wallets leaders.txt]
+[--margin-ms 50]`. From a checkout: `snipetech remote --timeout 1500 run doctor --trigger-latency 86400 ...` (a job's
+limit is 6 hours unless `--timeout` gives more minutes; a doctor job holds no deploy back). It listens to pump.fun's
+bonding curve program and its fee program on LaserStream at the "processed" level. Every trigger becomes one line of
+`jobs/trigger-latency-<time>.jsonl`. The summary is rewritten every minute to `<that file>.summary.json` and printed at
+the end. A dropped stream is opened again and counted. The time left is measured to the next slot's first shred, which
+comes only if LaserStream sends the steps inside a slot (not checked yet). So if no first shred has come after 5
+minutes (a feed without those steps, or one that sends nothing at all), the run stops with an error that says so,
+instead of listening a whole day for nothing. The summary counts them (`first_shreds`).
+
+**What a trigger is.** A buy on a bonding curve of `--min-sol` SOL or more (fees included), or a social fee claim of
+any size.
+
+**What each line says.**
+- `ms_left`: milliseconds from the moment the trigger reached us to the moment the next slot's first piece (its first
+  shred) did. Above zero: its block was still being made when we saw it. Below zero: the next leader had already
+  started.
+- `ms_after_first_shred`: how far into its own slot it came. `ms_before_completed`: how long before its slot was
+  complete.
+- `index` and `block_txs`: its place in the block, and the block's size.
+- `behind` and `behind_signers`: how many landed transactions of the same coin stood behind it in that block, and from
+  how many fee payers other than its own. Above zero: someone did land right behind it.
+- `listed`: its buyer (or fee payer) is on the `--wallets` list.
+- `dead`: it sat on a fork that died (written, never counted). None: its slot never settled while the logger listened.
+- `wall` and `sent_at`: our clock and LaserStream's own stamp, to join the lines with other records.
+
+**The verdict (the stop rule).** Go when at least half the triggers reached us with more than `--margin-ms` left in
+their block. The triggers are the listed wallets' buys when a list is given, else every buy. Stop otherwise. The
+summary also gives the shares with more than 0, 50, 100 and 200 ms left.
+
+**What the margin must cover.** The trigger and the next slot's first shred both travel from the leader to the feed
+and on to us, so `ms_left` is about the time the leader still had once it had made the trigger, less the time the feed's
+node took to run it. When we see the trigger, the leader has already used up the trip from it to the feed and from the
+feed to us; our buy then needs the trip back to the leader. So the margin must cover both trips and the time to
+decide: about 30-50 ms for a leader near Frankfurt (the default is 50), 150 ms or more for a leader in Asia or America.
+Leaders change every few slots, so the shares at 100 and 200 ms matter as much as the verdict.
+
+**What it does not say.** Whether a buy sent at that moment would land behind the trigger. That is the live step: at
+most 0.5 SOL at risk, and the owner's yes first. Nor which bid buys that place.
+
+**Its limits.**
+- It reads the processed stream: a transaction comes after the leader's block has run it, not when its shreds arrive.
+  The stream's protocol also has a shred-level subscription (`SubscribeDeshred`), which would come earlier; whether
+  LaserStream serves it is not checked.
+- Every update is stamped as it is read. So the logger decodes only what may be a trigger: a balance that moved by 98 %
+  of `--min-sol` or more, or a transaction the claim authority signed. A slow machine would stamp late. That makes the
+  verdict gloomier, never rosier.
+
+Code: `src/snipetech/solana/trigger_latency.py`. Tests: `tests/test_trigger_latency.py` (real mainnet transactions in
+the stream's form, forks that die, skipped slots, a dropped stream, the stop rule at exactly half).
+
 ## How to run it
 
 - `snipetech buy MINT --sol 0.02` is a dry run. It reads the coin, works out the quote, builds the buy and asks the
@@ -128,7 +191,8 @@ OKTech cannot use a seat, because it only reacts to buys that have already lande
 - **What it is for (the check of 23 Nov, docs/roadmap.md 24 Nov 01:10):** a seat right behind a big wallet's buy,
   bought from whoever holds that order flow, with `--behind`. Sent on its own, reacting to a landed buy, it would land
   about where OKTech's copies land (the fastest reacting wallets stand a median 42-58 block places behind those buys,
-  OKTech about 68), so it is not built to race.
+  OKTech about 68), so it is not built to race. The speed test of 4 Dec (above) measures, on our own machine, whether
+  racing without a seat is possible at all.
 - **Not on the server's job list** (`ops.ALLOWED`), and not an agent's command. Adding it to the job list is its own
   step.
 - **PumpSwap buys**, and mayhem, cashback and own-creator-rate coins, wait for a landed copy to build from.

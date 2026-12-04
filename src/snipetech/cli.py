@@ -579,6 +579,16 @@ def build_parser() -> argparse.ArgumentParser:
                     help="instead: listen this long to pump.fun at processed (every slot status, failed sends too) "
                          "and print how many ms after a slot's first shred each step of it and its first "
                          "transaction reach this machine (the tape's own stream stays at confirmed)")  # fmt: skip
+    sp.add_argument("--trigger-latency", type=float, default=0.0, metavar="SECS",
+                    help="instead: the speed test's logger (docs/own-buyer.md): listen this long and write, for every "
+                         "pump.fun curve buy of --min-sol or more and every social fee claim, how many ms were left in "
+                         "its block when it reached this machine, to jobs/trigger-latency-<time>.jsonl; prints the "
+                         "summary and its verdict (go when at least half came with more than --margin-ms left)")  # fmt: skip
+    sp.add_argument("--min-sol", type=float, default=1.0, help="--trigger-latency: the smallest buy that is a trigger")
+    sp.add_argument("--wallets", metavar="FILE",
+                    help="--trigger-latency: the leaders the verdict is about, one address a line (default: every buy)")  # fmt: skip
+    sp.add_argument("--margin-ms", type=float, default=50.0,
+                    help="--trigger-latency: the time a bot needs to decide and send, in ms")  # fmt: skip
     sp.add_argument("--settings", action="store_true",
                     help="instead: what the settings file sets differently from today's defaults (a file written by "
                          "`init` pins the defaults of its day; values that could hold a key are not shown)")  # fmt: skip
@@ -2083,6 +2093,19 @@ async def _run(args, cfg: Config) -> int:
         c = args.cmd
         if c == "status":
             _out(args, svc.status(), lambda d: "\n".join(f"{k}: {v}" for k, v in d.items()))
+        elif c == "doctor" and args.trigger_latency:
+            from .solana import trigger_latency as TL
+
+            jobs = Path(args.db or cfg.storage.db_path).resolve().parent / "jobs"
+            stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+            wallets = None
+            if args.wallets:
+                lines = Path(args.wallets).read_text().splitlines()
+                wallets = {w.split()[0] for w in lines if w.strip() and not w.lstrip().startswith("#")}
+            out = await TL.run(secs=args.trigger_latency, rows_path=jobs / f"trigger-latency-{stamp}.jsonl",
+                               min_sol=args.min_sol, wallets=wallets, margin_ms=args.margin_ms,
+                               endpoint=cfg.live.laserstream_endpoint)  # fmt: skip
+            print(json.dumps(out))
         elif c == "doctor" and args.feed_latency:
             from .solana import laserstream as LS
             from .solana.programs import PUMP_PROGRAM

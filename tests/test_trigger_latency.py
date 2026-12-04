@@ -1,0 +1,404 @@
+"""The speed test's logger (own fast bot, step 1; docs/own-buyer.md, "The speed test"): for every trigger, when it
+reached this machine against its own slot, and whether a bot here could still have landed inside that block behind it.
+
+The scalper study (docs/research/2026-12-04-run-8-what-else-pays.md) found their edge is the place right behind the
+trigger inside the trigger's own block. Before any server time or SOL goes into a bot of our own, one day of this log
+says whether the triggers even reach us while their block is still being made: stop if most arrive after it."""
+
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+
+from snipetech.solana import laserstream as LS
+from snipetech.solana import trigger_latency as TL
+from snipetech.solana.base58 import b58decode, b58encode
+from snipetech.solana.programs import PUMP_FEES_PROGRAM, PUMP_PROGRAM
+
+from .chain import claim, key
+
+FX = Path(__file__).parent / "fixtures"
+
+pytestmark = pytest.mark.skipif(not LS.available(), reason="grpc/protobuf not installed")
+
+FIRST_SHRED, BANK, COMPLETED, PROCESSED, CONFIRMED, DEAD = 3, 5, 4, 0, 1, 6
+COIN, OTHER_COIN = key("a coin a leader bought"), key("another coin")
+LEADER, FOLLOWER, STRANGER = key("a listed leader"), key("a follower"), key("someone else")
+
+
+def _pb(name):
+    from snipetech.solana.ys import geyser_pb2
+
+    u = geyser_pb2.SubscribeUpdate()
+    u.ParseFromString((FX / "laserstream" / name).read_bytes())
+    return u
+
+
+def _tx(slot: int, index: int, keys: list[str]):
+    from snipetech.solana.ys import geyser_pb2
+
+    u = geyser_pb2.SubscribeUpdate()
+    u.transaction.slot = slot
+    u.transaction.transaction.index = index
+    u.transaction.transaction.signature = bytes([slot % 251, index % 251]) * 32
+    u.transaction.transaction.transaction.message.account_keys.extend(b58decode(k) for k in keys)
+    return u
+
+
+def _slot(slot: int, status: int):
+    from snipetech.solana.ys import geyser_pb2
+
+    return geyser_pb2.SubscribeUpdate(slot=geyser_pb2.SubscribeUpdateSlot(slot=slot, status=status))
+
+
+def _meta(slot: int, executed: int):
+    from snipetech.solana.ys import geyser_pb2
+
+    return geyser_pb2.SubscribeUpdate(
+        block_meta=geyser_pb2.SubscribeUpdateBlockMeta(slot=slot, executed_transaction_count=executed)
+    )
+
+
+def _pb_from_json(tx: dict, slot: int, index: int):
+    """A getTransaction answer (json encoding) in the shape LaserStream sends the same transaction in."""
+    from snipetech.solana.ys import geyser_pb2
+
+    u = geyser_pb2.SubscribeUpdate()
+    u.transaction.slot = slot
+    info, msg, meta = u.transaction.transaction, tx["transaction"]["message"], tx["meta"]
+    info.index = index
+    info.signature = b58decode(tx["transaction"]["signatures"][0])
+    info.transaction.signatures.append(info.signature)
+    info.transaction.message.account_keys.extend(b58decode(k) for k in msg["accountKeys"])
+    for ix in msg["instructions"]:
+        info.transaction.message.instructions.add(program_id_index=ix["programIdIndex"], accounts=bytes(ix["accounts"]),
+                                                  data=b58decode(ix["data"]))  # fmt: skip
+    for group in meta.get("innerInstructions") or []:
+        g = info.meta.inner_instructions.add(index=group["index"])
+        for ix in group["instructions"]:
+            g.instructions.add(program_id_index=ix["programIdIndex"], accounts=bytes(ix["accounts"]),
+                               data=b58decode(ix["data"]))  # fmt: skip
+    loaded = meta.get("loadedAddresses") or {}
+    info.meta.loaded_writable_addresses.extend(b58decode(k) for k in loaded.get("writable") or [])
+    info.meta.loaded_readonly_addresses.extend(b58decode(k) for k in loaded.get("readonly") or [])
+    info.meta.pre_balances.extend(meta["preBalances"])
+    info.meta.post_balances.extend(meta["postBalances"])
+    for name, field in (("preTokenBalances", info.meta.pre_token_balances),
+                        ("postTokenBalances", info.meta.post_token_balances)):  # fmt: skip
+        for b in meta.get(name) or []:
+            amount = b["uiTokenAmount"]
+            field.add(account_index=b["accountIndex"], mint=b["mint"], owner=b.get("owner") or "",
+                      ui_token_amount={"amount": amount["amount"], "decimals": amount["decimals"]})  # fmt: skip
+    return u
+
+
+def _decoder(triggers: dict[tuple[int, int], list[dict]]):
+    """A stand-in for the real decoder: the triggers a transaction holds, by (slot, index in block)."""
+
+    def decode(info, slot):
+        return triggers.get((int(slot), int(info.index)), [])
+
+    return decode
+
+
+def _buy(user: str, mint: str, sol: float) -> dict:
+    return {"kind": "buy", "user": user, "mint": mint, "sol": sol}
+
+
+def test_the_request_reads_both_programs_at_processed_with_every_step_of_every_slot_and_no_failed_sends():
+    """Processed, so a transaction comes while its block is still being made; the steps inside a slot (first shred,
+    completed) to time it against; each block's summary for its size; landed transactions only (a failed buy is no
+    trigger, and the places behind a trigger are the landed ones). pump.fun's program for the buys, the fee program
+    for the social fee claims."""
+    req = TL.trigger_latency_request()
+    f = req.transactions["speed"]
+    assert sorted(f.account_include) == sorted([PUMP_PROGRAM, PUMP_FEES_PROGRAM])
+    assert f.vote is False and f.failed is False and req.commitment == 0
+    assert req.slots["speed"].filter_by_commitment is False and req.slots["speed"].interslot_updates is True
+    assert "speed" in req.blocks_meta and not req.HasField("from_slot")
+
+
+def test_only_a_transaction_that_moves_enough_sol_or_carries_a_claim_is_decoded():
+    """Decoding costs about a millisecond and the stream is stamped as it is read: decoding every pump.fun transaction
+    would stamp the later ones of a burst late, an artifact of our own. A cheap look at the balances (a buy of 1 SOL
+    takes at least that from the buyer and puts nearly all of it in the curve) and at the claim authority's
+    signature picks what is worth decoding."""
+    sell = _pb("p2.bin").transaction.transaction  # a curve sale of 0.066 SOL (mainnet)
+    tiny = _pb("a1.bin").transaction.transaction  # a PumpSwap buy of 0.0002 SOL
+    assert TL.worth_decoding(sell, min_lamports=50_000_000) is True
+    assert TL.worth_decoding(sell, min_lamports=1_000_000_000) is False
+    assert TL.worth_decoding(tiny, min_lamports=1_000_000_000) is False
+    signed_by_the_claim_authority = _tx(5, 1, [STRANGER, TL.CLAIM_AUTHORITY, PUMP_FEES_PROGRAM]).transaction.transaction
+    assert TL.worth_decoding(signed_by_the_claim_authority, min_lamports=1_000_000_000) is True
+
+
+def _json(name: str) -> dict:
+    tx = json.loads((FX / "tx" / name).read_text())
+    return tx.get("result", tx)
+
+
+def test_the_decoder_finds_curve_buys_of_the_size_asked_and_social_fee_claims_in_real_transactions():
+    big = _json("p47F46m6QWEXaYaxxio7qi9hUTJu5bzfZfNKq1EtPJm4W7BfjqmCnFfvza8stqoKuMfx9WvHeB9gCJ7Gw14R57r.json")
+    (t,) = TL.decode_triggers(big, min_sol=1.0)
+    assert t["kind"] == "buy" and t["sol"] == pytest.approx(10.0, abs=1e-6) and t["mint"].startswith("5oVZ7o")
+    assert t["user"] and t["sig"] == big["transaction"]["signatures"][0]
+    assert TL.decode_triggers(big, min_sol=20.0) == []
+    launch = _json("2kHVrerhDjPoLqyUBDyZyq1mTzsAMPjRP1VEYrkxVppVKTr4ee45jV2mam67aZr82nhS6riVRFEP8BkcBDfR7XjZ.json")
+    sizes = sorted(round(t["sol"], 4) for t in TL.decode_triggers(launch, min_sol=1.0))
+    assert sizes == [1.3158, 1.7156]  # a create with two bundled buys of 1 SOL or more
+    sale = _json("1R1aCFeCLedh6W6bUHK5yVJe2oU1UCiNgFLPeCyUvhUtnKK9kXxXiLwNHHjVNwHQpE3JdwjGN4NNU2RJzp2imAr.json")
+    assert TL.decode_triggers(sale, min_sol=0.0001) == []  # a sale is no trigger
+    pda, user = key("a social fee address"), key("the claiming account")
+    (c,) = TL.decode_triggers({**claim("c1", user, pda, sol=0.8), "slot": 9}, min_sol=1.0)
+    assert c["kind"] == "claim" and c["user"] == user and c["pda"] == pda and c["sol"] == pytest.approx(0.8)
+
+
+def test_the_logger_reads_a_real_buy_and_a_claim_in_the_form_the_stream_sends_them():
+    """The default decoder end to end: the cheap look, then pump.fun's own event for the buy and the balances for the
+    claim's SOL (the stream's form of a transaction reaches the RPC's shape without its balances unless the logger
+    adds them). A buy under the size asked is no trigger."""
+    rows = []
+    probe = TL.TriggerProbe(min_sol=5.0, emit=rows.append)
+    big = _pb_from_json(_json("p47F46m6QWEXaYaxxio7qi9hUTJu5bzfZfNKq1EtPJm4W7BfjqmCnFfvza8stqoKuMfx9WvHeB9gCJ7Gw14R57r.json"),
+                        700, 4)  # fmt: skip
+    # a buy of 0.26 SOL
+    small = _pb_from_json(_json("22T8QzXSMm3BkVtoWqjYGGo4fkGUnEVgUJH7Ejg1HBqZRaPj7TboB9WHrUe4xgP3b1KKXyJaodGNs6mz4EduVrZ4.json"),
+                          700, 6)  # fmt: skip
+    pda, user = key("another social fee address"), key("another claiming account")
+    paid = _pb_from_json(claim("c2", user, pda, sol=0.8), 700, 9)
+    for update, at in [(_slot(700, FIRST_SHRED), 0.0), (big, 0.05), (small, 0.06), (paid, 0.07),
+                       (_slot(701, FIRST_SHRED), 0.2), (_slot(700, CONFIRMED), 0.5)]:  # fmt: skip
+        probe.feed(update, at)
+    buy, got = rows
+    assert buy["kind"] == "buy" and buy["sol"] == pytest.approx(10.0) and buy["user"].startswith("8GRAF")
+    assert buy["index"] == 4 and buy["mint"].startswith("5oVZ7o") and buy["ms_left"] == pytest.approx(150.0)
+    assert got["kind"] == "claim" and got["sol"] == pytest.approx(0.8) and got["pda"] == pda and got["user"] == user
+    assert got["behind"] is None  # a claim names no coin: what stood behind it is not this logger's to say
+
+
+def test_each_trigger_is_timed_against_its_own_slot_and_the_places_behind_it_in_that_block_are_counted():
+    """Slot 100: its first shred reaches us at 0.00 s; the leader's 2 SOL buy at 0.15 s (index 10); a follower's
+    buy of the same coin behind it at 0.21 s (index 12), a trade of another coin (index 11) and the leader's own next
+    transaction (index 13: no follower); slot 101's first shred at 0.40 s (the leader has moved on: 250 ms were left);
+    slot 100 complete at 0.42 s. Slot 101: a buy at 0.85 s, after slot 102's first shred at 0.80 s: too late for its
+    own block. Rows are written once their slot is confirmed."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(100, 10): [_buy(LEADER, COIN, 2.0)],
+                                             (101, 3): [_buy(STRANGER, OTHER_COIN, 1.5)]}),
+                            wallets={LEADER}, emit=rows.append)  # fmt: skip
+    trigger = _tx(100, 10, [LEADER, COIN, PUMP_PROGRAM])
+    trigger.created_at.FromMicroseconds(1_800_000_000_146_000)  # the stream's own stamp, 4 ms before ours
+    for update, at in [(_slot(100, FIRST_SHRED), 0.0), (trigger, 0.15),
+                       (_tx(100, 11, [STRANGER, OTHER_COIN, PUMP_PROGRAM]), 0.18),
+                       (_tx(100, 12, [FOLLOWER, COIN, PUMP_PROGRAM]), 0.21), (_tx(100, 13, [LEADER, COIN]), 0.22),
+                       (_slot(101, FIRST_SHRED), 0.40), (_slot(100, COMPLETED), 0.42), (_meta(100, 1500), 0.50),
+                       (_slot(102, FIRST_SHRED), 0.80), (_tx(101, 3, [STRANGER, OTHER_COIN, PUMP_PROGRAM]), 0.85),
+                       (_slot(101, COMPLETED), 0.86), (_slot(100, CONFIRMED), 1.20),
+                       (_slot(101, CONFIRMED), 1.60)]:  # fmt: skip
+        probe.feed(update, at, wall=1_800_000_000.0 + at)
+    first, second = rows
+    assert first["slot"] == 100 and first["index"] == 10 and first["user"] == LEADER and first["listed"] is True
+    assert first["ms_after_first_shred"] == pytest.approx(150.0)
+    assert first["ms_left"] == pytest.approx(250.0)  # to the next slot's first shred
+    assert first["ms_before_completed"] == pytest.approx(270.0)
+    assert first["behind"] == 1 and first["behind_signers"] == 1 and first["block_txs"] == 1500
+    assert first["dead"] is False and first["wall"] == pytest.approx(1_800_000_000.15)
+    assert first["sent_at"] == pytest.approx(1_800_000_000.146)
+    assert first["sig"] == b58encode(bytes([100, 10]) * 32)  # the fake decoder named none: the transaction's own
+    assert second["slot"] == 101 and second["listed"] is False and second["ms_left"] == pytest.approx(-50.0)
+    assert second["behind"] == 0
+    out = probe.summary(margin_ms=50.0)
+    assert out["buys"]["n"] == 2 and out["listed_buys"]["n"] == 1
+    assert out["buys"]["left_over_ms"]["0"] == 0.5 and out["buys"]["left_over_ms"]["200"] == 0.5
+    assert out["listed_buys"]["left_over_ms"]["50"] == 1.0
+    assert out["verdict"] == {"basis": "listed_buys", "margin_ms": 50.0, "n": 1, "share_in_time": 1.0,
+                              "go": True}  # fmt: skip
+
+
+def test_a_trigger_on_a_dead_fork_is_written_but_never_counted_and_a_skipped_slot_does_not_stop_the_clock():
+    """A processed transaction can sit on a fork that dies: it never landed, so it is no trigger anyone could follow.
+    A slot with no block (skipped) sends no first shred: the time left runs to the next slot that does."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(200, 1): [_buy(STRANGER, COIN, 1.0)],
+                                             (203, 7): [_buy(STRANGER, COIN, 1.0)]}), emit=rows.append)  # fmt: skip
+    for update, at in [(_slot(200, FIRST_SHRED), 0.0), (_tx(200, 1, [STRANGER, COIN]), 0.10), (_slot(200, DEAD), 0.5),
+                       (_slot(203, FIRST_SHRED), 1.0), (_tx(203, 7, [STRANGER, COIN]), 1.30),
+                       (_slot(205, FIRST_SHRED), 1.80), (_slot(203, CONFIRMED), 2.4)]:  # fmt: skip
+        probe.feed(update, at)
+    dead, late = rows
+    assert dead["dead"] is True and late["dead"] is False
+    assert late["ms_left"] == pytest.approx(500.0)  # slot 204 was skipped: to slot 205's first shred
+    out = probe.summary(margin_ms=50.0)
+    assert out["buys"]["n"] == 1 and out["dead_triggers"] == 1
+    assert out["verdict"]["basis"] == "buys" and out["verdict"]["go"] is True  # no wallet list: every buy counts
+
+
+def test_a_trigger_waits_for_the_next_first_shred_and_one_that_never_settles_is_written_unresolved():
+    """A slot can be confirmed before the next slot's first shred reaches us: its trigger waits for it. A slot never
+    confirmed nor dead while the logger listens is written unresolved once it falls out of the slots the logger keeps
+    (and its data dropped: a day's run must not grow), and at the end of a run a confirmed slot still waiting is
+    written as landed without its time left. A transaction the decoder fails on is counted, never fatal."""
+    rows = []
+    far = 601 + TL.KEEP_SLOTS + TL.PRUNE_EVERY
+    found = {(600, 1): [_buy(STRANGER, COIN, 1.0)], (601, 1): [_buy(STRANGER, COIN, 1.0)],
+             (far + 1, 1): [_buy(STRANGER, COIN, 1.0)]}  # fmt: skip
+
+    def decode(info, slot):
+        if slot == 602:
+            raise ValueError("an instruction the decoder cannot read")
+        return found.get((slot, int(info.index)), [])
+
+    probe = TL.TriggerProbe(decode=decode, emit=rows.append)
+    for update, at in [(_slot(600, FIRST_SHRED), 0.0), (_tx(600, 1, [STRANGER, COIN]), 0.05),
+                       (_slot(600, CONFIRMED), 0.1)]:  # fmt: skip
+        probe.feed(update, at)
+    assert rows == []  # confirmed, but the time left is not known yet
+    for update, at in [(_slot(601, FIRST_SHRED), 0.2), (_tx(601, 1, [STRANGER, COIN]), 0.25),
+                       (_tx(602, 0, [STRANGER, COIN]), 0.4), (_slot(far, FIRST_SHRED), 100.0),
+                       (_tx(far + 1, 1, [STRANGER, COIN]), 100.3), (_slot(far + 1, CONFIRMED), 100.5)]:  # fmt: skip
+        probe.feed(update, at)
+    probe.flush()
+    landed, lost, last = rows
+    assert landed["slot"] == 600 and landed["dead"] is False and landed["ms_left"] == pytest.approx(150.0)
+    assert lost["slot"] == 601 and lost["dead"] is None
+    assert last["slot"] == far + 1 and last["dead"] is False and last["ms_left"] is None
+    assert 600 not in probe.txs and 601 not in probe.first_shred
+    out = probe.summary()
+    assert out["unresolved"] == 1 and out["decode_errors"] == 1 and out["buys"]["n"] == 2
+    assert out["verdict"]["n"] == 1  # the trigger without its time left counts as landed, not as timed
+
+
+def test_a_confirmed_trigger_still_waiting_when_its_slot_is_dropped_is_written_landed_without_its_time_left():
+    """A confirmed slot landed, whether or not the next first shred came before the logger dropped it: it is written
+    as landed with its time left unknown, never as unresolved (that is for a slot that never settled)."""
+    rows = []
+    far = 700 + TL.KEEP_SLOTS + TL.PRUNE_EVERY
+    probe = TL.TriggerProbe(decode=_decoder({(700, 1): [_buy(STRANGER, COIN, 1.0)]}), emit=rows.append)
+    for update, at in [(_slot(700, FIRST_SHRED), 0.0), (_tx(700, 1, [STRANGER, COIN]), 0.05),
+                       (_slot(700, CONFIRMED), 0.1), (_slot(far, CONFIRMED), 200.0)]:  # fmt: skip
+        probe.feed(update, at)
+    (row,) = rows
+    assert row["slot"] == 700 and row["dead"] is False and row["ms_left"] is None
+    assert probe.summary()["unresolved"] == 0 and 700 not in probe.waiting
+
+
+def test_the_verdict_says_stop_when_most_triggers_reach_us_with_less_than_the_margin_left():
+    """The speed test's stop rule: go only when at least half the triggers came with more than the margin left."""
+    rows = []
+    found = {(300, i): [_buy(LEADER, COIN, 1.0)] for i in range(3)} | {(302, 0): [_buy(LEADER, COIN, 1.0)]}
+    probe = TL.TriggerProbe(decode=_decoder(found), emit=rows.append)
+    feed = [(_slot(300, FIRST_SHRED), 0.0)]
+    feed += [(_tx(300, i, [LEADER, COIN]), t) for i, t in enumerate((0.30, 0.37, 0.39))]
+    feed += [(_slot(301, FIRST_SHRED), 0.40), (_slot(300, CONFIRMED), 1.0)]
+    for update, at in feed:
+        probe.feed(update, at)
+    out = probe.summary(margin_ms=50.0)
+    assert [round(r["ms_left"]) for r in rows] == [100, 30, 10]
+    assert out["verdict"]["share_in_time"] == pytest.approx(1 / 3) and out["verdict"]["go"] is False
+    for update, at in [(_slot(302, FIRST_SHRED), 2.0), (_tx(302, 0, [LEADER, COIN]), 2.1),
+                       (_slot(303, FIRST_SHRED), 2.2), (_slot(302, CONFIRMED), 2.5)]:  # fmt: skip
+        probe.feed(update, at)
+    out = probe.summary(margin_ms=50.0)
+    assert out["verdict"]["share_in_time"] == 0.5 and out["verdict"]["go"] is True  # exactly half: go
+
+
+def test_the_run_reconnects_after_a_drop_writes_every_row_and_ends_on_time(tmp_path):
+    """A day-long run outlives single streams: a drop is counted and the stream is opened again; every finished
+    trigger is a line in the rows file, and the summary is rewritten as the run goes and once at its end."""
+    opened = []
+
+    def subscribe(request):
+        opened.append(request)
+        n = len(opened)
+
+        async def updates():
+            if n == 1:
+                yield _slot(400, FIRST_SHRED), 0.0
+                yield _tx(400, 2, [LEADER, COIN]), 0.1
+                yield _slot(401, FIRST_SHRED), 0.4
+                yield _slot(400, CONFIRMED), 1.0
+                raise RuntimeError("stream reset by peer")
+            yield _slot(500, FIRST_SHRED), 2.0
+            yield _tx(500, 4, [LEADER, COIN]), 2.1
+            yield _slot(501, FIRST_SHRED), 2.4
+            yield _slot(500, CONFIRMED), 3.0
+            yield _slot(502, FIRST_SHRED), 9.0  # past the run's end
+
+        return updates()
+
+    rows_path = tmp_path / "speed.jsonl"
+    # the stamps above are on the run's clock: it reads 0.0 when the run starts
+    out = asyncio.run(TL.run(secs=5.0, rows_path=rows_path, min_sol=1.0, wallets=None, margin_ms=50.0,
+                             subscribe=subscribe, decode=_decoder({(400, 2): [_buy(LEADER, COIN, 1.0)],
+                                                                   (500, 4): [_buy(LEADER, COIN, 1.0)]}),
+                             retry_secs=0.0, clock=lambda: 0.0))  # fmt: skip
+    assert len(opened) == 2 and out["reconnects"] == 1 and "stream reset by peer" in out["errors"][0]
+    lines = [json.loads(x) for x in rows_path.read_text().splitlines()]
+    assert [r["slot"] for r in lines] == [400, 500]
+    assert json.loads(Path(str(rows_path) + ".summary.json").read_text())["buys"]["n"] == 2
+    assert out["buys"]["n"] == 2 and out["verdict"]["go"] is True
+    assert out["first_shreds"] == 5  # slots 400, 401, 500, 501 and 502
+
+
+def test_a_run_stops_after_five_minutes_when_the_feed_sends_no_first_shreds(tmp_path):
+    """The time left is measured to the next slot's first shred, which comes only if the feed sends the steps inside a
+    slot (interslot updates). A feed that does not would leave every trigger untimed for a whole day: the run stops
+    after five minutes with an error that says so."""
+    opened = []
+
+    def subscribe(request):
+        opened.append(request)
+        n = len(opened)
+
+        async def updates():
+            if n == 1:
+                for s in range(400):  # a slot's status each second, never a first shred
+                    yield _slot(1000 + s, CONFIRMED), float(s)
+                return
+            yield _slot(5000, CONFIRMED), 86_400.0  # a run without the guard ends here: it fails, it does not hang
+
+        return updates()
+
+    out = asyncio.run(TL.run(secs=86_400.0, rows_path=tmp_path / "speed.jsonl", subscribe=subscribe,
+                             decode=_decoder({}), retry_secs=0.0, clock=lambda: 0.0))  # fmt: skip
+    assert out["first_shreds"] == 0 and out["secs"] == pytest.approx(TL.NO_FIRST_SHRED_SECS)
+    assert "first shred" in out["errors"][-1] and len(opened) == 1
+
+
+def test_a_run_the_feed_gives_nothing_stops_after_five_minutes_and_keeps_the_feeds_error(tmp_path):
+    """A stream refused at every try (a wrong key, say) sends no update at all: the run stops after five minutes too,
+    with the stream's own error kept, instead of retrying all day without a summary."""
+    ticks = iter(range(0, 10**6, 100))  # the run's clock: 100 s further at each look
+
+    def subscribe(request):
+        async def updates():
+            raise RuntimeError("unauthenticated: the key was refused")
+            yield  # an async generator, like the real stream
+
+        return updates()
+
+    out = asyncio.run(TL.run(secs=86_400.0, rows_path=tmp_path / "speed.jsonl", subscribe=subscribe, retry_secs=0.0,
+                             clock=lambda: float(next(ticks))))  # fmt: skip
+    assert out["reconnects"] == 2 and out["secs"] == pytest.approx(300.0)
+    assert "unauthenticated" in out["errors"][0] and "first shred" in out["errors"][-1]
+
+
+def test_doctor_runs_the_speed_log_only_when_asked_with_the_wallet_list_and_the_margin(tmp_path, capsys, monkeypatch):
+    from snipetech.cli import main
+
+    seen = {}
+
+    async def run(**kw):
+        seen.update(kw)
+        return {"buys": {"n": 0}, "verdict": None}
+
+    monkeypatch.setattr(TL, "run", run)
+    wallets = tmp_path / "leaders.txt"
+    wallets.write_text(f"{LEADER}\n\n{FOLLOWER}\n")
+    assert main(["--db", str(tmp_path / "t.db"), "doctor", "--trigger-latency", "86400", "--min-sol", "1",
+                 "--wallets", str(wallets), "--margin-ms", "80"]) == 0  # fmt: skip
+    assert json.loads(capsys.readouterr().out) == {"buys": {"n": 0}, "verdict": None}
+    assert seen["secs"] == 86400.0 and seen["min_sol"] == 1.0 and seen["margin_ms"] == 80.0
+    assert seen["wallets"] == {LEADER, FOLLOWER}
+    assert seen["rows_path"].parent == tmp_path / "jobs" and seen["rows_path"].name.startswith("trigger-latency-")
