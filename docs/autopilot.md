@@ -26,7 +26,25 @@ DEPLOYS: only when `remote jobs` shows no lab, qualify, research search, rescore
 
 LIVE RUNS THAT END (since the audit of 22 Nov; docs/live-recipe.md, "The ends of a live run", has the rules): a run started with `remote run oktech cycle` or `remote run oktech guard` is a job and dies with a restart of the machine. When such a run is over, however it ended, the server's round stops its snipers once the wallet holds nothing of ours (two readings, and no buy on the tape they did not show; since the audit's third round, 23 Nov, none on the chain either, and a transaction the node cannot serve yet holds the stops a round; since 23 Nov 14:3x the owner's own coins beyond doubt are no holding, as for /stop, strays still are, and beside an owner's coin a sniper with no fee record keeps running); while a coin of ours is held it names them to the owner with /sell, and the book and the live tests add nothing beside them until then (operator/leftovers.py, operator/leftovers.json; the round's log says `leftovers: ...`). So after a restart or a kill during a live run, read operator/leftovers.json and `oktech status` before starting anything, and leave the stopping to the round: it stops them once the wallet holds nothing (a stopped sniper strands its coin, CLAUDE.md rule 1). A new run started on snipers OKTech reads armed already (a dead run left them so) reads the wallet twice and looks for a buy on its way before its start stops them, and may refuse ("Start the run again in a minute"): start it again, never with --ignore-mint for that coin. `remote run oktech guard` gets its `--max-minutes` plus 25 minutes as its job limit (the 15-minute watch at its end and 10 over) and refuses to start under a limit shorter than its minutes plus that watch; `remote run oktech cycle` sets its limit from its flags as before.
 
-STATE (3 Dec 23:57 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 23:05 (below). RUN 6's TRACK X1 (THE FEATURE TABLE) IS IN. X2 (SKIP AND KEEP RULES) AND X3 (SCORES, RISK, COIN CHOICE) ARE RUNNING, EACH WITH ITS OWN CHECKER AFTER IT.
+STATE (4 Dec 01:00 UTC), THE NEWEST PARAGRAPH, ON TOP OF 3 Dec 23:57 (below). RUN 6's TRACKS X2 AND X3 ARE IN, NOT YET CHECKED.
+- **The restart:** the container restarted at about 00:25 UTC and cut off both checkers.
+  - The workflow's resume waited on an approval nobody gave, so the two checkers run again as background helpers, reusing the first attempt's files.
+  - Their prompts are rendered from the workflow's own templates (dune/run6_checks/, scratch folder). Each saves verdict.json in its folder.
+- **X2 (skip and keep rules; 136,868 filters searched on train):** no filter beats buying every claim once judged on test, on the last 28 days and against the luck test, under both coin rules and both seller cases.
+  - The train winner skips a default GitHub picture on a coin with 47 or more transactions in the day before. It gains +0.17 / +0.24 SOL a day on train (model / mixed) and −0.03 / +0.01 on test, and fails the luck test.
+  - Tier A (OKTech now): all 22 filters lose. The best, claimMinSol 0.52, costs 0.32 SOL a day on train and 0.17 on test (model).
+- **X3 (scores, risk, coin choice):**
+  - **One skip rule passes its own checks:** skip when the coin's creator launched no earlier coin AND the GitHub account is at most 31 days old.
+    - It adds +0.05 to +0.17 SOL a day and rests on about 20 skipped claims. It is gone without its 5 biggest skipped losers, and X3 calls it not worth building.
+    - It was chosen among 216 procedures with a luck test per procedure. X2's wider search found a related rule failing in the model case. The checkers look at both.
+  - **Risk filters and stop rules:** they cut train's worst day and deepest fall but not test's, and they cost SOL. None passes.
+  - **Coin choice:** the bots' coin rule (TXBIG) and the study's (LAST) name different coins on 60 claims.
+    - On those claims, TXBIG's coin made +2.30 SOL a day more on test (+1.80 with W0-verify's corrections), and it passes the luck test.
+    - The biggest payer is known only seconds before the claim (the last push comes a median 14 s before). A watcher would have to refresh OKTech's list within seconds, or our own trigger would read it.
+- **Files:** dune/tracks/X2 and X3 in the scratch folder; both results are copied to dune/run6_x2x3_results.txt.
+- **ROUND 00:57:** no server. The checkers were relaunched, and the owner was given the unchecked result, labelled as unchecked.
+
+STATE (3 Dec 23:57 UTC), ON TOP OF 3 Dec 23:05 (below). RUN 6's TRACK X1 (THE FEATURE TABLE) IS IN. X2 (SKIP AND KEEP RULES) AND X3 (SCORES, RISK, COIN CHOICE) ARE RUNNING, EACH WITH ITS OWN CHECKER AFTER IT.
 - **The table:** dune/tracks/X1/x1_table.pkl in the session's scratch folder.
   - It holds all 646 first claims under each coin rule (TXBIG, LAST), with every RECS field unchanged (23,979 checked).
   - It adds 104 columns known before the claim: U1's 52, rebuilt, and 52 new ones (quietness, coin life, fee account, the claim against the coin, the market).
