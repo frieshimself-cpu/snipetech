@@ -520,6 +520,11 @@ alone, in both periods. Famous developers (1,000+ followers or a 1,000-star repo
 (+22 % a trade against +28 %). The "by GitHub user" narrowing is not needed: "Snipe Everything", "First Claim Only",
 `claimMinSol` 0.4.
 
+**The landing test as it stands (4 Dec ~05:15 UTC).** The settings in the paragraphs above are its earlier versions
+(a 5 s or 10 s sale, one tip). docs/live-recipe.md, "The claim landing test at 0.1 SOL", holds the test: 0.1 SOL a
+buy, `claimMinSol` 0.4, 20 % slippage, sold 20 s after the buy, priority 0.001, the tip 0.05 for the first 10 buys
+and OKTech's minimum 0.002 for the next 10, read with `snipetech claims check --arm`. It waits for the owner's yes.
+
 ### (f) Dev-wallet snipes with the dev filters
 
 | field | value | state |
@@ -707,6 +712,12 @@ Why the coin matters:
 37. What does `claimMinSol` compare: the SOL the claim takes (fees pushed inside the claim transaction included) or the
     fee account's balance before it? And does "First Claim Only" check the account's whole history on chain, or only
     the claims the sniper has seen since it started?
+38. Which way does ClaimSniper send its buy: a Jito bundle, a relay (which one), plain RPC, or several at once on a
+    durable nonce? The claim bot's fastest buys are its Jito bundles with almost no priority fee: first after the claim
+    in 15 of 15, about 15 ms after it, against about 22 ms through relays and 24 ms with a priority fee only (research
+    run 7, track Y1, 4 Dec).
+39. Is it `tipAmount` or `priorityFee` that moves ClaimSniper's buy earlier, does it honour `computeUnits`, and does a
+    tip ever buy the place ahead of a buyer that reached the leader first?
 
 **Feature request (4 Dec ~03:10 UTC; the owner: "I can get the oktech owner to add that in").** The owner passes it to
 OKTech's owner. With it, ClaimSniper picks the claim bots' coin by itself, and no watcher or trigger of ours is needed.
@@ -728,7 +739,7 @@ The same message asks:
 fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviously" / "a higher tip moves it earlier".
 - **Our reading:**
   - ClaimSniper reacts to the claim transaction. Its buy lands after the claim, in the race the claim bots run.
-  - Its place in the block moves with `tipAmount` (open question 4, below: the tip, by his word).
+  - Its place in the block moves with `tipAmount` (open question 4, below: the tip, by their word).
   - "yes obviously" most likely answers the tip question; it may be a yes to the coin rule. The follow-up asks.
 - **Our own record says otherwise in part.** November's copies paid 20 times the fee and landed no earlier, and 13 tipped
   buys were never first (docs/roadmap.md). Both fit if the tip orders only the buys that reach the block's leader at the
@@ -739,12 +750,20 @@ fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviousl
   get into the same block as the claim, or the block after? Roughly how many ms behind the claim? The claim bots get in
   the same block, about 50 transactions behind the claim. What tip would you use to get in ahead of them? And you'll add
   the coin rule for fee accounts shared by several coins?"
-- **What it changes:** the 0.1 SOL landing test's tip is set from research run 7. Run 7 reads from the chain what the
-  claim bots and the first buyers behind each claim pay, and whether paying more put a buy earlier (scratch folder,
-  dune/tracks/Y1 and Y2).
+- **What it changes (research run 7, 4 Dec ~05:00 UTC; tracks Y1 and Y2, Y1's checker running):** on the chain, pay
+  barely orders a claim's block. The claim bots pay a median 0.32 SOL a buy, but neighbouring transactions are in fee
+  order only 53.6 % of the time, the same bot paying more lands no earlier, and the claim bot's fastest buys are Jito
+  bundles with almost no priority fee (question 38). Our own copies landed in the leader's block on 65 to 86 % of
+  buys with a median 1 to 2 buyers ahead at every bid from 0.003 to 0.3 SOL (Y2). So the 0.1 SOL landing test runs
+  two tips, 0.05 for its first 10 buys and OKTech's minimum for the next 10, and reads whether the tip moves
+  OKTech's place (docs/live-recipe.md, "The two tips").
+- **A second follow-up for the owner to send (4 Dec ~05:15 UTC):** "Thanks. Two more: does ClaimSniper send its buy
+  as a Jito bundle, through relays (which ones?), or plain? The claim bots' fastest buys are Jito bundles. And is it
+  the tip or the priority fee that moves your buy earlier?"
 
 Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
-ClaimSniper the right coin, and 36 to 37 how often it can change the list.** **The 22 Nov plan's six, in its order: 6 (the signer check),
+ClaimSniper the right coin, 36 to 37 how often it can change the list, and 38 to 39 where its speed comes from (the
+way it sends, the tip or the priority fee).** **The 22 Nov plan's six, in its order: 6 (the signer check),
 20, 10, 21, 22, and 9 with 23.** The smoke tests of 23 Nov add 24 to 26, and the 0.2 SOL test 27 to 29 and 31: each costs a live run copies, shots or exits today. Question 30 decides whether the place right behind the big wallets can be ours at all.
 The rest can wait a day.
 

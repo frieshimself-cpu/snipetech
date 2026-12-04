@@ -1297,6 +1297,60 @@ in dune/tracks/X0 – X3, X2-verify and X3-verify.
   - the owner's yes for the 0.1 SOL landing test;
   - T2's market gate, set again on the complete list.
 
+## The tip, and where ClaimSniper will land (research run 7, 4 Dec early morning; OKTech's owner: "a higher tip moves it earlier")
+
+Two tracks, each with a checker. Y1 read the chain; Y2 read our own records of OKTech's copies. Y1's checker is still
+running: a number it changes is corrected here in the same words.
+
+**What the claim race pays (Y1).** The 319 first social-fee claims of 0.4 SOL+ from 1 September to 3 December, each
+claim's block and the next two, every buy of the claim's coin (1,144 buys, landed and failed; the public node; no Dune
+credit).
+- A claim bot's landed buy pays a median 0.32 SOL of priority fee and tip (10 % of them under 0.22, 10 % over 1.50; 122
+  buys). The claim bot 8GRAFGxf… pays a median 0.42. That is about 100 times OKTech's minimum, and it has not come down
+  (0.32, 0.28, 0.42 and 0.42 SOL from September to December).
+- They pay through several doors at once: Jito bundles, Nozomi, Helius Sender, Astralane and services the repo does not
+  list. All 122 of their landed buys used a durable nonce, which lets one buy go out through several doors and land once.
+- A claim bot was the first buyer after the claim in 120 of the 195 claims anyone bought within three blocks.
+
+**Does paying more put a buy first? Mostly not; arriving first does.**
+- In the crowd, the bigger payer landed first in 66 % of pairs of buys. But the fastest bots are also the biggest
+  payers, and five checks point at arrival instead:
+  - the leader barely sorts its block by fee: neighbouring transactions are in fee order 53.6 % of the time, where 50 %
+    is no order at all;
+  - the same bot paying more does not land earlier (8GRAFGxf…: no link between its fee per compute unit and its
+    milliseconds after the claim);
+  - of the 22 buys that landed ahead of 8GRAFGxf…, 14 paid less or the same;
+  - the top payers that were not first had arrived late: 14 of 20 failed because someone had already bought;
+  - the claim bot's fastest buys are its Jito bundles with almost no priority fee: first after the claim in 15 of 15,
+    a median 14.9 ms after it, against 21.9 ms through relays and 24.4 ms with a priority fee only.
+- Buys that paid at most 0.0035 SOL and reached the claim's block sat a median 52.9 ms after the claim (10 % of them
+  within 15.0 ms, 10 % later than 130.4 ms). Half the buys under 0.01 SOL failed (58 of 117), 52 of them on slippage: a
+  claim bot's 20 SOL buy had moved the price first.
+- If pay did decide the order, being right behind the claim bots would have cost nothing in half the claims and 0.11 SOL
+  in three quarters; being ahead of them 0.42 SOL a buy in half the claims and 0.72 in three quarters (0.97 to 1.66 SOL a
+  day for the 10 SOL plan, 15 to 25 % of its +6.6).
+
+**What our own OKTech copies say (Y2, checked).** Copies landed in the leader's own block on 65 to 86 % of buys, with a
+median of 1 to 2 buyers ahead, at every bid tried from 0.003 to 0.3 SOL. No clean case of a higher tip landing earlier
+exists: "20 times the fee" (6 Nov) was 13 times the whole bid, on quiet wallets, with arms of 9 and 4 never paired, and
+"13 tipped buys were never first" counted only the very next place. If ClaimSniper reacts like the copy sniper, it lands
+in the claim's block on most claims, about 23 to 205 ms after the claim (the checker's correction of 19 to 149 ms: a
+place in the block is 0.64 to 0.74 ms, not 0.5), keeping about 34 to 60 % of the front's value: "go", seldom "full
+value". In November a claim's block had a median of only 115 transactions after the claim, so a buy 130 places back
+misses the claim's block on about half of claims.
+
+**What it changed.**
+- The 0.1 SOL landing test runs two tips: 0.05 (the plan's own) for its first 10 buys, OKTech's minimum 0.002 for the next
+  10; the outcomes and what each one means were written before the start (docs/live-recipe.md, "The two tips").
+- `snipetech claims check` now records each buy's priority fee, compute units, tip and relay (and whether the landed copy
+  carried the tip at all), the slot's leader, SOL sent to accounts no relay list names, and the claim bot's own bid. It
+  says on how many claims a bot bought at all, apart from T2's count, grades each arm of a test on its own, and sets
+  each against the first by the repo's tip rule (`--arm "<UTC>=<name>"`).
+- Two questions went to OKTech (38 and 39 in docs/oktech-playbook.md): which way ClaimSniper sends its buy, and whether
+  the tip or the priority fee moves it.
+- Not taken: Y1's advice to widen the test's slippage so a buy behind a 20 SOL bot fills. A refused buy still has a
+  place, which is all the test measures, and the plan refuses a buy behind a 20 % rise by design.
+
 ## Limits
 
 - 48 first claims in 14 days (about 3 a day); minute candles are coarse; GeckoTerminal refuses minute candles older than

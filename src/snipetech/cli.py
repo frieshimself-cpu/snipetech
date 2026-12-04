@@ -1922,6 +1922,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--wallet", help="check: the test sniper's wallet (default: the operator's wallet in the config)")
     sp.add_argument("--since", metavar="UTC", help="check: from this time, UTC (2026-12-03 12:00)")
     sp.add_argument("--until", metavar="UTC", help="check: to this time, UTC (default: now)")
+    sp.add_argument("--arm", action="append", default=[], metavar="UTC=NAME",
+                    help="check, a test of two tips: from this time on, buys are in the arm NAME (once per switch, "
+                         "'2026-12-05 00:00=tip 0.05'); each arm is graded on its own and set against the first")  # fmt: skip
     sp.add_argument("--plan", help="a named plan (`snipetech claims plans`)")
     sp.add_argument("--claims", metavar="FILE", help="score: a snipetech-claims-1 file (.json or .json.gz)")
     sp.add_argument("--landing", choices=["claim-block", "next-block-first"],
@@ -3529,6 +3532,16 @@ def _claims_check(args, cfg: Config) -> int:
         print("check needs --since (and --wallet, or the operator's wallet in the config)", file=sys.stderr)
         return 2
     since, until = _utc_ts(args.since), (_utc_ts(args.until) if args.until else None)
+    schedule = []
+    for text in args.arm or []:
+        when, _eq, name = text.partition("=")
+        try:
+            schedule.append((_utc_ts(when), name.strip()))
+        except ValueError:
+            name = ""
+        if not name.strip():
+            print(f"--arm {text!r}: give a UTC time and the arm's name, '2026-12-05 00:00=tip 0.05'", file=sys.stderr)
+            return 2
 
     async def go():
         rpc = SolanaRpc.from_config(cfg)
@@ -3539,11 +3552,19 @@ def _claims_check(args, cfg: Config) -> int:
 
     rows = asyncio.run(go())
     verdict = LC.grade_rows(rows)
+    arms = None
+    if schedule:
+        rows = LC.assign_arms(rows, schedule)
+        arms = LC.grade_arms(rows, [name for _t, name in schedule])
     if args.json:
         out = {"wallet": wallet, "since": since, "until": until, "rows": rows, "grade": verdict}
+        if arms is not None:
+            out["arms"] = arms
         print(json.dumps(out, default=str))
     else:
         print(LC.render(rows, verdict))
+        if arms is not None:
+            print(LC.render_arms(arms))
     return 0
 
 

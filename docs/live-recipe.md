@@ -4,14 +4,15 @@ The log of every live test, newest first: each entry's fills are live, with the 
 paid; paper numbers in an entry name their lab and landing. (Until 22 Nov this head, written on 5 Nov, said every
 number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
-## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers, its expectation and value shares 13:50 UTC after research run 2; WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
+## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers, its expectation and value shares 13:50 UTC after research run 2, two tips (0.05, then 0.002) 4 Dec 05:15 UTC after research run 7; WAITS FOR THE OWNER'S YES (asked ~11:38 UTC); made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov)
 
 **Under which yes.** The standing yes of 12 Nov covers it (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from
 the sniper wallet, written here before and after). The owner's yes for this step is still asked, because nothing has run
 since the server went on 26 Nov and the sniper is made by hand. The owner asked at ~11:30 UTC: "Also you reckon we can
 get it started today?"
 
-**What it tests.** Where OKTech's ClaimSniper lands after a first social fee claim, in milliseconds after the claim. The
+**What it tests.** Where OKTech's ClaimSniper lands after a first social fee claim, in milliseconds after the claim,
+and, in two arms of 10 buys, whether OKTech's tip moves that place ("The two tips", below). The
 first-claim plans (docs/research/2026-12-02-first-social-fee-claims.md; research track T1 of 3 Dec and its checker, and
 research run 2's corrected model) make most of their money in the first 15 to 25 ms after the claim, and keep about a
 third anywhere in the claim's own block. The claim bot `8GRAFGxf…` lands a median 25 ms after the claim over its 115
@@ -26,25 +27,31 @@ errors run 2 found. Its SOL result proves nothing.
 - "Snipe Everything" on, "First Claim Only" on; GitHub users, coins and wallet claims empty; minimum claim 0.4 SOL.
 - 0.1 SOL a buy; slippage 20 %; maximum market cap empty or 10,000,000 (it caps our own average fill at OKTech's SOL
   price, which has been $200 against the real ~$64: never set it low).
-- Priority 0.001 + tip 0.002 SOL a buy (OKTech's minimums); preconfirmations on; pre-execution off (it applies to
-  launches only); speed mode on if the form shows it.
+- Priority 0.001 SOL a buy (OKTech's minimum); the tip in two arms (4 Dec, research run 7; below, "The two tips"):
+  0.05 SOL for the first 10 buys, then OKTech's minimum 0.002 for the next 10. Preconfirmations on; pre-execution off
+  (it applies to launches only); speed mode on if the form shows it.
 - Compute units 100,000 (our 86 buys of 20 Nov used 50,908 to 79,304; a leader ranks a send by fee per unit asked, so
   the same priority ranks 1.5 times higher than at OKTech's 150,000; whether ClaimSniper honours it is not yet seen);
   send count 1; seed account off; smart fees off.
 - Auto-sell on: 100 % 20 s after the buy, no take-profit, no stop-loss, trailing stop, dead exit or momentum hold. Sale
   tip 0.002, sale priority 0.001: OKTech sends a sale at the buy's priority when the sale's is set lower (46 of 47 sends
   since 8 Nov), so the 0.0001 printed before 12:40 was a cost never paid.
-- Single snipe on, total snipes 20, not 10: the buy that uses up OKTech's cap has been left unsold (2 of 4 on 5-6 Nov,
-  about 5 of 21 on 23 Nov), and refused sends use shots too.
+- Single snipe on, total snipes 20 for each arm, not 10: the buy that uses up OKTech's cap has been left unsold (2 of 4
+  on 5-6 Nov, about 5 of 21 on 23 Nov), and refused sends use shots too. The switch to the second tip: the tip edited
+  in place if OKTech's page allows it, else the sniper stopped once it holds nothing and made again at tip 0.002;
+  the switch's time (UTC) is written here when it is made.
 
-`snipetech claims oktech --plan landing-test` prints the same as API fields (`mode` claimsniper, `claimMinSol` 0.4,
-`buyAmount` 0.1, `totalSnipes` 20, `computeUnits` 100000, the 20 s timer, `sellPriorityFeeSol` 0.001); the two switches
-have no known API name. OKTech keeps 1.1 times the buy wrapped for PumpSwap coins. Cost: about 0.0075 SOL of OKTech fees
+`snipetech claims oktech --plan landing-test --tip 0.05` (then `--tip 0.002`) prints the same as API fields (`mode`
+claimsniper, `claimMinSol` 0.4, `buyAmount` 0.1, `totalSnipes` 20, `computeUnits` 100000, the 20 s timer,
+`sellPriorityFeeSol` 0.001); the two switches have no known API name. At the 0.05 tip a round trip costs about
+0.055 SOL of OKTech fees (the tip is paid only by the copy that lands, and not by a refused buy); the figures below
+are the 0.002 tip's. OKTech keeps 1.1 times the buy wrapped for PumpSwap coins. Cost: about 0.0075 SOL of OKTech fees
 a round trip (0.003 the buy; 0.0045 the sale: its tip, and its priority on the landed send and on about 1.47 failed
 duplicates) plus pump.fun's 1.25 % each way, about 10 % of a 0.1 SOL buy at a flat price; a refused buy about 0.001.
 
 **Stop rules.**
-- Stopped by hand after its 10th landed buy, once it holds nothing (the cap of 20 is a backstop, not the stop).
+- Each arm stopped by hand after its 10th buy that reached the chain, once it holds nothing (the cap of 20 is a
+  backstop, not the stop); the second arm is cut short if a size step starts (it needs the owner's yes).
 - A coin still held 60 s after its buy is sold by hand (an auto-sell that did not fire).
 - 2 SOL lost in a day (out of reach at 0.1 SOL a buy); the owner's word. A sniper is stopped only when it holds nothing.
 
@@ -68,17 +75,60 @@ verdict below.
 - Within 5 points of a mark: 10 more claims decide. More than 3 of the 10 at 3 s or later: find out why before any size.
 - Sizing up also needs 7 of the 10 in the claim's own block, ahead of the claim bot and let through by the 20 % limit
   (track T2's first condition, checked), plus the market and real-fill conditions in docs/roadmap.md.
-- If most land 25 to 100 ms (in the claim's block but mostly behind the bot): a second batch of 5 to 10 claims, the same
-  but tip 0.05 SOL (about +0.048 SOL a claim): whether a bid buys an earlier place. A buyer bidding above our 0.2 tip
-  was ahead of us in 3 of 8 copies on 21-22 Nov, so this is needed, not optional.
 - Corrected at 12:40 from the first version: "6 or more of the 10 within 25 ms is full value, within 60 ms is go". The
   6th-fastest buy ignores the fast landings that carry the money: the checker found that rule calls "go" for ten
   landings worth 23-28 % of the front and "fail" for ten worth 62-69 %.
+- Corrected 4 Dec ~05:15 UTC from "if most land 25 to 100 ms, a second batch at tip 0.05": the test now runs both tips
+  from the start ("The two tips", next).
+
+**The two tips (written 4 Dec ~05:15 UTC, before anything runs; research run 7).** OKTech's owner (4 Dec ~03:40 UTC): "a
+higher tip moves it earlier". The chain says pay barely orders a claim's block: the claim bots pay a median 0.32 SOL a
+buy, but the leader puts two neighbouring transactions in fee order only 53.6 % of the time (50 % is no order), the same
+bot paying more lands no earlier, and the claim bot's fastest buys are its Jito bundles with almost no priority fee
+(first after the claim in 15 of 15, about 15 ms after it). How fast a buy reaches the leader, and by which door, decides
+more than the amount (track Y1; its checker is running, and this paragraph is corrected in the same words if it
+changes a number). Only a live test on OKTech's own path can say what OKTech's tip does:
+- **Arm 1, "tip 0.05"**: the first 10 buys that reach the chain (a buy the 20 % slippage refuses counts: it has a
+  place). The plan's own tip, so arm 1 alone decides whether a size step may be asked for: its average value (the marks
+  above), and 7 of its 10 in the claim's block ahead of the claim bot and let through by the 20 % limit. The check now
+  also says on how many of the 10 a claim bot bought at all, and on how many of those ours was ahead (T2's count also
+  counts claims no bot bought on; the research checker of 4 Dec).
+- **Arm 2, "tip 0.002"** (OKTech's minimum): the next 10, unless arm 1 fails outright (then find out why first). It
+  tells whether OKTech's tip moves its place at all. Both arms: priority 0.001 and everything else as above.
+- **Why 0.05 first.** Y1 advised OKTech's minimum for the test, with half the buys at 0.05 as an option; Y2 advised
+  both tips, and 0.05 if only one can run. The arm that decides the size steps runs the bid the size steps will run
+  (rule 2: a result names the bid that buys its landing), so it is 0.05; the minimum comes second, to tell whether
+  the tip moves the place at all. The extra cost against Y1's option: about 0.24 SOL.
+- **Read with** `snipetech claims check --wallet <the sniper wallet> --since "<arm 1's start, UTC>" --arm "<arm 1's
+  start>=tip 0.05" --arm "<the switch, UTC>=tip 0.002"`: every buy with the tip, relay, priority fee and compute units
+  its landed copy carried (OKTech sends each buy in several copies on one durable nonce, and the copy without the tip
+  sometimes lands: the check counts how many of each arm landed with a tip), the validator that led the slot (named
+  only while the node still holds that epoch's leader schedule, so the check runs at least daily during the test,
+  and each new buy is written here), any SOL sent to an account no relay list names, and the claim bot's own bid;
+  then each arm's verdict, and arm 2 set against arm 1: the difference in SOL a day at 10 SOL a claim, what it paid
+  less to land, and Welch's z of the value kept, the repo's tip rule (fees.py: one-sided 80 %, 10 buys a side).
+- **What each outcome means, decided now:**
+  - **Arm 2 landed measurably later** (z at or below −0.84): OKTech's tip moves its place. The size steps run at 0.05,
+    and a higher tip (0.1, then 0.2) is tried at size, each as its own step with the owner's yes: near the front, 10 ms
+    is worth up to 1.3 SOL a day at 10 SOL a claim (15 ms against 25 ms on the value curve), and 0.2 costs about 0.35 SOL
+    a day more than 0.05 at 2.3 claims a day.
+  - **No measurable difference**: the tip does not move OKTech's place enough to see in 10 buys a side. The size steps
+    run at 0.05 all the same, as a choice and not a finding (fees.py's rule would take the minimum): at 10 SOL a claim it
+    costs about 0.11 SOL a day more (2.3 claims × 0.048), under 2 % of the plan's +6.6, against a gain 10 buys cannot
+    show. Speed is then sought in the door, not the amount (OKTech's questions 38 and 39, docs/oktech-playbook.md).
+  - **Arm 2 landed measurably earlier**: unexpected; find out why (days that differed, or a tipped copy that goes a
+    slower way) before any size.
+- **Not taken from the research:** widening the slippage so a buy right behind a claim bot's 20 SOL buy fills (track Y1:
+  58 of 117 cheap buys failed, 52 on slippage). A refused buy still lands with a place, which is all the test measures,
+  and the plan refuses a buy behind a 20 % rise by design (T2's condition).
+- Cost of the two arms: about 0.55 SOL of OKTech fees for arm 1 and 0.075 for arm 2, plus pump.fun's 1.25 % a side and
+  the trades' own result (which proves nothing); 20 buys take about 9 to 12 days at 1.6 to 2.3 first claims of 0.4 SOL+
+  a day. Inside the standing yes.
 
 **After a pass.** The size steps in order, each with the owner's yes and an entry here before it starts:
 `snipetech claims oktech --plan claims-2` (then `claims-5`, `claims-10`) prints its one sniper: 2, 5 or 10 SOL on every
-first claim of 0.4 SOL+, tip 0.05 until this test shows the tip that lands ahead of the claim bot, slippage 35 % (our
-own buy moves a small pool too), the same 20 s sale. Each step's
+first claim of 0.4 SOL+, tip 0.05 (higher tips tried at size only if arm 2 shows the tip moves OKTech's place),
+slippage 35 % (our own buy moves a small pool too), the same 20 s sale. Each step's
 checks, its stop and the market gates it also waits for (both fail today) are in docs/roadmap.md, 3 Dec 13:50.
 
 **What happened.** Nothing yet.

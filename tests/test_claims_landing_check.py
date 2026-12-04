@@ -283,6 +283,138 @@ def test_the_rows_render_with_the_verdict():
     assert "22.2" in text and " A " in text and "1 of 10" in text and "so far" in text
 
 
+# -- the bid each buy landed with, and a test of two tips ---------------------------------------------------------------
+# Research run 7's checker (4 Dec): the check recorded no tip, relay, priority, compute units or leader and judged the
+# first 10 buys as one batch, so it could not judge a test of two tips; and "ahead of the claim bot" also counted claims
+# no bot bought on.
+
+
+def _buy(name: str = "ours", **bid) -> dict:
+    return swap(name, ME, COIN, tokens=3_000_000_000, sol=0.1, **{"priority": 0.001, **bid})
+
+
+def test_each_buy_records_the_bid_it_landed_with():
+    chain = Chain()
+    _claim_block(chain, ours=_buy(tip=0.05))
+    r = _check(chain)[0]
+    b = r["bid"]
+    assert b["priority_sol"] == pytest.approx(0.001) and b["tip_sol"] == pytest.approx(0.05) and b["tip_to"] == "nozomi"
+    assert (b["cu_limit"], b["cu_price"], b["cu_used"]) == (100_000, 10_000_000, 60_000)
+    assert b["unlisted_sol"] == 0 and b["nonce"] is False and r["note"] is None
+
+
+def test_a_buy_that_landed_without_its_tip_says_none():
+    # OKTech sends each buy in several versions on one durable nonce; the version without the tip sometimes lands.
+    chain = Chain()
+    _claim_block(chain, ours=_buy())
+    b = _check(chain)[0]["bid"]
+    assert b["tip_sol"] == 0 and b["tip_to"] is None
+
+
+def test_sol_sent_to_an_account_no_relay_list_names_is_flagged():
+    chain = Chain()
+    _claim_block(chain, ours=_buy(other=0.05))
+    r = _check(chain)[0]
+    assert r["bid"]["tip_sol"] == 0 and r["bid"]["unlisted_sol"] == pytest.approx(0.05)
+    assert "no relay list names" in r["note"]
+
+
+def test_each_buy_records_the_validator_that_led_its_slot():
+    chain = Chain()
+    _claim_block(chain)
+    assert _check(chain)[0]["leader"] == chain.leader(S)
+    chain = Chain(leaders=False)  # a node that no longer holds that epoch's leader schedule
+    _claim_block(chain)
+    assert _check(chain)[0]["leader"] is None
+
+
+def test_the_claim_bots_bid_is_recorded_beside_ours():
+    chain = Chain()
+    _claim_block(chain)  # the claim bot's buy behind ours: 0.01 SOL priority, no tip
+    bid = _check(chain)[0]["bot_bids"][BOT]
+    assert bid["priority_sol"] == pytest.approx(0.01) and bid["tip_sol"] == 0
+
+
+def _row(ms: float | None, ts: int, *, cls: str = "A", tip: float = 0.05, before: tuple = (), after: tuple = (),
+         failed: bool = False) -> dict:  # fmt: skip
+    return {"ms": ms, "ts": ts, "class": cls, "failed": failed, "bots_before_us": list(before),
+            "bots_after_us": list(after), "bid": {"tip_sol": tip}}  # fmt: skip
+
+
+def test_the_verdict_counts_the_claims_a_bot_bought_on_apart():
+    alone = _row(10.0, 1)
+    rows = [alone] * 6 + [_row(10.0, 1, after=(BOT,))] + [_row(10.0, 1, before=(BOT,))] * 3
+    g = LC.grade_rows(rows)
+    assert g["ahead_in_claim_block"] == 7 and g["bot_bought"] == 4 and g["ahead_of_bot"] == 1
+    assert "a claim bot bought on 4 of the 10; ours was ahead of it on 1" in g["words"]
+    assert LC.grade([10.0] * 10)["bot_bought"] is None  # milliseconds alone say nothing about the bot
+
+
+def test_buys_are_split_into_arms_by_the_schedule():
+    rows = [_row(10.0, t) for t in (100, 200, 350, 400, 500)]
+    got = LC.assign_arms(rows, [(150, "low"), (350, "high"), (450, "low")])
+    assert [r["arm"] for r in got] == [None, "low", "high", "high", "low"]  # a buy at a switch is the new arm's
+    assert "arm" not in rows[0]  # the rows given are left as they were
+
+
+def test_each_arm_is_graded_on_its_own_and_set_against_the_first():
+    low = [_row(150.0, 100 + i, cls="B2", tip=0.002) for i in range(10)]
+    high = [_row(10.0, 1000 + i) for i in range(7)] + [_row(10.0, 1007 + i, tip=0.0) for i in range(3)]
+    arms = LC.grade_arms(LC.assign_arms(low + high, [(100, "tip 0.002"), (1000, "tip 0.05")]))
+    assert list(arms) == ["tip 0.002", "tip 0.05"]
+    assert arms["tip 0.002"]["verdict"] == "go" and arms["tip 0.05"]["verdict"] == "full value"
+    assert arms["tip 0.05"]["tipped"] == 7 and arms["tip 0.002"]["median_ms"] == 150.0  # 3 landed without the tip
+    assert arms["tip 0.002"]["against_first"] is None
+    vs = arms["tip 0.05"]["against_first"]
+    assert vs["earlier"] is True and vs["sol_a_day"] == pytest.approx(6.35 - 2.53)  # 10 ms against 150 ms
+    assert vs["paid_more_a_claim"] == pytest.approx(0.7 * 0.05 - 0.002)  # a tip is paid only by the version that lands
+
+
+def test_a_failed_buy_paid_its_priority_fee_but_not_its_tip():
+    ok, failed = _row(10.0, 1, tip=0.05), _row(10.0, 2, tip=0.05, failed=True)
+    ok["bid"]["priority_sol"] = failed["bid"]["priority_sol"] = 0.001
+    vs = LC.against([_row(10.0, 0, tip=0.0)], [ok, failed])
+    assert vs["paid_more_a_claim"] == pytest.approx((0.051 + 0.001) / 2)
+
+
+def test_two_arms_that_land_alike_are_no_evidence_for_either():
+    ms = [10, 30, 150, 20, 300, 25, 60, 15, 100, 40]
+    rows = [_row(m, 100 + i, tip=0.002) for i, m in enumerate(ms)] + [_row(m, 1000 + i) for i, m in enumerate(ms[::-1])]
+    vs = LC.grade_arms(LC.assign_arms(rows, [(100, "low"), (1000, "high")]))["high"]["against_first"]
+    assert vs["earlier"] is False and vs["sol_a_day"] == pytest.approx(0)
+
+
+def test_an_arm_that_landed_measurably_later_than_the_first_says_so():
+    # The test runs its 0.05 tip first (the plan's own), then OKTech's minimum: the minimum's arm landing measurably
+    # later is the evidence that the tip moves OKTech's place.
+    rows = ([_row((10.0, 20.0)[i % 2], 100 + i) for i in range(10)]
+            + [_row((100.0, 150.0)[i % 2], 1000 + i, cls="B2", tip=0.002) for i in range(10)])  # fmt: skip
+    arms = LC.grade_arms(LC.assign_arms(rows, [(100, "tip 0.05"), (1000, "tip 0.002")]))
+    vs = arms["tip 0.002"]["against_first"]
+    assert vs["later"] is True and vs["earlier"] is False and vs["sol_a_day"] == pytest.approx(-2.81)
+    assert "measurably later (z -10.6)" in LC.render_arms(arms)
+    assert LC.grade_arms(LC.assign_arms(rows[:14], [(100, "a"), (1000, "b")]))["b"]["against_first"]["later"] is None
+
+
+def test_an_arm_under_ten_buys_is_set_against_nothing_yet():
+    rows = [_row(150.0, 100 + i, tip=0.002) for i in range(10)] + [_row(10.0, 1000 + i) for i in range(4)]
+    vs = LC.grade_arms(LC.assign_arms(rows, [(100, "low"), (1000, "high")]))["high"]["against_first"]
+    assert vs["earlier"] is None and vs["buys"] == (10, 4)
+
+
+def test_the_arms_render_one_line_each():
+    rows = LC.assign_arms([_row((100.0, 150.0)[i % 2], 100 + i, cls="B2", tip=0.002) for i in range(10)]
+                          + [_row((10.0, 20.0)[i % 2], 1000 + i, after=(BOT,)) for i in range(10)],
+                          [(100, "tip 0.002"), (1000, "tip 0.05")])  # fmt: skip
+    text = LC.render_arms(LC.grade_arms(rows))
+    low, high = text.splitlines()
+    assert low.startswith("tip 0.002: 10 buys, 10 landed with a tip, median 125 ms") and ": go" in low
+    assert "against" not in low  # the first arm is what the others are set against
+    assert high.startswith("tip 0.05: 10 buys, 10 landed with a tip, median 15 ms") and ": full value" in high
+    assert "ours was ahead of it on 10" in high and "+2.81 SOL a day against tip 0.002" in high
+    assert "measurably earlier (z 10.6)" in high and "not measurably" not in high
+
+
 # -- the node call it needs ----------------------------------------------------------------------------------------------
 
 

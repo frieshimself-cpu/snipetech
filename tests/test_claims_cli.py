@@ -4,6 +4,8 @@ the command never sends anything)."""
 import json
 from pathlib import Path
 
+import pytest
+
 from snipetech import cli
 from snipetech.claims.events import load_claims
 from snipetech.claims.plan import score
@@ -71,9 +73,9 @@ def test_an_unknown_plan_is_an_error(capsys):
     assert "no-such-plan" in capsys.readouterr().err
 
 
-def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
-    """`snipetech claims check`: the landing test's buys, each in milliseconds after its claim, and the verdict so far
-    (read-only: the chain here is the tests' own)."""
+def _claim_chain(monkeypatch) -> tuple[str, str]:
+    """A claim, our buy 31 places behind it and the claim bot's behind ours, served as the node (read-only: the chain
+    here is the tests' own). Returns our wallet and a start time a minute before."""
     from datetime import UTC, datetime
 
     from snipetech.claims.events import FIRST_OR_NOTHING
@@ -96,7 +98,14 @@ def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
 
     chain.close = close
     monkeypatch.setattr(SolanaRpc, "from_config", classmethod(lambda cls, cfg: chain))
-    since = datetime.fromtimestamp(chain.ts(s) - 60, UTC).strftime("%Y-%m-%d %H:%M:%S")
+    return me, datetime.fromtimestamp(chain.ts(s) - 60, UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
+    """`snipetech claims check`: the landing test's buys, each in milliseconds after its claim, and the verdict so far."""
+    from snipetech.claims.events import FIRST_OR_NOTHING
+
+    me, since = _claim_chain(monkeypatch)
     assert cli.main(["claims", "check", "--wallet", me, "--since", since, "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     (row,) = out["rows"]
@@ -113,3 +122,26 @@ def test_check_grades_the_wallets_buys_off_the_chain(capsys, monkeypatch):
 def test_check_needs_a_start(capsys):
     assert cli.main(["claims", "check", "--wallet", "x"]) == 2
     assert "--since" in capsys.readouterr().err
+
+
+def test_check_splits_the_buys_into_the_arms_of_a_two_tip_test(capsys, monkeypatch):
+    """`--arm "<UTC time>=<name>"`, once per switch: from that time on, buys belong to that arm (a test of two tips
+    alternates them on a schedule written in docs/live-recipe.md before it starts); each arm is graded on its own."""
+    me, since = _claim_chain(monkeypatch)
+    args = ["claims", "check", "--wallet", me, "--since", since, "--arm", f"{since}=tip 0.002", "--arm",
+            "2030-01-01 00:00=tip 0.05"]  # fmt: skip
+    assert cli.main([*args, "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    (row,) = out["rows"]
+    assert row["arm"] == "tip 0.002" and row["bid"]["tip_sol"] == 0.002 and row["bid"]["tip_to"] == "nozomi"
+    assert list(out["arms"]) == ["tip 0.002", "tip 0.05"]
+    assert out["arms"]["tip 0.002"]["buys"] == 1 and out["arms"]["tip 0.05"]["buys"] == 0
+    assert cli.main(args) == 0
+    text = capsys.readouterr().out
+    assert "1 of 10 buys so far" in text and "tip 0.002: 1 buys" in text and "tip 0.05: 0 buys" in text
+
+
+@pytest.mark.parametrize("arm", ["tip 0.05", "2026-12-05 00:00=", "the fifth=tip 0.05"])
+def test_an_arm_needs_a_utc_time_and_a_name(capsys, arm):
+    assert cli.main(["claims", "check", "--wallet", "x", "--since", "2026-12-05 00:00", "--arm", arm]) == 2
+    assert "--arm" in capsys.readouterr().err

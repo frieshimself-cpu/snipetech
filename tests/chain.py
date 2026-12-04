@@ -341,16 +341,21 @@ class Chain:
     getSignaturesForAddress gives each transaction's place in its block (`transactionIndex`), as mainnet's nodes do."""
 
     def __init__(self, t0: int = 1_794_502_800, slot0: int = 480_000_000, foreign_before: bool = True,
-                 tx_index: bool = True):  # fmt: skip
+                 tx_index: bool = True, leaders: bool = True):  # fmt: skip
         self.t0, self.slot0 = t0, slot0
         self.blocks: dict[int, list[dict]] = {}
         self.calls: list[tuple] = []
         self.foreign_before = foreign_before  # getSignaturesForAddress takes any transaction as its `before`
         self.tx_index = tx_index
+        self.leaders = leaders  # False: a node that no longer holds the epoch's leader schedule
         self.max_tx_version = 0
 
     def ts(self, slot: int) -> int:
         return self.t0 + int((slot - self.slot0) * 0.4)
+
+    def leader(self, slot: int) -> str:
+        """The validator that led `slot`: each leads 4 slots in a row, as on mainnet."""
+        return key(f"leader {slot // 4}")
 
     def put(self, slot: int, *txs: dict) -> None:
         self.blocks.setdefault(slot, []).extend(txs)
@@ -397,6 +402,15 @@ class Chain:
         if slot not in self.blocks:
             return None
         return [tx["transaction"]["signatures"][0] for tx in self.blocks[slot]]
+
+    async def get_slot_leaders(self, start_slot: int, limit: int) -> list[str]:
+        self.calls.append(("getSlotLeaders", start_slot, limit))
+        if not self.leaders:
+            from snipetech.solana.rpc import RpcError
+
+            raise RpcError("getSlotLeaders", {"code": -32602, "message": "Invalid slot range: leader schedule for "
+                                                                          "epoch 1111 is unavailable"})  # fmt: skip
+        return [self.leader(s) for s in range(start_slot, start_slot + limit)]
 
     async def get_blocks(self, start_slot: int, end_slot: int) -> list[int]:
         self.calls.append(("getBlocks", start_slot, end_slot))
