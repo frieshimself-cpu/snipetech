@@ -6,6 +6,27 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 15:10: run 8: everything tried on pump.fun coins loses at OKTech's landing; one lead on coins launched straight on PumpSwap is being judged on older days; the claim plan is being re-priced (the sections below still hold)
+
+- **Lose at a landing OKTech can buy** (each rule chosen on older hours, judged on newer ones;
+  docs/research/2026-12-04-run-8-what-else-pays.md):
+  - copying the two profitable scalpers: −0.005 to −0.011 SOL per 0.2 SOL copy;
+  - the owner's dev-sell theory: as a rule −0.0149 per 0.2 SOL over 21,862 trades; none of 36 wallets that buy that
+    way is worth copying;
+  - following events on pump.fun coins (big buys, migrations, creator sales, fee events, launches, burns): −0.006 to
+    −0.03 per 0.2 SOL;
+  - providing liquidity on pump.fun's PumpSwap pools: 0 of 11,184 rules pass;
+  - hourly moves on coins 1-15 days past migration: −0.008 to −0.016 per 0.2 SOL.
+- **One lead, not yet judged:** coins launched straight on PumpSwap (not pump.fun coins). After the first buy of 5 SOL
+  or more within 60 s of the pool's creation, buy in the next block and sell 60 s after the big buy: +0.079 SOL per
+  1 SOL trade, 1,616 trades in 26 hours, every hour up. It rests on those 26 hours. A study (LD) judges it on older
+  days as they download, and asks how it could run (OKTech's Hunt mode on PumpSwap, or a watcher of our own).
+- **The claim plan** is being re-priced on complete trade lists (CL); no size step until that is back.
+- **Errors fixed in the record:** PumpSwap reserves in the bought files are the pool before the trade; pools that are
+  not pump.fun coins charge 0.30 % taken in the coin; the tape drops pools whose base is SOL (the lead's pools);
+  replays must land behind whole transactions.
+- **Unchanged:** no live trading.
+
 ## 4 Dec, 13:00: run 8 so far: the two profitable scalper wallets cannot be copied at a profit; the claim plan is about break-even on the claims since its study and its numbers must be redone (the sections below still hold, with these corrections)
 
 - **The owner asked (4 Dec 09:26 – 12:09):** "find something that works … there is a way"; their theory: bots buy right
