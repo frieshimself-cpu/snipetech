@@ -21,6 +21,13 @@ first on the server's recording and only then run live in capped batches.
   or more within 60 s of the pool's creation, buy in the next block and sell 60 s after the big buy: +0.079 SOL per
   1 SOL trade, 1,616 trades in 26 hours, every hour up. It rests on those 26 hours. A study (LD) judges it on older
   days as they download, and asks how it could run (OKTech's Hunt mode on PumpSwap, or a watcher of our own).
+- **The scalpers (SC, checked, 15:30):** their profit is speed and place, not a rule OKTech can run. Their best rule
+  (copy about 400 wallets whose 1 SOL+ buys paid to copy over the two days before, sell at 3 s) makes +0.086 per 1 SOL
+  trade right behind the leader's trade, +0.010 to +0.013 (+19 to +24 SOL a day) where the scalpers really land, and
+  loses at OKTech's landing. A fast bot of our own (a server near the block leaders, new signing code, 1 SOL buys) could
+  try for that place; its first step costs no SOL: a day of logging how fast the triggers reach us.
+- **Run 9 (started 15:25):** four segments nobody has looked at: coins launched straight on PumpSwap beyond the lead's
+  rule, coins priced in other tokens, mayhem coins, and every wallet in the files as a copy candidate.
 - **The claim plan** is being re-priced on complete trade lists (CL); no size step until that is back.
 - **Errors fixed in the record:** PumpSwap reserves in the bought files are the pool before the trade; pools that are
   not pump.fun coins charge 0.30 % taken in the coin; the tape drops pools whose base is SOL (the lead's pools);
