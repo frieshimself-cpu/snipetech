@@ -708,6 +708,22 @@ Why the coin matters:
     fee account's balance before it? And does "First Claim Only" check the account's whole history on chain, or only
     the claims the sniper has seen since it started?
 
+**Feature request (4 Dec ~03:10 UTC; the owner: "I can get the oktech owner to add that in").** The owner passes it to
+OKTech's owner. With it, ClaimSniper picks the claim bots' coin by itself, and no watcher or trigger of ours is needed.
+
+When the claimed fee account is fed by several coins, ClaimSniper buys:
+1. the coin whose creator fees the claim transaction itself pushes into the account (`distribute_creator_fees` in the
+   same transaction); if it pushes several, the last one pushed;
+2. otherwise, the coin that has paid the most SOL into that fee account before the claim, all its pushes summed.
+
+This is the claim bots' rule (W0's "TXBIG"). Where it and "the last coin that paid" differ, the bots bought its coin 17
+times out of 20. Research run 6 put the gain over the last payer at +1.62 SOL a day since September, on paper.
+
+The same message asks:
+- how fast ClaimSniper buys after the claim (the claim bots land about 25 ms after it, in its block), and whether a
+  higher tip moves it earlier;
+- the API names of "Snipe Everything", "First Claim Only" and slippage (question 32).
+
 Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
 ClaimSniper the right coin, and 36 to 37 how often it can change the list.** **The 22 Nov plan's six, in its order: 6 (the signer check),
 20, 10, 21, 22, and 9 with 23.** The smoke tests of 23 Nov add 24 to 26, and the 0.2 SOL test 27 to 29 and 31: each costs a live run copies, shots or exits today. Question 30 decides whether the place right behind the big wallets can be ours at all.

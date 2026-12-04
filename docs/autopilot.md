@@ -26,7 +26,17 @@ DEPLOYS: only when `remote jobs` shows no lab, qualify, research search, rescore
 
 LIVE RUNS THAT END (since the audit of 22 Nov; docs/live-recipe.md, "The ends of a live run", has the rules): a run started with `remote run oktech cycle` or `remote run oktech guard` is a job and dies with a restart of the machine. When such a run is over, however it ended, the server's round stops its snipers once the wallet holds nothing of ours (two readings, and no buy on the tape they did not show; since the audit's third round, 23 Nov, none on the chain either, and a transaction the node cannot serve yet holds the stops a round; since 23 Nov 14:3x the owner's own coins beyond doubt are no holding, as for /stop, strays still are, and beside an owner's coin a sniper with no fee record keeps running); while a coin of ours is held it names them to the owner with /sell, and the book and the live tests add nothing beside them until then (operator/leftovers.py, operator/leftovers.json; the round's log says `leftovers: ...`). So after a restart or a kill during a live run, read operator/leftovers.json and `oktech status` before starting anything, and leave the stopping to the round: it stops them once the wallet holds nothing (a stopped sniper strands its coin, CLAUDE.md rule 1). A new run started on snipers OKTech reads armed already (a dead run left them so) reads the wallet twice and looks for a buy on its way before its start stops them, and may refuse ("Start the run again in a minute"): start it again, never with --ignore-mint for that coin. `remote run oktech guard` gets its `--max-minutes` plus 25 minutes as its job limit (the 15-minute watch at its end and 10 over) and refuses to start under a limit shorter than its minutes plus that watch; `remote run oktech cycle` sets its limit from its flags as before.
 
-STATE (4 Dec 02:30 UTC), THE NEWEST PARAGRAPH, ON TOP OF 4 Dec 01:00 (below). RUN 6 IS COMPLETE AND CHECKED: NO FILTER BEATS BUYING EVERY CLAIM; THE ONE LEVER IS THE CLAIM BOTS' COIN ON FEE ACCOUNTS FED BY SEVERAL COINS.
+STATE (4 Dec 03:10 UTC), THE NEWEST PARAGRAPH, ON TOP OF 4 Dec 02:30 (below). THE OWNER WILL ASK OKTECH'S OWNER TO ADD THE CLAIM BOTS' COIN RULE TO CLAIMSNIPER.
+- **The owner:** "Oktech can snipe fee claims", then "Bro I can get the oktech owner to add that in".
+- **The message to pass on** is in docs/oktech-playbook.md section 4 ("Feature request"). It covers:
+  - the coin rule;
+  - ClaimSniper's speed;
+  - the API names.
+- **The 0.1 SOL landing test** (docs/live-recipe.md) does not need the feature. It still waits for the owner's yes and for how it is made:
+  - on OKTech's page by the owner;
+  - or by this session with a new OKTech key through the secure form.
+
+STATE (4 Dec 02:30 UTC), ON TOP OF 4 Dec 01:00 (below). RUN 6 IS COMPLETE AND CHECKED: NO FILTER BEATS BUYING EVERY CLAIM; THE ONE LEVER IS THE CLAIM BOTS' COIN ON FEE ACCOUNTS FED BY SEVERAL COINS.
 - **The checkers.**
   - X2-verify (verdict.json 01:37): confirmed with corrections.
   - X3-verify (verdict.json 02:24): confirmed with corrections, and it refuted X3's one passing skip rule.
