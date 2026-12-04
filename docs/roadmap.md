@@ -6,6 +6,25 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 4 Dec, 05:50: run 7 checked: the chain cannot say whether paying more or arriving first wins the claim race; the 0.1 SOL test runs two tips to find out on OKTech's own path (the sections below still hold)
+
+- **The question:** what tip lands ClaimSniper level with or ahead of the claim bots. OKTech's owner: "a higher tip moves
+  it earlier".
+- **What the chain shows (checked independently):**
+  - the claim bots pay a median 0.32 SOL a buy, about 100 times OKTech's minimum;
+  - there is no sign that paying more puts a buy first, but the measures cannot rule it out either;
+  - the claim bot's buys through a tip service (Jito, Helius Sender, Astralane) sat 12 to 15 ms after the claim, against
+    24 ms with a priority fee only. The chain cannot rank the services.
+- **What our own OKTech copies show (checked):** they landed in the leader's block on 65 to 86 % of buys, a median 1 to 2
+  buyers behind, at every bid from 0.003 to 0.3 SOL.
+- **So the 0.1 SOL landing test runs two tips** (docs/live-recipe.md, "The two tips"):
+  - 0.05 for its first 10 buys: they decide whether a size step may be asked for;
+  - then 0.002 for 10: they show whether OKTech's tip moves its place.
+  - About 0.6 SOL of OKTech fees; 9 to 12 days.
+- **A code gap the checker found is fixed:** the fee settings of version-1 transactions (a third of the transactions in
+  the claim blocks) were not read.
+- **Unchanged:** no live trading; the test waits for the owner's yes.
+
 ## 4 Dec, 02:30: run 6 checked: no filter beats buying every claim; the one lever is buying the claim bots' coin on fee accounts fed by several coins (the sections below still hold)
 
 - **The owner asked (3 Dec):** "you have to find a way to properly filter which claims make money".

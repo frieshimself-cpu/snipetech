@@ -713,9 +713,11 @@ Why the coin matters:
     fee account's balance before it? And does "First Claim Only" check the account's whole history on chain, or only
     the claims the sniper has seen since it started?
 38. Which way does ClaimSniper send its buy: a Jito bundle, a relay (which one), plain RPC, or several at once on a
-    durable nonce? The claim bot's fastest buys are its Jito bundles with almost no priority fee: first after the claim
-    in 15 of 15, about 15 ms after it, against about 22 ms through relays and 24 ms with a priority fee only (research
-    run 7, track Y1, 4 Dec).
+    durable nonce? The claim bot's buys that landed through a tip service (Jito, Helius Sender, Astralane) sat about 12
+    to 15 ms after the claim, against 24 ms with a priority fee only; it lands one copy per claim, so the chain cannot
+    say which service is fastest (research run 7, track Y1 and its checker, 4 Dec). Corrected ~05:45 UTC from "the
+    claim bot's fastest buys are its Jito bundles": its Helius Sender and Astralane buys landed earlier (12.0 and 12.1
+    ms against 14.9).
 39. Is it `tipAmount` or `priorityFee` that moves ClaimSniper's buy earlier, does it honour `computeUnits`, and does a
     tip ever buy the place ahead of a buyer that reached the leader first?
 
@@ -750,16 +752,20 @@ fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviousl
   get into the same block as the claim, or the block after? Roughly how many ms behind the claim? The claim bots get in
   the same block, about 50 transactions behind the claim. What tip would you use to get in ahead of them? And you'll add
   the coin rule for fee accounts shared by several coins?"
-- **What it changes (research run 7, 4 Dec ~05:00 UTC; tracks Y1 and Y2, Y1's checker running):** on the chain, pay
-  barely orders a claim's block. The claim bots pay a median 0.32 SOL a buy, but neighbouring transactions are in fee
-  order only 53.6 % of the time, the same bot paying more lands no earlier, and the claim bot's fastest buys are Jito
-  bundles with almost no priority fee (question 38). Our own copies landed in the leader's block on 65 to 86 % of
+- **What it changes (research run 7, 4 Dec ~05:00 UTC; tracks Y1 and Y2, both checked, Y1's checker at ~05:15):** on
+  the chain, no sign that pay orders a claim's block, and no proof that arrival does. The claim bots pay a median
+  0.32 SOL a buy, yet neighbouring transactions are in fee order only 53.6 % of the time (a whole-block measure) and the
+  same bot paying more lands no earlier (on few buys); its buys through a tip service sat 12 to 15 ms after the claim
+  against 24 ms with a priority fee only, but only the copy that landed is seen, so the doors cannot be ranked
+  (question 38). Corrected ~05:45 UTC from "pay barely orders a claim's block" and "the claim bot's fastest buys are Jito
+  bundles with almost no priority fee". Our own copies landed in the leader's block on 65 to 86 % of
   buys with a median 1 to 2 buyers ahead at every bid from 0.003 to 0.3 SOL (Y2). So the 0.1 SOL landing test runs
   two tips, 0.05 for its first 10 buys and OKTech's minimum for the next 10, and reads whether the tip moves
   OKTech's place (docs/live-recipe.md, "The two tips").
-- **A second follow-up for the owner to send (4 Dec ~05:15 UTC):** "Thanks. Two more: does ClaimSniper send its buy
-  as a Jito bundle, through relays (which ones?), or plain? The claim bots' fastest buys are Jito bundles. And is it
-  the tip or the priority fee that moves your buy earlier?"
+- **A second follow-up for the owner to send (4 Dec ~05:15 UTC, corrected ~05:45):** "Thanks. Two more: does
+  ClaimSniper send its buy through Jito, through relays such as Helius Sender or Astralane (which ones?), or plain? And
+  is it the tip or the priority fee that moves your buy earlier?" The first version also said "The claim bots' fastest
+  buys are Jito bundles", which Y1's checker found wrong; the questions are the same.
 
 Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
 ClaimSniper the right coin, 36 to 37 how often it can change the list, and 38 to 39 where its speed comes from (the
