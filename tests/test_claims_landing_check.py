@@ -305,8 +305,8 @@ def test_each_buy_records_the_bid_it_landed_with():
 
 
 def test_the_bid_of_a_version_1_transaction_is_read_from_its_message():
-    # a third of the claim blocks' transactions are version 1 by December, with the limit and the priority fee as
-    # message fields; a claim bot's real buy on a first claim (slot 449,772,879), priority fee only
+    # a third of the claim blocks' non-vote transactions since September are version 1, with the limit and the priority
+    # fee as message fields; a claim bot's real buy on a first claim (slot 449,772,879), priority fee only
     path = next((Path(__file__).parent / "fixtures" / "tx").glob("p47F46m6*.json"))
     b = LC.read_bid(json.loads(path.read_text()))
     assert (b["cu_limit"], b["cu_price"], b["cu_used"]) == (88_114, 3_631_658_987, 74_514)

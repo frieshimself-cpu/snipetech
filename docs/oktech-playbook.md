@@ -713,11 +713,12 @@ Why the coin matters:
     fee account's balance before it? And does "First Claim Only" check the account's whole history on chain, or only
     the claims the sniper has seen since it started?
 38. Which way does ClaimSniper send its buy: a Jito bundle, a relay (which one), plain RPC, or several at once on a
-    durable nonce? The claim bot's buys that landed through a tip service (Jito, Helius Sender, Astralane) sat about 12
-    to 15 ms after the claim, against 24 ms with a priority fee only; it lands one copy per claim, so the chain cannot
-    say which service is fastest (research run 7, track Y1 and its checker, 4 Dec). Corrected ~05:45 UTC from "the
-    claim bot's fastest buys are its Jito bundles": its Helius Sender and Astralane buys landed earlier (12.0 and 12.1
-    ms against 14.9).
+    durable nonce? The claim bot's buys that landed through Jito, Helius Sender or Astralane sat about 12 to 15 ms
+    after the claim, against 24 ms with a priority fee only, and those through the LandX… accounts or Nozomi later
+    (28.4 and 49.3 ms); it lands one copy per claim, so the chain cannot say which service is fastest (research run 7,
+    track Y1 and its checker, 4 Dec). Corrected ~05:45 UTC from "the claim bot's fastest buys are its Jito bundles":
+    its Helius Sender and Astralane buys landed earlier (12.0 and 12.1 ms against 14.9). And ~05:55 from "through a tip
+    service (Jito, Helius Sender, Astralane)": not every tip service was quick.
 39. Is it `tipAmount` or `priorityFee` that moves ClaimSniper's buy earlier, does it honour `computeUnits`, and does a
     tip ever buy the place ahead of a buyer that reached the leader first?
 
@@ -752,13 +753,15 @@ fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviousl
   get into the same block as the claim, or the block after? Roughly how many ms behind the claim? The claim bots get in
   the same block, about 50 transactions behind the claim. What tip would you use to get in ahead of them? And you'll add
   the coin rule for fee accounts shared by several coins?"
-- **What it changes (research run 7, 4 Dec ~05:00 UTC; tracks Y1 and Y2, both checked, Y1's checker at ~05:15):** on
-  the chain, no sign that pay orders a claim's block, and no proof that arrival does. The claim bots pay a median
-  0.32 SOL a buy, yet neighbouring transactions are in fee order only 53.6 % of the time (a whole-block measure) and the
-  same bot paying more lands no earlier (on few buys); its buys through a tip service sat 12 to 15 ms after the claim
-  against 24 ms with a priority fee only, but only the copy that landed is seen, so the doors cannot be ranked
-  (question 38). Corrected ~05:45 UTC from "pay barely orders a claim's block" and "the claim bot's fastest buys are Jito
-  bundles with almost no priority fee". Our own copies landed in the leader's block on 65 to 86 % of
+- **What it changes (research run 7, 4 Dec ~05:00 UTC; tracks Y1 and Y2, both checked, Y1's checker at ~05:30):** on
+  the chain, pay cannot be told from speed: the bigger payer landed first in 66 % of pairs of buys, but the biggest
+  payers are also the fastest bots. The claim bots pay a median 0.32 SOL a buy, yet neighbouring transactions are in fee
+  order only 53.6 % of the time (a whole-block measure) and the same bot paying more lands no earlier (on few buys); its
+  buys through Jito, Helius Sender or Astralane sat 12 to 15 ms after the claim against 24 ms with a priority fee only,
+  but only the copy that landed is seen, so the doors cannot be ranked (question 38). Corrected ~05:45 UTC from "pay
+  barely orders a claim's block" and "the claim bot's fastest buys are Jito bundles with almost no priority fee", and
+  ~05:55 from "no sign that pay orders a claim's block, and no proof that arrival does" and "through a tip service".
+  Our own copies landed in the leader's block on 65 to 86 % of
   buys with a median 1 to 2 buyers ahead at every bid from 0.003 to 0.3 SOL (Y2). So the 0.1 SOL landing test runs
   two tips, 0.05 for its first 10 buys and OKTech's minimum for the next 10, and reads whether the tip moves
   OKTech's place (docs/live-recipe.md, "The two tips").

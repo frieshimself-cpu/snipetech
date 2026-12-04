@@ -82,17 +82,20 @@ verdict below.
   from the start ("The two tips", next).
 
 **The two tips (written 4 Dec ~05:15 UTC, before anything runs; research run 7).** OKTech's owner (4 Dec ~03:40 UTC): "a
-higher tip moves it earlier". The chain shows no sign that pay orders a claim's block, but cannot rule it out: the claim
-bots pay a median 0.32 SOL a buy, yet the leader puts two neighbouring transactions in fee order only 53.6 % of the time
-(50 % is no order; a whole-block measure, which cannot say how the leader orders buys that arrive together), and the
-same bot paying more lands no earlier (on too few buys to rule out a moderate effect). The claim bot's buys that landed
-through a tip service (Jito, Helius Sender, Astralane) sat about 12 to 15 ms after the claim, against 24 ms with a
-priority fee only; only its copy that landed is seen, so the chain cannot rank the services. Corrected ~05:45 UTC after
-Y1's checker from "the claim bot's fastest buys are its Jito bundles with almost no priority fee (first after the claim
-in 15 of 15, about 15 ms after it). How fast a buy reaches the leader, and by which door, decides more than the amount":
-its Helius Sender and Astralane buys landed earlier (12.0 and 12.1 ms), it was first in 76 of its 78 landed buys in the
-claim's block whatever the door, and the checks do not show that arrival decides. Only a live test on OKTech's own path
-can say what OKTech's tip does:
+higher tip moves it earlier". The chain cannot tell pay from speed in a claim's block. The bigger payer landed first in
+66 % of pairs of buys, but the biggest payers are also the fastest bots. The claim bots pay a median 0.32 SOL a buy, yet
+the leader puts two neighbouring transactions in fee order only 53.6 % of the time (50 % is no order; a whole-block
+measure, which cannot say how the leader orders buys that arrive together), and the same bot paying more lands no
+earlier (on too few buys to rule out a moderate effect). The claim bot's buys that landed through Jito, Helius Sender or
+Astralane sat about 12 to 15 ms after the claim, against 24 ms with a priority fee only, and those through the LandX…
+accounts or Nozomi later (28.4 and 49.3 ms); only its copy that landed is seen, so the chain cannot rank the services.
+Corrected ~05:45 UTC after Y1's checker from "the claim bot's fastest buys are its Jito bundles with almost no priority
+fee (first after the claim in 15 of 15, about 15 ms after it). How fast a buy reaches the leader, and by which door,
+decides more than the amount": its Helius Sender and Astralane buys landed earlier (12.0 and 12.1 ms), it was first in
+76 of its 78 landed buys in the claim's block whatever the door, and the checks do not show that arrival decides. And
+~05:55, after a review of that correction, from "The chain shows no sign that pay orders a claim's block, but cannot
+rule it out" and "through a tip service (Jito, Helius Sender, Astralane)". Only a live test on OKTech's own path can say
+what OKTech's tip does:
 - **Arm 1, "tip 0.05"**: the first 10 buys that reach the chain (a buy the 20 % slippage refuses counts: it has a
   place). The plan's own tip, so arm 1 alone decides whether a size step may be asked for: its average value (the marks
   above), and 7 of its 10 in the claim's block ahead of the claim bot and let through by the 20 % limit. The check now

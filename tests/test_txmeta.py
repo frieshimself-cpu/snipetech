@@ -120,10 +120,10 @@ def test_creator_fee_claims_are_decoded_from_real_transactions():
 
 
 def test_a_version_1_transaction_reads_its_limit_and_price_from_the_message():
-    """A version-1 transaction (a third of the claim blocks' transactions by December) carries no ComputeBudget
-    instructions: its limit and its priority fee in lamports are fields of `message.transactionConfig`. The price is
-    that fee per unit asked, in micro-lamports, comparable with the older versions'. Before this both read None
-    (Y1's checker, 4 Dec): a claim bot's buy on a first claim, slot 449,772,879, priority fee only."""
+    """A version-1 transaction (a third of the claim blocks' non-vote transactions since September) carries no
+    ComputeBudget instructions: its limit and its priority fee in lamports are fields of `message.transactionConfig`.
+    The price is that fee per unit asked, in micro-lamports, comparable with the older versions'. Before this both read
+    None (Y1's checker, 4 Dec): a claim bot's buy on a first claim, slot 449,772,879, priority fee only."""
     m = load("p47F46m6")
     assert m.version == 1 and m.template[0] != "cb:limit"
     assert (m.cu_limit, m.priority_lamports) == (88_114, 320_000_000)
