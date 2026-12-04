@@ -32,7 +32,9 @@ first on the server's recording and only then run live in capped batches.
   learned from 9-25 Nov and judged on 26 Nov - 4 Dec, and who holds the places right behind the triggers. Run 9's third
   study (coins launched straight on PumpSwap) said no at OKTech's landing. The speed test's logger now also names the
   first three wallets behind each big buy with what they paid (priority fee, tip and service), so its day prices the
-  place we would race for (docs/own-buyer.md).
+  place we would race for (docs/own-buyer.md). 21:30: a second check for the rented server, `doctor --send-paths`,
+  names the Jito block engine and the Helius Sender region nearest it (a few seconds, nothing sent); the buy command's
+  Amsterdam default was a guess.
 - **Unchanged:** waiting on the owner to rent the server for the speed test; no live trading.
 
 ## 4 Dec, 20:05: run 8's one lead (coins launched straight on PumpSwap) was a replay error and loses; the speed logger's verdict now needs buys from 30 blocks and says how long the feed was down (the sections below still hold)

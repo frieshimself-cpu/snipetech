@@ -591,6 +591,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="--trigger-latency: the ms a buy needs left in the block: the trips from the leader to us "
                          "and back plus the time to decide and send (about 30-50 near Frankfurt, 150+ for a far "
                          "leader; docs/own-buyer.md)")  # fmt: skip
+    sp.add_argument("--send-paths", type=int, default=0, metavar="N",
+                    help="instead: ask each Jito block engine for its tip accounts and ping each Helius Sender region, "
+                         "N rounds a second apart, and print the ms each took (the first with its handshake, the rest "
+                         "on the open connection) and the nearest of each; sends no transaction (docs/own-buyer.md: "
+                         "run it on the machine that will send)")  # fmt: skip
     sp.add_argument("--settings", action="store_true",
                     help="instead: what the settings file sets differently from today's defaults (a file written by "
                          "`init` pins the defaults of its day; values that could hold a key are not shown)")  # fmt: skip
@@ -2109,6 +2114,10 @@ async def _run(args, cfg: Config) -> int:
                                min_sol=args.min_sol, wallets=wallets, margin_ms=args.margin_ms,
                                endpoint=cfg.live.laserstream_endpoint)  # fmt: skip
             print(json.dumps(out))
+        elif c == "doctor" and args.send_paths:
+            from .solana import send_paths as SP
+
+            print(json.dumps(await SP.probe(args.send_paths)))
         elif c == "doctor" and args.feed_latency:
             from .solana import laserstream as LS
             from .solana.programs import PUMP_PROGRAM

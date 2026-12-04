@@ -29,6 +29,20 @@ LaserStream at the "processed" level to pump.fun's bonding curve program and to 
 every social fee claim. (Listening to the fee program would also bring every PumpSwap trade, which holds no trigger and
 only loads the machine.)
 
+**Which road to send by (added 4 Dec ~21:30 UTC).** The margin a buy needs is the big buy's trip to us plus our buy's
+trip back, and that trip starts at the place we send to. `snipetech doctor --send-paths 5` (from a checkout: `snipetech
+remote run doctor --send-paths 5`) measures the first leg of it from the machine it runs on. It asks each Jito block
+engine (Amsterdam, Frankfurt, New York, Tokyo, Salt Lake City) for its tip accounts, at the address the buy command
+sends its bundles to, and pings each Helius Sender region and Sender's global address. It sends no transaction. Every
+place is asked once a round, five rounds, a second apart (a block engine answers one request a second from one
+address); a round takes about a second when every place answers. It prints, per place, the first request's ms (with
+setting up the connection), the spread of the others (on the open connection, which is what a sender that stays
+connected pays) and any errors; then `nearest_jito`, the region to give `snipetech buy --region`, and
+`nearest_sender`. A place that refuses or fails is never named nearest. Run it before the speed test's day, on the same
+machine. What it does not say: how long a block engine or Sender then takes to pass the buy on to the leader. The
+Sender addresses follow Helius's documentation; they could not be tried from the session's machine, whose network
+refuses those hosts, so a wrong one would show up as errors, never as a time.
+
 Every trigger becomes one line of `speed/trigger-latency-<time>.jsonl`. It is not in `jobs/`, because the job tools read
 every .json file there as a job. The summary goes to `<that file>.summary.json` every minute, at every drop of the
 stream and at the end, and is printed at the end. Only the end's summary says `"done": true`, and that says only that
@@ -251,7 +265,8 @@ range and its 30 blocks).
   A resident buyer that holds those reads ready is the next step for racing a seat. It must hand in the /stop check,
   the guard and the record, as the command does; the code refuses a send without them.
 - **The default region** (Amsterdam, where the order-flow network in the roadmap streams from) is a guess. Which block
-  engine is nearest the machine that sends is not measured yet.
+  engine is nearest the machine that sends is not measured yet. The check exists since 4 Dec (`snipetech doctor
+  --send-paths 5`, "Which road to send by" above); it has not run on a sending machine, because there is no server.
 - **The other readers of the bot's trades** (the agents' fill tools, the loss alert, the book's records) do not read
   the record of our own buys yet. Only the wallet-wide guard does.
 
