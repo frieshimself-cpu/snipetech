@@ -724,6 +724,25 @@ The same message asks:
   higher tip moves it earlier;
 - the API names of "Snipe Everything", "First Claim Only" and slippage (question 32).
 
+**OKTech's owner's answers (4 Dec ~03:40 UTC, a Discord screenshot the owner passed on), verbatim, in order:** "wym how
+fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviously" / "a higher tip moves it earlier".
+- **Our reading:**
+  - ClaimSniper reacts to the claim transaction. Its buy lands after the claim, in the race the claim bots run.
+  - Its place in the block moves with `tipAmount` (open question 4, below: the tip, by his word).
+  - "yes obviously" most likely answers the tip question; it may be a yes to the coin rule. The follow-up asks.
+- **Our own record says otherwise in part.** November's copies paid 20 times the fee and landed no earlier, and 13 tipped
+  buys were never first (docs/roadmap.md). Both fit if the tip orders only the buys that reach the block's leader at the
+  same moment.
+- **Not answered yet:** how far behind the claim the buy lands (same block or the next, in ms); the tip that gets ahead
+  of the claim bots; the coin rule, if "yes obviously" was not about it; question 32's API names.
+- **The follow-up the owner was given (4 Dec ~04:05 UTC):** "By how fast I mean: when a claim lands, does your buy usually
+  get into the same block as the claim, or the block after? Roughly how many ms behind the claim? The claim bots get in
+  the same block, about 50 transactions behind the claim. What tip would you use to get in ahead of them? And you'll add
+  the coin rule for fee accounts shared by several coins?"
+- **What it changes:** the 0.1 SOL landing test's tip is set from research run 7. Run 7 reads from the chain what the
+  claim bots and the first buyers behind each claim pay, and whether paying more put a buy earlier (scratch folder,
+  dune/tracks/Y1 and Y2).
+
 Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
 ClaimSniper the right coin, and 36 to 37 how often it can change the list.** **The 22 Nov plan's six, in its order: 6 (the signer check),
 20, 10, 21, 22, and 9 with 23.** The smoke tests of 23 Nov add 24 to 26, and the 0.2 SOL test 27 to 29 and 31: each costs a live run copies, shots or exits today. Question 30 decides whether the place right behind the big wallets can be ours at all.
