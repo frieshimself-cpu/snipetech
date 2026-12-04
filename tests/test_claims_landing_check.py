@@ -5,6 +5,7 @@ authority co-signs every claim, a claim names the social fee address, and the ad
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -301,6 +302,15 @@ def test_each_buy_records_the_bid_it_landed_with():
     assert b["priority_sol"] == pytest.approx(0.001) and b["tip_sol"] == pytest.approx(0.05) and b["tip_to"] == "nozomi"
     assert (b["cu_limit"], b["cu_price"], b["cu_used"]) == (100_000, 10_000_000, 60_000)
     assert b["unlisted_sol"] == 0 and b["nonce"] is False and r["note"] is None
+
+
+def test_the_bid_of_a_version_1_transaction_is_read_from_its_message():
+    # a third of the claim blocks' transactions are version 1 by December, with the limit and the priority fee as
+    # message fields; a claim bot's real buy on a first claim (slot 449,772,879), priority fee only
+    path = next((Path(__file__).parent / "fixtures" / "tx").glob("p47F46m6*.json"))
+    b = LC.read_bid(json.loads(path.read_text()))
+    assert (b["cu_limit"], b["cu_price"], b["cu_used"]) == (88_114, 3_631_658_987, 74_514)
+    assert b["priority_sol"] == pytest.approx(0.32) and b["tip_sol"] == 0 and b["nonce"] is True
 
 
 def test_a_buy_that_landed_without_its_tip_says_none():

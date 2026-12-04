@@ -2,7 +2,7 @@
 
 Everything here is read from the transaction itself (exact, not inferred):
 * priority fee  = meta.fee - 5,000 lamports x signatures (plus the compute-unit price and
-  limit the sender set with ComputeBudget instructions),
+  limit the sender set with ComputeBudget instructions, or in a version-1 transaction as message fields),
 * tips          = SOL the signers sent to landing services (Jito's 8 tip accounts verified
   on-chain; Nozomi, Helius Sender, Astralane and bloXroute from their own docs; other
   destinations stay in `transfers`: trading bots' platform fees look the same on chain),
@@ -288,4 +288,16 @@ def extract_tx_meta(tx: dict, signature: str | None = None, services: dict[str, 
             stack = stack[: max(1, height - 1)] + [iprog]
             handle(inner, iprog, stack[:-1], program)
     out.transfers = [t for t in out.transfers if t["dst"] not in own_accounts]
+    _read_transaction_config(out, msg.get("transactionConfig"))
     return out
+
+
+def _read_transaction_config(out: TxMeta, config: dict | None) -> None:
+    """A version-1 transaction sets its limit and its priority fee as fields of the message, not with ComputeBudget
+    instructions: `computeUnitLimit`, and `priorityFee` in lamports for the whole transaction. The price is that fee per
+    unit asked, in micro-lamports, as the older versions state it. A field left unset stays None."""
+    if not config or config.get("computeUnitLimit") is None:
+        return
+    out.cu_limit = int(config["computeUnitLimit"])
+    if config.get("priorityFee") is not None and out.cu_limit > 0:
+        out.cu_price = int(config["priorityFee"]) * 1_000_000 // out.cu_limit

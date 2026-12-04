@@ -284,14 +284,14 @@ def _exact_in_buys():
 
 
 def test_the_quote_is_every_other_landed_exact_in_buy_in_the_fixtures_to_the_coin():
-    """Seven more landed buys (two more of ours, five of other wallets; buy_exact_sol_in, buy_exact_quote_in_v2 and v3;
-    mayhem coins and holder-reward coins among them; 1.8 to 359 SOL of market cap), each from the curve its own
-    TradeEvent recorded: the SOL in, both fees and the coins out are what the program logged, and SOL in plus fees is
-    what was spent. With the template, eight landed buys: three of ours and five of other wallets (the ninth exact-in
-    buy in the fixtures takes a curve's last coins, a buy the buyer refuses)."""
+    """Eight more landed buys (two more of ours, six of other wallets, one of them a claim bot's version-1 transaction;
+    buy_exact_sol_in, buy_exact_quote_in_v2 and v3; mayhem coins and holder-reward coins among them; 1.8 to 359 SOL of
+    market cap), each from the curve its own TradeEvent recorded: the SOL in, both fees and the coins out are what the
+    program logged, and SOL in plus fees is what was spent. With the template, nine landed buys: three of ours and six
+    of other wallets (the tenth exact-in buy in the fixtures takes a curve's last coins, a buy the buyer refuses)."""
     buys = _exact_in_buys()
-    assert len(buys) == 7
-    assert sorted(ev["user"] == OUR_WALLET for _f, _s, ev in buys) == [False] * 5 + [True] * 2
+    assert len(buys) == 8
+    assert sorted(ev["user"] == OUR_WALLET for _f, _s, ev in buys) == [False] * 6 + [True] * 2
     kinds = {(ev["mayhem_mode"], ev["holder_rewards_bps"] > 0) for _f, _s, ev in buys}
     assert kinds == {(False, False), (True, False), (False, True)}
     for name, spent, ev in buys:

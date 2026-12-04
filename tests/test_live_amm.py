@@ -177,7 +177,7 @@ def test_the_pool_a_coin_migrates_into_is_known_from_its_mint():
     pairs: dict[str, tuple[str, str]] = {}
     for p in sorted(TXFX.glob("*.json")):
         pairs.update(extract_from_transaction(json.loads(p.read_text()), p.stem).pool_mints)
-    assert len(pairs) == 7  # five SOL-quoted, two quoted in another token
+    assert len(pairs) == 8  # six SOL-quoted (one from a version-1 transaction), two quoted in another token
     for pool, (base, quote) in pairs.items():
         assert pump_pool(base, quote) == pool
     assert pump_pool(A1_MINT) == A1_POOL  # SOL is the default quote

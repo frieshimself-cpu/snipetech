@@ -117,3 +117,22 @@ def test_creator_fee_claims_are_decoded_from_real_transactions():
 
     again = TxMeta.from_dict(real.to_dict())
     assert again.claims == real.claims  # survives the tx_meta table round trip
+
+
+def test_a_version_1_transaction_reads_its_limit_and_price_from_the_message():
+    """A version-1 transaction (a third of the claim blocks' transactions by December) carries no ComputeBudget
+    instructions: its limit and its priority fee in lamports are fields of `message.transactionConfig`. The price is
+    that fee per unit asked, in micro-lamports, comparable with the older versions'. Before this both read None
+    (Y1's checker, 4 Dec): a claim bot's buy on a first claim, slot 449,772,879, priority fee only."""
+    m = load("p47F46m6")
+    assert m.version == 1 and m.template[0] != "cb:limit"
+    assert (m.cu_limit, m.priority_lamports) == (88_114, 320_000_000)
+    assert m.cu_price == 320_000_000 * 1_000_000 // 88_114 == 3_631_658_987
+
+
+def test_a_version_1_jito_buy_reads_its_tip_and_its_near_zero_price():
+    """The claim bot's Jito buy on slot 454,465,527: 0.22 SOL to a Jito tip account and a 513-lamport priority fee."""
+    m = load("4vCvmhiq")
+    assert m.version == 1 and m.nonce
+    assert [(t["lamports"], t["service"]) for t in m.tips] == [(220_000_000, "jito")]
+    assert (m.cu_limit, m.priority_lamports, m.cu_price) == (102_629, 513, 4_998)
