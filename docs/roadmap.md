@@ -16,7 +16,10 @@ readings are marked.
 - **What the realism check adds (~23:25):**
   - The usual holders' own buys in that place are worth about nothing at 3 s: +0.45 % a SOL, median -1.2 %, 41 %
     positive. Their money on those coins comes after the 3 s (they sold only 21 % within it): +17,305 SOL on the coins
-    they bought there. When and how they sell was never measured; it may be a better exit than rule C's fixed 3 s.
+    they bought there. It is not a later sale of that one buy: they made 982,660 buys in those 105,368 coins, about
+    9 a coin, so it is repeated trading of the coin, FB2's subject for the two scalpers. Rule C's own exit was searched
+    (SC1, 2-3 Dec: holds of 3, 5, 10 and 20 s, trailing stops of 5 and 10 %, take-profit 10/10 %, the leader's own
+    sale): 3 s won, on two days only.
     Ordinary holders (200 random wallets with 20-500 places) make a median 0 a day and lose 6.9 % a SOL on those coins.
   - The typical big buyer there loses: the +1.8 % is a mean, the median is -0.5 % (47 % positive), below zero on all
     26 days.
