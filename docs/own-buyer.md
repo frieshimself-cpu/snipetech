@@ -60,8 +60,10 @@ it is a floor, not the price that wins the place. The usual setup: a compute-uni
 micro-lamports and a tip of about 0.001 SOL to Helius Sender, Astralane, Jito or Nozomi. 24 of the 40 used a durable
 nonce, which lets one buy go down several services at once, each copy with that service's tip, while only one copy can
 land. The winner landed a median 30 transactions (IQR 13-47) after the big buy: about 16 ms of a 214 ms slot (IQR
-6-27 ms). A median 13.5 other transactions naming the coin failed in each of those blocks (corrected: this page said
-they were all buys; 280 of the 1,098 visibly were). Our buyer does none of this yet: it sends one Jito bundle to one
+6-27 ms; within 10 ms in 16 of the 40 blocks, within 5 ms in 7). A median 13.5 other transactions naming the coin
+failed in each of those blocks (corrected: this page said they were all buys; 280 of the 1,098 visibly were). A failed
+one costs only its fee, about 0.00001 SOL, because its tips roll back: losing the race costs speed, not SOL. Our buyer
+does none of this yet: it sends one Jito bundle to one
 region. Six of the 40 winners had the big buy's exact fee setup: probably the leader's own second wallet, a place no
 copy can take.
 

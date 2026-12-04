@@ -6,11 +6,30 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 4 Dec, 22:05 (data-checked 23:00): nobody owns the place right behind a big buy; whether holding it for 3 s pays is not shown; winning it is a race of about 30 transactions, about 16 ms (first part of the fast-bot study; the sections below still hold)
+## 4 Dec, 22:05 (checked 23:00-23:25): nobody owns the place right behind a big buy; a 3 s trade there does not pay even its usual holders, whose money on those coins comes later; winning it is a race of about 16 ms; rule C behind it expects about +0.02 to +0.06 SOL a 1 SOL trade (first part of the fast-bot study; the sections below still hold)
 
-**Corrected 4 Dec ~23:00 UTC by FB3's data check** (an independent rebuild from the trade files: every count and
-model mean came out the same; units, labels, one formula and some readings were wrong). The heading said "it pays
-the wallets that hold it", and the bullets below said so too; the corrected readings are marked.
+**Corrected 4 Dec ~23:00 UTC by FB3's data check, and ~23:25 by its realism check** (two independent rebuilds from
+the trade files: every count and model mean came out the same; units, labels, one formula and several readings were
+wrong). The heading said "it pays the wallets that hold it", and the bullets below said so too; the corrected
+readings are marked.
+
+- **What the realism check adds (~23:25):**
+  - The usual holders' own buys in that place are worth about nothing at 3 s: +0.45 % a SOL, median -1.2 %, 41 %
+    positive. Their money on those coins comes after the 3 s (they sold only 21 % within it): +17,305 SOL on the coins
+    they bought there. When and how they sell was never measured; it may be a better exit than rule C's fixed 3 s.
+    Ordinary holders (200 random wallets with 20-500 places) make a median 0 a day and lose 6.9 % a SOL on those coins.
+  - The typical big buyer there loses: the +1.8 % is a mean, the median is -0.5 % (47 % positive), below zero on all
+    26 days.
+  - The extra buying after a big buy is mostly the buyer's own information: big buyers with no record of skill on
+    other days get +0.09 SOL more buying behind them, and behind rule C's leaders none. So a buyer without that
+    information, which our bot is, should expect rule C at that place to make about +0.02 to +0.06 SOL a 1 SOL trade,
+    depending on how the buyers behind it act, not +0.077.
+  - Crowded blocks are 30 % of rule C's trades and 64 % of its profit, and there our live copies landed 2-4 trades
+    behind (CLAUDE.md, rule 2); places past the first behind were never priced. The top 10 leaders give 38 % of the
+    profit, the top 50 give 65 %.
+  - In 16 of the 40 crowded blocks the winner landed within 10 ms of the big buy (7 within 5 ms): a bot that reacts
+    only once it sees the trigger may never get there. A failed attempt costs only its fee, about 0.00001 SOL, as tips
+    roll back: the race is paid in speed, not SOL.
 
 - **Who holds the place (study FB3, 1.83 million buys of 1 SOL or more in fresh coins, 9 Nov - 4 Dec):** 7,000-12,000
   different wallets a day win the first place after a big buy's run. The busiest takes 2-4 % of the places, the top 20
