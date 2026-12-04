@@ -21,25 +21,35 @@ have already landed. A bot of our own, on a fast server, might. It is not a give
 yet", below) found the fastest reacting wallets a median 42-58 places behind big wallets' buys. Before any server time
 or SOL goes into such a bot, this step measures its first condition on our own machine.
 
-**How to run it.** On the server: `snipetech doctor --trigger-latency 86400 [--min-sol 1] [--wallets leaders.txt]
-[--margin-ms 50]`. From a checkout: `snipetech remote --timeout 1500 run doctor --trigger-latency 86400 ...` (a job's
-limit is 6 hours unless `--timeout` gives more minutes; a doctor job holds no deploy back). It listens to pump.fun's
-bonding curve program and its fee program on LaserStream at the "processed" level. Every trigger becomes one line of
-`jobs/trigger-latency-<time>.jsonl`. The summary is rewritten every minute to `<that file>.summary.json` and printed at
-the end. A dropped stream is opened again and counted. The time left is measured to the next slot's first shred, which
-comes only if LaserStream sends the steps inside a slot (not checked yet). So if no first shred has come after 5
-minutes (a feed without those steps, or one that sends nothing at all), the run stops with an error that says so,
-instead of listening a whole day for nothing. The summary counts them (`first_shreds`).
+**How to run it.** A list of leaders, if there is one, goes to the server first: `snipetech remote put leaders.txt`
+puts it in `inputs/` of the data folder, where jobs run. On the server: `snipetech doctor --trigger-latency 86400 [--min-sol 1] [--wallets
+inputs/leaders.txt] [--margin-ms 50]`. From a checkout: `snipetech remote run doctor --trigger-latency 86400 ...`. Its
+job limit is its seconds and 10 minutes (`--timeout` still wins), and a doctor job holds no deploy back. It listens on
+LaserStream at the "processed" level to pump.fun's bonding curve program and to the claim authority, which co-signs
+every social fee claim. (Listening to the fee program would also bring every PumpSwap trade, which holds no trigger and
+only loads the machine.)
+
+Every trigger becomes one line of `speed/trigger-latency-<time>.jsonl`. It is not in `jobs/`, because the job tools read
+every .json file there as a job. The summary goes to `<that file>.summary.json` every minute, at every drop of the
+stream and at the end, and is printed at the end. Only the end's summary says `"done": true`; for a run cut short,
+`secs` against `secs_asked` shows how much of the time it listened. A dropped stream is opened again and counted.
+
+The time left needs the steps inside a slot (its first shred, its completion). These come only if LaserStream sends
+them, which is not checked yet. So if no first shred has come after 5 minutes, the run stops with an error that says
+so, instead of listening a whole day for nothing. That covers a feed without those steps, and one that sends nothing
+at all (a refused key, say). The summary counts the first shreds (`first_shreds`).
 
 **What a trigger is.** A buy on a bonding curve of `--min-sol` SOL or more (fees included), or a social fee claim of
 any size.
 
 **What each line says.**
-- `ms_left`: milliseconds from the moment the trigger reached us to the moment the next slot's first piece (its first
-  shred) did. Above zero: its block was still being made when we saw it. Below zero: the next leader had already
-  started.
-- `ms_after_first_shred`: how far into its own slot it came. `ms_before_completed`: how long before its slot was
-  complete.
+- `ms_left`: how many milliseconds its block still had when the trigger reached us. It runs to whichever reached us
+  first: the next slot's first piece (its first shred) or its own slot's completion. Below zero: too late for its
+  block. What "in time" needs is under "What the margin must cover". The first shred of a later slot does not count:
+  it comes a slot or more late when the next slot was skipped, or when a drop of the stream lost the next one's. With
+  neither known, `ms_left` is empty.
+- `ms_to_next_shred` (with `next_shred_slot`) and `ms_before_completed`: the two times `ms_left` is taken from.
+- `ms_after_first_shred`: how far into its own slot it came.
 - `index` and `block_txs`: its place in the block, and the block's size.
 - `behind` and `behind_signers`: how many landed transactions of the same coin stood behind it in that block, and from
   how many fee payers other than its own. Above zero: someone did land right behind it.
@@ -48,15 +58,19 @@ any size.
 - `wall` and `sent_at`: our clock and LaserStream's own stamp, to join the lines with other records.
 
 **The verdict (the stop rule).** Go when at least half the triggers reached us with more than `--margin-ms` left in
-their block. The triggers are the listed wallets' buys when a list is given, else every buy. Stop otherwise. The
+their block. Stop when fewer did. Either way, only when there are enough triggers to be sure: the 95 % range of the
+share (`share_low` to `share_high`) must lie wholly on that side of a half. Otherwise `go` is empty: not sure yet. A day
+of every 1 SOL buy gives thousands, so the verdict is clear unless the share is within a few points of a half; a short
+wallet list may give too few. The triggers are the listed wallets' buys when a list is given, else every buy. The
 summary also gives the shares with more than 0, 50, 100 and 200 ms left.
 
-**What the margin must cover.** The trigger and the next slot's first shred both travel from the leader to the feed
-and on to us, so `ms_left` is about the time the leader still had once it had made the trigger, less the time the feed's
-node took to run it. When we see the trigger, the leader has already used up the trip from it to the feed and from the
-feed to us; our buy then needs the trip back to the leader. So the margin must cover both trips and the time to
-decide: about 30-50 ms for a leader near Frankfurt (the default is 50), 150 ms or more for a leader in Asia or America.
-Leaders change every few slots, so the shares at 100 and 200 ms matter as much as the verdict.
+**What the margin must cover.** The trigger and the end of its block travel the same way from the leader to us, so
+those trips cancel: `ms_left` is about the time the leader still had once it had made the trigger, less the time the
+feed's node took to run it. It is not the time left when we saw it. By then, the leader has already used up the trip
+from it to the feed and from the feed to us, and our buy still needs the trip back to the leader. So a buy is in time
+only when `ms_left` is more than both trips plus the time to decide. That is about 30-50 ms for a leader near Frankfurt
+(the default is 50), and 150 ms or more for a leader in Asia or America. Leaders change every few slots, so the shares
+at 100 and 200 ms matter as much as the verdict.
 
 **What it does not say.** Whether a buy sent at that moment would land behind the trigger. That is the live step: at
 most 0.5 SOL at risk, and the owner's yes first. Nor which bid buys that place.
@@ -65,12 +79,22 @@ most 0.5 SOL at risk, and the owner's yes first. Nor which bid buys that place.
 - It reads the processed stream: a transaction comes after the leader's block has run it, not when its shreds arrive.
   The stream's protocol also has a shred-level subscription (`SubscribeDeshred`), which would come earlier; whether
   LaserStream serves it is not checked.
-- Every update is stamped as it is read. So the logger decodes only what may be a trigger: a balance that moved by 98 %
-  of `--min-sol` or more, or a transaction the claim authority signed. A slow machine would stamp late. That makes the
-  verdict gloomier, never rosier.
+- Every update is stamped as it is read. A backlog on this machine stamps the end of a block late, and the time left
+  looks longer than it was. So the logger decodes only what may be a trigger: a balance that moved by 98 % of
+  `--min-sol` or more, or a transaction that names the claim authority. And the summary's `feed_lag_ms` gives the spread of
+  the slot steps' delay against LaserStream's own stamp. A spread of a few ms is fine against a 50 ms margin; a wide
+  one says by how much the times cannot be trusted. (Corrected 4 Dec: this page first said a slow machine could only
+  make the verdict gloomier. It can make it rosier.)
+- A leader can make two versions of one slot, and the logger knows a slot only by its number. A dead status for one
+  version that comes before the slot is confirmed ends all its triggers as dead, even if the other version landed
+  (after the confirmation, a dead status changes nothing). This is rare, and it loses triggers rather than tilting the
+  verdict.
+- `behind` leaves out only the trigger's own buyer and fee payer, so a leader's companion wallets count as followers.
+  It is not part of the verdict.
 
 Code: `src/snipetech/solana/trigger_latency.py`. Tests: `tests/test_trigger_latency.py` (real mainnet transactions in
-the stream's form, forks that die, skipped slots, a dropped stream, the stop rule at exactly half).
+the stream's form, forks that die, skipped slots, copies of a transaction, a dropped stream, a feed without first
+shreds or with nothing at all, and the stop rule with its 95 % range).
 
 ## How to run it
 

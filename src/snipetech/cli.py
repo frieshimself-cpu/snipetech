@@ -582,7 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--trigger-latency", type=float, default=0.0, metavar="SECS",
                     help="instead: the speed test's logger (docs/own-buyer.md): listen this long and write, for every "
                          "pump.fun curve buy of --min-sol or more and every social fee claim, how many ms were left in "
-                         "its block when it reached this machine, to jobs/trigger-latency-<time>.jsonl; prints the "
+                         "its block when it reached this machine, to speed/trigger-latency-<time>.jsonl; prints the "
                          "summary and its verdict (go when at least half came with more than --margin-ms left)")  # fmt: skip
     sp.add_argument("--min-sol", type=float, default=1.0, help="--trigger-latency: the smallest buy that is a trigger")
     sp.add_argument("--wallets", metavar="FILE",
@@ -2096,13 +2096,14 @@ async def _run(args, cfg: Config) -> int:
         elif c == "doctor" and args.trigger_latency:
             from .solana import trigger_latency as TL
 
-            jobs = Path(args.db or cfg.storage.db_path).resolve().parent / "jobs"
+            # not jobs/: the job tools read every .json file there as a job record, and the summary is one
+            speed = Path(args.db or cfg.storage.db_path).resolve().parent / "speed"
             stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
             wallets = None
             if args.wallets:
                 lines = Path(args.wallets).read_text().splitlines()
                 wallets = {w.split()[0] for w in lines if w.strip() and not w.lstrip().startswith("#")}
-            out = await TL.run(secs=args.trigger_latency, rows_path=jobs / f"trigger-latency-{stamp}.jsonl",
+            out = await TL.run(secs=args.trigger_latency, rows_path=speed / f"trigger-latency-{stamp}.jsonl",
                                min_sol=args.min_sol, wallets=wallets, margin_ms=args.margin_ms,
                                endpoint=cfg.live.laserstream_endpoint)  # fmt: skip
             print(json.dumps(out))
@@ -2829,6 +2830,8 @@ def _ops_serve(args, cfg: Config) -> int:
 UPDATE_RETRY_SECS = 15
 UPDATE_WAIT_MINUTES = 20.0
 LAUNCH_WATCH_OVER_MINUTES = 30  # a launch watch's job limit past its --minutes (it ends a minute after them at most)
+SPEED_LOG_OVER_SECS = 600  # a speed log's job limit past its seconds (it writes its summary at its end, then exits)
+SPEED_LOG_MAX_SECS = 7 * 86400  # longer than the server's longest job (ops.MAX_JOB_SECS): the server's default
 
 
 def _job_limit(rest: list[str], minutes: float | None) -> int | None:
@@ -2836,12 +2839,22 @@ def _job_limit(rest: list[str], minutes: float | None) -> int | None:
     flags need (its wait for SOL, its minutes, the watch after its end, and 10 minutes over: killed at its limit a
     runner leaves its snipers armed, and the server's 6 h is shorter than a day's run); for `oktech guard`, its minutes,
     the watch at its end and 10 over (killed, its floor watch ends early: 22 Nov audit); for `gmgn launch-watch`, its
-    minutes and 30 over (the server's 6 h would end a day's watch at hour 6: review of 25 Nov); else None, the server's
-    default. A leading --profile is read past, as ops.holds_deploy does: the job is the one it profiles."""
+    minutes and 30 over (the server's 6 h would end a day's watch at hour 6: review of 25 Nov); for `doctor
+    --trigger-latency`, its seconds and 10 minutes over (review of 4 Dec: the same); else None, the server's default.
+    A leading --profile is read past, as ops.holds_deploy does: the job is the one it profiles."""
     if minutes is not None:
         return int(float(minutes) * 60)
     if rest[:1] == ["--profile"]:
         rest = rest[1:]
+    if rest[:1] == ["doctor"]:
+        try:
+            a = build_parser().parse_args(rest)
+        except SystemExit:  # not a command this version reads: the server says why
+            return None
+        secs = float(a.trigger_latency or 0)
+        if not 0 < secs <= SPEED_LOG_MAX_SECS:  # no speed log (a plain doctor), nan, or past a week
+            return None
+        return int(secs + SPEED_LOG_OVER_SECS)
     if rest[:1] == ["gmgn"] and "launch-watch" in rest:
         from .analysis.launch_watch import MAX_MINUTES
 

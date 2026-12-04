@@ -106,14 +106,16 @@ def _buy(user: str, mint: str, sol: float) -> dict:
     return {"kind": "buy", "user": user, "mint": mint, "sol": sol}
 
 
-def test_the_request_reads_both_programs_at_processed_with_every_step_of_every_slot_and_no_failed_sends():
+def test_the_request_reads_the_curve_and_the_claims_at_processed_with_every_step_of_every_slot_and_no_failed_sends():
     """Processed, so a transaction comes while its block is still being made; the steps inside a slot (first shred,
     completed) to time it against; each block's summary for its size; landed transactions only (a failed buy is no
-    trigger, and the places behind a trigger are the landed ones). pump.fun's program for the buys, the fee program
-    for the social fee claims."""
+    trigger, and the places behind a trigger are the landed ones). pump.fun's curve program for the buys, and the
+    claim authority, which co-signs every social fee claim, for the claims: the fee program would bring every PumpSwap
+    trade too (it names it), a load that stamps the rest late and holds no trigger."""
     req = TL.trigger_latency_request()
     f = req.transactions["speed"]
-    assert sorted(f.account_include) == sorted([PUMP_PROGRAM, PUMP_FEES_PROGRAM])
+    assert sorted(f.account_include) == sorted([PUMP_PROGRAM, TL.CLAIM_AUTHORITY])
+    assert PUMP_FEES_PROGRAM not in f.account_include
     assert f.vote is False and f.failed is False and req.commitment == 0
     assert req.slots["speed"].filter_by_commitment is False and req.slots["speed"].interslot_updates is True
     assert "speed" in req.blocks_meta and not req.HasField("from_slot")
@@ -200,8 +202,9 @@ def test_each_trigger_is_timed_against_its_own_slot_and_the_places_behind_it_in_
     first, second = rows
     assert first["slot"] == 100 and first["index"] == 10 and first["user"] == LEADER and first["listed"] is True
     assert first["ms_after_first_shred"] == pytest.approx(150.0)
-    assert first["ms_left"] == pytest.approx(250.0)  # to the next slot's first shred
-    assert first["ms_before_completed"] == pytest.approx(270.0)
+    # the earlier of the next slot's first shred (250 ms) and its own slot's completion (270 ms)
+    assert first["ms_left"] == pytest.approx(250.0) and first["ms_to_next_shred"] == pytest.approx(250.0)
+    assert first["ms_before_completed"] == pytest.approx(270.0) and first["next_shred_slot"] == 101
     assert first["behind"] == 1 and first["behind_signers"] == 1 and first["block_txs"] == 1500
     assert first["dead"] is False and first["wall"] == pytest.approx(1_800_000_000.15)
     assert first["sent_at"] == pytest.approx(1_800_000_000.146)
@@ -212,26 +215,72 @@ def test_each_trigger_is_timed_against_its_own_slot_and_the_places_behind_it_in_
     assert out["buys"]["n"] == 2 and out["listed_buys"]["n"] == 1
     assert out["buys"]["left_over_ms"]["0"] == 0.5 and out["buys"]["left_over_ms"]["200"] == 0.5
     assert out["listed_buys"]["left_over_ms"]["50"] == 1.0
-    assert out["verdict"] == {"basis": "listed_buys", "margin_ms": 50.0, "n": 1, "share_in_time": 1.0,
-                              "go": True}  # fmt: skip
+    v = out["verdict"]
+    assert v["basis"] == "listed_buys" and v["margin_ms"] == 50.0 and v["n"] == 1 and v["share_in_time"] == 1.0
+    assert v["go"] is None and v["share_high"] == 1.0 and v["share_low"] < 0.5  # one buy decides nothing
 
 
-def test_a_trigger_on_a_dead_fork_is_written_but_never_counted_and_a_skipped_slot_does_not_stop_the_clock():
+def test_a_trigger_on_a_dead_fork_is_written_but_never_counted_and_a_skipped_slot_does_not_stretch_its_time():
     """A processed transaction can sit on a fork that dies: it never landed, so it is no trigger anyone could follow.
-    A slot with no block (skipped) sends no first shred: the time left runs to the next slot that does."""
+    A slot with no block (skipped) sends no first shred, and a dropped stream misses some: the next first shred seen
+    then comes a slot or more late, and the time left would look longer than it was. So the time left is the earlier
+    of the next first shred and the trigger's own slot completing; with no first shred of the very next slot and no
+    completion of its own, it is not known."""
     rows = []
     probe = TL.TriggerProbe(decode=_decoder({(200, 1): [_buy(STRANGER, COIN, 1.0)],
-                                             (203, 7): [_buy(STRANGER, COIN, 1.0)]}), emit=rows.append)  # fmt: skip
+                                             (203, 7): [_buy(STRANGER, COIN, 1.0)],
+                                             (206, 2): [_buy(STRANGER, COIN, 1.0)]}), emit=rows.append)  # fmt: skip
     for update, at in [(_slot(200, FIRST_SHRED), 0.0), (_tx(200, 1, [STRANGER, COIN]), 0.10), (_slot(200, DEAD), 0.5),
                        (_slot(203, FIRST_SHRED), 1.0), (_tx(203, 7, [STRANGER, COIN]), 1.30),
-                       (_slot(205, FIRST_SHRED), 1.80), (_slot(203, CONFIRMED), 2.4)]:  # fmt: skip
+                       (_slot(203, COMPLETED), 1.45), (_slot(205, FIRST_SHRED), 1.80), (_slot(203, CONFIRMED), 2.4),
+                       (_slot(206, FIRST_SHRED), 2.5), (_tx(206, 2, [STRANGER, COIN]), 2.6),
+                       (_slot(208, FIRST_SHRED), 3.3), (_slot(206, CONFIRMED), 3.5)]:  # fmt: skip
         probe.feed(update, at)
-    dead, late = rows
-    assert dead["dead"] is True and late["dead"] is False
-    assert late["ms_left"] == pytest.approx(500.0)  # slot 204 was skipped: to slot 205's first shred
+    dead, late, unknown = rows
+    assert dead["dead"] is True and late["dead"] is False and unknown["dead"] is False
+    # slot 204 was skipped: slot 203's own completion bounds the time left, not slot 205's first shred
+    assert late["ms_left"] == pytest.approx(150.0) and late["ms_to_next_shred"] == pytest.approx(500.0)
+    assert late["next_shred_slot"] == 205 and late["ms_before_completed"] == pytest.approx(150.0)
+    # slot 207 sent no first shred and slot 206 no completion: how long slot 206 stayed open is not known
+    assert unknown["ms_left"] is None and unknown["next_shred_slot"] == 208
     out = probe.summary(margin_ms=50.0)
-    assert out["buys"]["n"] == 1 and out["dead_triggers"] == 1
-    assert out["verdict"]["basis"] == "buys" and out["verdict"]["go"] is True  # no wallet list: every buy counts
+    assert out["buys"]["n"] == 2 and out["dead_triggers"] == 1 and out["verdict"]["n"] == 1
+    assert out["verdict"]["basis"] == "buys" and out["verdict"]["share_in_time"] == 1.0  # no wallet list: every buy
+
+
+def test_a_transaction_delivered_twice_or_after_its_slot_was_written_is_counted_once():
+    """A stream can deliver a transaction twice (a reconnect, a switch between its nodes): it is one trigger and one
+    place behind another, and a copy that comes after its slot was written changes nothing."""
+    rows = []
+    probe = TL.TriggerProbe(decode=_decoder({(800, 5): [_buy(LEADER, COIN, 2.0)]}), emit=rows.append)
+    for update, at in [(_slot(800, FIRST_SHRED), 0.0), (_tx(800, 5, [LEADER, COIN]), 0.10),
+                       (_tx(800, 5, [LEADER, COIN]), 0.11), (_tx(800, 6, [FOLLOWER, COIN]), 0.12),
+                       (_tx(800, 6, [FOLLOWER, COIN]), 0.13), (_slot(801, FIRST_SHRED), 0.40),
+                       (_slot(800, CONFIRMED), 1.0), (_tx(800, 5, [LEADER, COIN]), 1.2),
+                       (_slot(800, CONFIRMED), 1.3)]:  # fmt: skip
+        probe.feed(update, at)
+    probe.flush()
+    (row,) = rows
+    assert row["behind"] == 1 and row["behind_signers"] == 1 and row["ms_left"] == pytest.approx(300.0)
+    out = probe.summary()
+    assert out["buys"]["n"] == 1 and out["txs"] == 2
+
+
+def test_the_summary_says_how_late_the_steps_inside_a_slot_reached_us_against_the_streams_own_stamp():
+    """Every update is stamped as it is read, so a machine or a link that falls behind stamps the next slot's first
+    shred (or a slot's completion) late, and the time left looks longer than it was. The summary gives the spread of
+    those steps' delay against LaserStream's own stamp, in whole ms: a wide spread says by how much the times cannot
+    be trusted. A step without the stream's stamp, or read without a wall clock, is left out."""
+    probe = TL.TriggerProbe(decode=_decoder({}))
+    for i, (status, lag_ms) in enumerate([(FIRST_SHRED, 2), (COMPLETED, 3), (FIRST_SHRED, 2), (FIRST_SHRED, 40)]):
+        u = _slot(900 + i, status)
+        u.created_at.FromMicroseconds((1_800_000_000 + i) * 1_000_000)
+        probe.feed(u, float(i), wall=1_800_000_000 + i + lag_ms / 1000)
+    probe.feed(_slot(990, FIRST_SHRED), 9.0, wall=1_800_000_009.0)  # no stamp of the stream's
+    stamped = _slot(991, FIRST_SHRED)
+    stamped.created_at.FromMicroseconds(1_800_000_010 * 1_000_000)
+    probe.feed(stamped, 10.0)  # no wall clock
+    assert probe.summary()["feed_lag_ms"] == {"n": 4, "p10": 2.0, "p50": 2.0, "p90": 40.0, "max": 40.0}
 
 
 def test_a_trigger_waits_for_the_next_first_shred_and_one_that_never_settles_is_written_unresolved():
@@ -263,7 +312,7 @@ def test_a_trigger_waits_for_the_next_first_shred_and_one_that_never_settles_is_
     assert landed["slot"] == 600 and landed["dead"] is False and landed["ms_left"] == pytest.approx(150.0)
     assert lost["slot"] == 601 and lost["dead"] is None
     assert last["slot"] == far + 1 and last["dead"] is False and last["ms_left"] is None
-    assert 600 not in probe.txs and 601 not in probe.first_shred
+    assert 600 not in probe.txs and 600 not in probe.sigs and 601 not in probe.first_shred
     out = probe.summary()
     assert out["unresolved"] == 1 and out["decode_errors"] == 1 and out["buys"]["n"] == 2
     assert out["verdict"]["n"] == 1  # the trigger without its time left counts as landed, not as timed
@@ -283,34 +332,62 @@ def test_a_confirmed_trigger_still_waiting_when_its_slot_is_dropped_is_written_l
     assert probe.summary()["unresolved"] == 0 and 700 not in probe.waiting
 
 
-def test_the_verdict_says_stop_when_most_triggers_reach_us_with_less_than_the_margin_left():
-    """The speed test's stop rule: go only when at least half the triggers came with more than the margin left."""
+def test_a_slot_the_cluster_confirmed_is_never_written_dead_by_a_dead_status_that_comes_after():
+    """A leader can make two versions of one slot, and the logger knows a slot by its number. Once the slot is
+    confirmed, a dead status for it is the other version's: the confirmed slot's triggers landed."""
     rows = []
-    found = {(300, i): [_buy(LEADER, COIN, 1.0)] for i in range(3)} | {(302, 0): [_buy(LEADER, COIN, 1.0)]}
+    probe = TL.TriggerProbe(decode=_decoder({(500, 3): [_buy(STRANGER, COIN, 1.0)]}), emit=rows.append)
+    for update, at in [(_slot(500, FIRST_SHRED), 0.0), (_tx(500, 3, [STRANGER, COIN]), 0.10),
+                       (_slot(500, CONFIRMED), 0.30), (_slot(500, DEAD), 0.35),
+                       (_slot(501, FIRST_SHRED), 0.40)]:  # fmt: skip
+        probe.feed(update, at)
+    (row,) = rows
+    assert row["dead"] is False and row["ms_left"] == pytest.approx(300.0)
+    assert probe.summary()["dead_triggers"] == 0
+
+
+def _verdict(lefts: list[float]) -> dict:
+    """The verdict on one buy per slot, each with this many ms left before the next slot's first shred."""
+    rows = []
+    found = {(1000 + 2 * i, 0): [_buy(LEADER, COIN, 1.0)] for i in range(len(lefts))}
     probe = TL.TriggerProbe(decode=_decoder(found), emit=rows.append)
-    feed = [(_slot(300, FIRST_SHRED), 0.0)]
-    feed += [(_tx(300, i, [LEADER, COIN]), t) for i, t in enumerate((0.30, 0.37, 0.39))]
-    feed += [(_slot(301, FIRST_SHRED), 0.40), (_slot(300, CONFIRMED), 1.0)]
-    for update, at in feed:
-        probe.feed(update, at)
-    out = probe.summary(margin_ms=50.0)
-    assert [round(r["ms_left"]) for r in rows] == [100, 30, 10]
-    assert out["verdict"]["share_in_time"] == pytest.approx(1 / 3) and out["verdict"]["go"] is False
-    for update, at in [(_slot(302, FIRST_SHRED), 2.0), (_tx(302, 0, [LEADER, COIN]), 2.1),
-                       (_slot(303, FIRST_SHRED), 2.2), (_slot(302, CONFIRMED), 2.5)]:  # fmt: skip
-        probe.feed(update, at)
-    out = probe.summary(margin_ms=50.0)
-    assert out["verdict"]["share_in_time"] == 0.5 and out["verdict"]["go"] is True  # exactly half: go
+    for i, left in enumerate(lefts):
+        s, t = 1000 + 2 * i, float(i)
+        for update, at in [(_slot(s, FIRST_SHRED), t), (_tx(s, 0, [LEADER, COIN]), t + 0.4 - left / 1000),
+                           (_slot(s + 1, FIRST_SHRED), t + 0.4), (_slot(s, CONFIRMED), t + 0.5)]:  # fmt: skip
+            probe.feed(update, at)
+    assert [round(r["ms_left"]) for r in rows] == [round(x) for x in lefts]
+    return probe.summary(margin_ms=50.0)["verdict"]
+
+
+def test_the_verdict_says_go_or_stop_only_when_there_are_enough_triggers_to_be_sure():
+    """The speed test's stop rule: go when at least half the triggers came with more than the margin left, stop when
+    fewer did, and each only when there are enough of them to be sure of it (95 %): a handful decides nothing, and
+    neither does a share too close to half."""
+    few = _verdict([100, 30, 10])
+    assert few["share_in_time"] == pytest.approx(1 / 3) and few["go"] is None and few["share_high"] > 0.5
+    slow = _verdict([100] * 10 + [30] * 30)
+    assert slow["share_in_time"] == 0.25 and slow["share_high"] == pytest.approx(0.402, abs=1e-3)
+    assert slow["go"] is False
+    fast = _verdict([100] * 30 + [30] * 10)
+    assert fast["share_in_time"] == 0.75 and fast["share_low"] == pytest.approx(0.598, abs=1e-3)
+    assert fast["go"] is True
+    half = _verdict([100] * 50 + [30] * 50)
+    assert half["share_in_time"] == 0.5 and half["go"] is None  # 40 % to 60 %: not sure either way
 
 
 def test_the_run_reconnects_after_a_drop_writes_every_row_and_ends_on_time(tmp_path):
     """A day-long run outlives single streams: a drop is counted and the stream is opened again; every finished
-    trigger is a line in the rows file, and the summary is rewritten as the run goes and once at its end."""
-    opened = []
+    trigger is a line in the rows file, and the summary is rewritten at every drop, as the run goes and once at its
+    end, which alone says it is done (a run cut short by its job limit leaves a summary that says it is not)."""
+    opened, at_drop = [], []
+    rows_path = tmp_path / "speed.jsonl"
 
     def subscribe(request):
         opened.append(request)
         n = len(opened)
+        if n == 2:  # what a reader finds while the stream is down
+            at_drop.append(json.loads(Path(str(rows_path) + ".summary.json").read_text()))
 
         async def updates():
             if n == 1:
@@ -327,7 +404,6 @@ def test_the_run_reconnects_after_a_drop_writes_every_row_and_ends_on_time(tmp_p
 
         return updates()
 
-    rows_path = tmp_path / "speed.jsonl"
     # the stamps above are on the run's clock: it reads 0.0 when the run starts
     out = asyncio.run(TL.run(secs=5.0, rows_path=rows_path, min_sol=1.0, wallets=None, margin_ms=50.0,
                              subscribe=subscribe, decode=_decoder({(400, 2): [_buy(LEADER, COIN, 1.0)],
@@ -337,8 +413,11 @@ def test_the_run_reconnects_after_a_drop_writes_every_row_and_ends_on_time(tmp_p
     lines = [json.loads(x) for x in rows_path.read_text().splitlines()]
     assert [r["slot"] for r in lines] == [400, 500]
     assert json.loads(Path(str(rows_path) + ".summary.json").read_text())["buys"]["n"] == 2
-    assert out["buys"]["n"] == 2 and out["verdict"]["go"] is True
+    assert out["buys"]["n"] == 2 and out["verdict"]["n"] == 2
     assert out["first_shreds"] == 5  # slots 400, 401, 500, 501 and 502
+    assert out["done"] is True and out["secs_asked"] == 5.0
+    (down,) = at_drop
+    assert down["done"] is False and down["buys"]["n"] == 1 and "stream reset by peer" in down["errors"][0]
 
 
 def test_a_run_stops_after_five_minutes_when_the_feed_sends_no_first_shreds(tmp_path):
@@ -363,7 +442,7 @@ def test_a_run_stops_after_five_minutes_when_the_feed_sends_no_first_shreds(tmp_
     out = asyncio.run(TL.run(secs=86_400.0, rows_path=tmp_path / "speed.jsonl", subscribe=subscribe,
                              decode=_decoder({}), retry_secs=0.0, clock=lambda: 0.0))  # fmt: skip
     assert out["first_shreds"] == 0 and out["secs"] == pytest.approx(TL.NO_FIRST_SHRED_SECS)
-    assert "first shred" in out["errors"][-1] and len(opened) == 1
+    assert "first shred" in out["errors"][-1] and len(opened) == 1 and out["done"] is False
 
 
 def test_a_run_the_feed_gives_nothing_stops_after_five_minutes_and_keeps_the_feeds_error(tmp_path):
@@ -401,4 +480,19 @@ def test_doctor_runs_the_speed_log_only_when_asked_with_the_wallet_list_and_the_
     assert json.loads(capsys.readouterr().out) == {"buys": {"n": 0}, "verdict": None}
     assert seen["secs"] == 86400.0 and seen["min_sol"] == 1.0 and seen["margin_ms"] == 80.0
     assert seen["wallets"] == {LEADER, FOLLOWER}
-    assert seen["rows_path"].parent == tmp_path / "jobs" and seen["rows_path"].name.startswith("trigger-latency-")
+    # a folder of its own: the job tools read every .json file in jobs/ as a job record, and the summary is one
+    assert seen["rows_path"].parent == tmp_path / "speed" and seen["rows_path"].name.startswith("trigger-latency-")
+
+
+def test_a_remote_speed_log_gets_the_time_limit_its_seconds_need():
+    """Review of 4 Dec: `remote run doctor --trigger-latency 86400` without `--timeout` got the server's 6 h, and the
+    timeout ended it at hour 6 with a summary that could pass for the day's. Its limit is its seconds and 10 minutes
+    over; `--timeout` still wins; a plain doctor, or seconds past a week, keep the server's default."""
+    from snipetech import cli
+
+    speed = ["doctor", "--trigger-latency", "86400", "--min-sol", "1"]
+    assert cli._job_limit(speed, None) == 86400 + 600
+    assert cli._job_limit(["--profile", *speed], None) == 86400 + 600
+    assert cli._job_limit(speed, 120.0) == 120 * 60
+    for argv in (["doctor"], ["doctor", "--trigger-latency", "1e12"], ["doctor", "--trigger-latency", "nan"]):
+        assert cli._job_limit(argv, None) is None, argv
