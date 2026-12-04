@@ -16,7 +16,9 @@ first on the server's recording and only then run live in capped batches.
   - following events on pump.fun coins (big buys, migrations, creator sales, fee events, launches, burns): −0.006 to
     −0.03 per 0.2 SOL;
   - providing liquidity on pump.fun's PumpSwap pools: 0 of 11,184 rules pass;
-  - hourly moves on coins 1-15 days past migration: −0.008 to −0.016 per 0.2 SOL.
+  - hourly moves on coins 1-15 days past migration: −0.008 to −0.016 per 0.2 SOL;
+  - holding migrated coins for 1 hour to 30 days (R8B, 15:40): −0.106 per 0.2 SOL after an hour for every coin bought
+    the minute after its migration, −0.19 after 7 days; waiting only shrinks the loss to the round trip's cost.
 - **One lead, not yet judged:** coins launched straight on PumpSwap (not pump.fun coins). After the first buy of 5 SOL
   or more within 60 s of the pool's creation, buy in the next block and sell 60 s after the big buy: +0.079 SOL per
   1 SOL trade, 1,616 trades in 26 hours, every hour up. It rests on those 26 hours. A study (LD) judges it on older

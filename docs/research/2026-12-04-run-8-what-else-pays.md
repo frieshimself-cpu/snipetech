@@ -30,7 +30,7 @@ of our own could try (SC).
 | R8E | Providing liquidity on pump.fun's PumpSwap pools | Loses. No rule of 11,184 passes even on its own older part. The best one available loses −7.8 % a position on the newer part. | no |
 | R8F | Momentum, reversal, ranking and revival on coins 1–15 days past migration (hourly) | Loses. Chosen rules lose −0.008 to −0.016 per 0.2 SOL on the newer 6 days; none of 402 rules pays without its best 5 coins. | no |
 | SC | Is the scalpers' profit a rule we could run, or only their speed? | Speed and place. The best rule makes +0.086 per 1 SOL trade right behind the leader's trade, +0.010 to +0.013 where the scalpers really land, and loses at OKTech's landing (below). | two studies, two skeptics each, synthesis |
-| R8B | Long holds after migration (a dataset of migrations) | running | |
+| R8B | Holding migrated coins for 1 hour to 30 days (a dataset of the 58,707 migrations since 3 Oct) | Loses at every entry we can get. Every coin bought the minute after its migration: −0.106 per 0.2 SOL after 1 hour, −0.19 after 7 days. The one rule of 22,040 that survived its choosing part lost on newer days. | its own checks against the every-trade files; no skeptic |
 
 ### The lead: the first big buy into a coin launched straight on PumpSwap (R8C)
 
@@ -104,6 +104,27 @@ of our own could try (SC).
 - **One pattern holds everywhere.** An hour up 30 % or more is followed by a fall: −8 % to −13 % over the next 4 hours.
   A long-only bot can use that only to sell into spikes.
 
+### Holding migrated coins for hours to weeks (R8B)
+
+- **The data.** R8B listed every migration since 3 Oct from the chain (about 932 a day, 525 of them SOL-priced and not
+  mayhem), decoded a random 1 in 16, and priced them on GeckoTerminal candles (minute candles on 10 complete days,
+  hourly on 21) and on the every-trade files of 3 – 4 Dec. The two price sources agree on the same coins (−0.096 against
+  −0.097 a trade).
+- **Every coin loses, the longer the worse.** At 0.2 SOL a coin, with a trading app's cost:
+
+| Entry | 1 hour | 6 hours | 1 day | 7 days |
+|---|---|---|---|---|
+| The minute after the migration (245 coins) | −0.106 | about −0.15 | about −0.15 | −0.19 |
+| Every trade, 3 – 4 Dec (438 coins) | −0.043 | −0.121 | −0.142 | |
+
+  The typical coin loses 94 % of its price within the hour, then barely moves.
+- **Waiting only shrinks the loss** to the cost of a round trip (about −0.009 to −0.010 at 0.2 SOL); no cell is positive
+  without its best 5 coins.
+- **A basket hoping for one huge winner loses too:** 0.08 to 0.19 SOL per 0.2 SOL coin. The best of 506 coins rose
+  11.5×; none reached 100×. Breaking even would take one 100× coin in about 210.
+- **Rule search.** 22,040 rules on the older 60 %; one stayed positive without its best 5 coins, and it lost on the newer
+  40 % (−0.027 a trade at 0.2 SOL, −0.079 without its best 5). The smallest size loses least, so its capacity is zero.
+
 ### The scalpers: a rule, or only their speed? (SC)
 
 Two studies looked for a rule behind FxPeUc's and haqq6q's profit. SC1 learned it from their own trades. SC2 scanned the
@@ -173,6 +194,16 @@ market blind to them. Each chose on 2 – 3 Dec and was judged once on 4 Dec 00:
     own bundle, or empty.
 12. **"Bigger bids did not buy a better landing" is too strong** (SC): the place is for sale at the crowd's price, and
     OKTech arrives too late to bid for it.
+13. **About one migration in ten is an "inflated pool"** (R8B). The launcher buys 500 – 35,000 SOL of its own coin in the
+    migration's own slot, and the price then stands 1,000 – 35,000× the opening price for hours. Priced from the opening
+    price or the first trade, such pools look like +44 SOL on a 0.2 SOL buy; no outside buyer gets in before that buy.
+    They are 48 % of what MIG's default 10-second window buys. Any replay that fills a migration buy at the opening
+    price, at the first trade or in the migration's slot is not evidence. (The lab's own MIG entry,
+    `analysis/lab.py: mig_entry`, already lands after the migration's slot, so behind that buy.)
+14. **The public node's limits are per method** (R8B, from its own response headers): getTransaction 10 per 10 s,
+    getBlock 6, getSignaturesForAddress 10, getMultipleAccounts 50, shared by everything on one address; the "40" in the
+    briefs is the connection-rate limit.
+15. **GeckoTerminal gave one machine 3.5 – 6 calls a minute, not 18** (R8B); with `currency=token` its volume is in SOL.
 
 ## Lessons
 
@@ -180,6 +211,7 @@ market blind to them. Each chose on 2 – 3 Dec and was judged once on 4 Dec 00:
 - The owner's dev-sell theory: 0.84 % of fresh-coin first buys land right after the creator's first sale (1.72 % with the create transaction's buyer as the creator; haqq6q 18 %); as a rule −0.0149 per 0.2 SOL over 21,862 trades; none of 36 wallets that do it is worth copying.
 - Following events on pump.fun coins (big buys, migrations, creator sales, fee events, launches, burns) loses about the round-trip cost, −0.006 to −0.03 per 0.2 SOL, at every landing.
 - Providing liquidity on pump.fun's PumpSwap pools loses: the LP gets 0.02 % of the 1.25 % fee under 420 SOL market cap; 0 of 11,184 rules pass.
+- Holding a migrated coin for 1 hour to 30 days loses at every entry we can get (−0.106 per 0.2 SOL after an hour for every coin bought the minute after its migration, −0.19 after 7 days); waiting only shrinks the loss to the round trip's cost; 1 in 10 migrations is an "inflated pool" that fakes huge gains from the opening price.
 - Hourly momentum, reversal, ranking and revival on coins 1-15 days past migration lose (−0.008 to −0.016 per 0.2 SOL on newer days); a 30 %+ hour is followed by −8 to −13 % over 4 h.
 - Lead, not yet judged: the first 5 SOL+ buy into a new SOL-base PumpSwap pool (coins launched straight on PumpSwap), buy next block, sell 60 s later: +0.079 per 1 SOL trade over 1,616 events in 26 hours, landing barely matters.
 - Split every PumpSwap figure by coin kind, read PumpSwap reserves as before the trade, use each transaction's net, and never land inside a transaction or a bundle.
@@ -188,6 +220,7 @@ market blind to them. Each chose on 2 – 3 Dec and was judged once on 4 Dec 00:
 ## Files
 
 Session scratchpad `dune/tracks/`: `W-Fx/REPORT.md`, `W-haqq/REPORT.md`, `R8A/REPORT.md`, `R8C/REPORT.md` (the lead and
-its scripts `r8c_*.py`), `R8E/REPORT.md`, `R8F/REPORT.md`, `R8X/IDEAS.md`, `SC1/`, `SC2/`, their checks
+its scripts `r8c_*.py`), `R8E/REPORT.md`, `R8F/REPORT.md`, `R8B/REPORT.md` (and its dataset of migrations, `R8B/data/README.md`),
+`R8X/IDEAS.md`, `SC1/`, `SC2/`, their checks
 (`SC1-check-data/` and so on) and `SC-SYN/REPORT.md` (the coordinator saved the reports the harness refused); briefs `dune/BRIEF_R8.md`, `BRIEF_SC.md`,
 `BRIEF_CL.md`, `BRIEF_LD.md`; the data notes `pfd/README.md`.
