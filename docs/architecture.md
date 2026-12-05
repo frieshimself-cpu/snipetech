@@ -1025,14 +1025,28 @@ and `paper_<day>.json` (the paper of each list, and its own day's coverage numbe
 - `copylist paper --day D` judges the lists the earlier days chose on D's copies.
 - `copylist check --day D` reads D from the vendor's files and from the tape, with the same companions, and compares
   the copies both hold whole.
+- `copylist daily` is the unit's run. It reads the date once (D = yesterday) and catches up the last five days
+  (`--catchup-days`): each day without its copies is built from the tape, oldest first; today's list is written when
+  a day was built or the list is missing; each day with copies and no paper is papered. A refused day is reported with
+  its reason, and the next run tries it again.
 
-**The unit.** `snipetech-copylist` runs with its timer at 05:47 UTC every day: build yesterday from the tape, list
-today, paper yesterday. It is not at 00:20, as first written. A day's build needs the trades up to 01:00 the next day,
-and the labs read the tape's copy (`<stem>.ro.db`). `snipetech-snapshot.timer` fires every hour, and a copy is taken
-when the last one began 3 hours ago, so a copy past 01:00 exists by 05:33. A build whose
-source ends earlier names that hour and writes nothing. The unit holds a lab slot and a deploy waits for it
-(`ops.HOLD_UNITS`); `copylist` is also in `ops.HOLDS_DEPLOY`, so a build started by hand holds a deploy too. Its
-output is in the journal (`snipetech remote logs snipetech-copylist`).
+**The unit.** `snipetech-copylist` runs `copylist daily` every hour at :47 UTC, and `deploy/setup.sh` switches its
+timer on (research files only, under `<data>/copylist/`; it trades nothing and reads no key). A day's build needs the
+trades up to 01:00 the next day, read from the tape's copy (`<stem>.ro.db`), never the live database. The copy comes
+from the operator round's `snapshot-db --limit-secs 7200` (every 30 minutes, when a copy is due: every 3 hours). On the
+old server a copy took 13.7 minutes on 11 Nov (46 GB) and 41-69 minutes on 18-20 Nov, longer each day, so the copy
+that covers D + 1 01:00 lands between about 01:40 and 05:30, later as the database grows. The snapshot timer's own
+unit (20 minutes) no longer fits a copy, and once a copy takes more than 96 minutes the next is not started
+(`infra/snapshot_db.py`). So the build is not tied to an hour: each run builds whatever the copy now covers. The build
+holds a lab slot, marked "copylist" so the research agents give way to it; a deploy waits for the unit
+(`ops.HOLD_UNITS`), and `copylist` is in `ops.HOLDS_DEPLOY`, so a run started by hand holds a deploy too. The output
+is in the journal (`snipetech remote logs snipetech-copylist`).
+
+**Before a new server's lists are trusted** (the first day after the deploy):
+- new curve rows carry the real SOL, with `q_after - r_quote_after` = 30 SOL on standard coins
+  (`snipetech remote sql`, read-only);
+- `copylist check --day <a day>` against that day's vendor files: the copies both hold whole match, and the nets
+  agree.
 
 **Two deviations from the research.**
 - PumpSwap rows without a pool are dropped: a null pool cannot be sold into.

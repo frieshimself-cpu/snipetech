@@ -1587,16 +1587,22 @@ def build_parser() -> argparse.ArgumentParser:
         "the daily copy list (copylist/): build = a day's copies and companion counts from the bought hourly files "
         "or the tape (holds a lab slot); list = who is listed on a day by a rule, from the copies of the days before "
         "it; paper = each rule's list papered on the day's own copies, kept by file and by trader; check = a day's "
-        "copies from both sources compared, nothing written (holds a lab slot). Files in <data>/copylist/",
+        "copies from both sources compared, nothing written (holds a lab slot); daily = the hourly unit's run: each "
+        "of the last days still missing built from the tape, today's list, the days built papered. Files in "
+        "<data>/copylist/",
     )
-    sp.add_argument("action", choices=["build", "list", "paper", "check"])
-    sp.add_argument("--day", required=True, help="YYYY-MM-DD (UTC), today or yesterday")
+    sp.add_argument("action", choices=["build", "list", "paper", "check", "daily"])
+    sp.add_argument("--day", help="YYYY-MM-DD (UTC), today or yesterday: every action but daily, which reads the date "
+                    "itself (yesterday is the last day it builds, today the day it lists)")  # fmt: skip
     sp.add_argument("--source", choices=["pfd", "tape"], default="pfd", help="build: where the trades come from "
-                    "(pfd: the bought PumpFunData files; tape: the recorder's own, its hourly copy)")  # fmt: skip
+                    "(pfd: the bought PumpFunData files; tape: the recorder's own, its hourly copy); daily always "
+                    "reads the tape")  # fmt: skip
     sp.add_argument("--pfd-dir", help="build, check: the bought files' folder (default <data>/history/pumpfundata)")
-    sp.add_argument("--db", dest="tape_db", metavar="PATH", help="build --source tape, check: the tape file (default "
-                    "the hourly copy <db stem>.ro.db next to the database; never the live one)")  # fmt: skip
-    sp.add_argument("--rule", default="7d10", help="list: 7d10, 14d10, 7d05 or window:nmin:mmin (default 7d10)")
+    sp.add_argument("--db", dest="tape_db", metavar="PATH", help="build --source tape, check, daily: the tape file "
+                    "(default the hourly copy <db stem>.ro.db next to the database; never the live one)")  # fmt: skip
+    sp.add_argument("--rule", default="7d10", help="list, daily: 7d10, 14d10, 7d05 or window:nmin:mmin (default 7d10)")
+    sp.add_argument("--catchup-days", type=int, default=COPYLIST_CATCHUP_DAYS, help="daily: how many days back from "
+                    f"yesterday it builds what is missing (default {COPYLIST_CATCHUP_DAYS})")  # fmt: skip
     sp = cmd(
         "history",
         "bought history (pumpfundata.com hourly files, one credit each): range | fetch | check against our own tape | "
@@ -3071,6 +3077,7 @@ BATCH_COMMANDS = frozenset(
         "history amm-backfill",
         "copylist build",
         "copylist check",
+        "copylist daily",
     }
 )
 
@@ -3242,15 +3249,20 @@ def _amm_peaks(args, cfg: Config) -> int:
     return 0
 
 
+def _copylist_today():
+    """Today's date, UTC. A run reads it once: daily's builds, list and papers all follow from that one reading."""
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC).date()
+
+
 def _copylist_day(text: str):
     """--day: YYYY-MM-DD, today or yesterday (UTC); ValueError in words otherwise."""
-    from datetime import UTC, date, datetime, timedelta
+    from datetime import date, timedelta
 
-    today = datetime.now(UTC).date()
-    if text == "today":
-        return today
-    if text == "yesterday":
-        return today - timedelta(days=1)
+    if text in ("today", "yesterday"):
+        today = _copylist_today()
+        return today if text == "today" else today - timedelta(days=1)
     try:
         return date.fromisoformat(text)
     except ValueError:
@@ -3319,12 +3331,21 @@ def _copylist_say(args, out: dict, lines: list[str]) -> int:
 
 
 def _copylist(args, cfg: Config) -> int:
-    """`snipetech copylist build | list | paper | check` (copylist/): files in <data>/copylist/ (copylist/store.py)."""
+    """`snipetech copylist build | list | paper | check | daily` (copylist/): files in <data>/copylist/
+    (copylist/store.py)."""
     from .copylist import store as cs
 
     try:
-        day = _copylist_day(args.day)
         folder = cs.root(cfg)
+        if args.action == "daily":
+            if args.day is not None:
+                raise ValueError("daily reads the date itself; --day is for build, list, paper and check")
+            if args.catchup_days < 1:
+                raise ValueError(f"--catchup-days is 1 or more, not {args.catchup_days}")
+            return _copylist_daily(args, cfg, _copylist_today(), folder)
+        if args.day is None:
+            raise ValueError("--day is needed: YYYY-MM-DD (UTC), today or yesterday")
+        day = _copylist_day(args.day)
         if args.action == "build":
             return _copylist_build(args, cfg, day, folder)
         if args.action == "check":
@@ -3520,12 +3541,13 @@ def _copylist_compute(src: dict, comp, day) -> dict:
     }
 
 
-def _copylist_source(args, cfg: Config, day) -> dict:
-    """--source's reader of a day, checked before a lab slot is taken: name, info (what the output names: the folder
-    or the file), curve() -> the curve table, amm(completes) -> the PumpSwap table or None, said(curve_hours) -> (the
-    hours read and missing, the plain lines that name them), and what it holds whole: holes (the curve holes in the
-    25 hours read), uncovered_secs (their seconds inside the day), amm_covers(start, end) and amm_uncovered_secs."""
-    return _copylist_tape(args, cfg, day) if args.source == "tape" else _copylist_pfd(args, cfg, day)
+def _copylist_source(args, cfg: Config, day, source: str) -> dict:
+    """The reader of a day (`source`: tape or pfd), checked before a lab slot is taken: name, info (what the output
+    names: the folder or the file), curve() -> the curve table, amm(completes) -> the PumpSwap table or None,
+    said(curve_hours) -> (the hours read and missing, the plain lines that name them), and what it holds whole: holes
+    (the curve holes in the 25 hours read), uncovered_secs (their seconds inside the day), amm_covers(start, end) and
+    amm_uncovered_secs."""
+    return _copylist_tape(args, cfg, day) if source == "tape" else _copylist_pfd(args, cfg, day)
 
 
 def _copylist_gap_lines(copies) -> list[str]:
@@ -3563,17 +3585,23 @@ def _copylist_prior_days(folder, day) -> list:
 
 
 def _copylist_build(args, cfg: Config, day, folder) -> int:
-    """A day's copies and companion counts from the bought files or the tape (_copylist_pfd, _copylist_tape), holding
-    a lab slot while it reads and computes."""
+    out, lines = _copylist_build_day(args, cfg, day, folder, args.source)
+    return _copylist_say(args, out, lines)
+
+
+def _copylist_build_day(args, cfg: Config, day, folder, source: str) -> tuple[dict, list[str]]:
+    """A day's copies and companion counts from the bought files or the tape (_copylist_pfd, _copylist_tape; their
+    refusals come before the lab slot), holding a lab slot while it reads and computes, marked as the machine's own
+    work ("copylist": the research agents give way to it, as to qualify). Returns (the output, its plain lines)."""
     from .analysis.lab_lock import lab_lock
     from .copylist import coverage as cv
     from .copylist import store as cs
     from .copylist.companions import companion_keys
 
     data = Path(cfg.storage.db_path).resolve().parent
-    src = _copylist_source(args, cfg, day)
+    src = _copylist_source(args, cfg, day, source)
     prior = _copylist_prior_days(folder, day)
-    with lab_lock(data):
+    with lab_lock(data, want="copylist"):
         comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
         res = _copylist_compute(src, comp, day)
     counts, copies, curve_rows = res["counts"], res["copies"], res["curve_rows"]
@@ -3602,7 +3630,7 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
         f"  companions from {len(prior)} earlier day(s){used}: {len(comp)} pairs; this day counted "
         f"{out['pairs_counted']} pairs"
     )
-    return _copylist_say(args, out, lines)
+    return out, lines
 
 
 def _copylist_check(args, cfg: Config, day, folder) -> int:
@@ -3678,12 +3706,18 @@ def _copylist_rule(text: str):
 
 
 def _copylist_list(args, day, folder) -> int:
-    """The wallets listed on a day by a rule, from the copies of the days before it; list_<day>.json."""
+    out, lines = _copylist_list_day(args.rule, day, folder)
+    return _copylist_say(args, out, lines)
+
+
+def _copylist_list_day(rule_name: str, day, folder) -> tuple[dict, list[str]]:
+    """The wallets listed on a day by a rule, from the copies of the days before it; list_<day>.json. Returns (the
+    output, its plain lines)."""
     import numpy as np
 
     from .copylist import store as cs
 
-    rule = _copylist_rule(args.rule)
+    rule = _copylist_rule(rule_name)
     window, listed, traders, rows = _copylist_pick(folder, day, rule)
     top, total = [], 0.0
     if rows is not None:
@@ -3697,7 +3731,7 @@ def _copylist_list(args, day, folder) -> int:
             top.append({"trader": str(ids[i]), "net1_sol": float(sums[i]), "share": share})
     out = {
         "day": day.isoformat(),
-        "rule": {"name": args.rule, "window": rule.window, "nmin": rule.nmin, "mmin": rule.mmin},
+        "rule": {"name": rule_name, "window": rule.window, "nmin": rule.nmin, "mmin": rule.mmin},
         "window_days": window,
         "listed": [
             {"wallet": x.wallet, "copies": x.copies, "mean": x.mean, "trader": traders.get(x.wallet, x.wallet)}
@@ -3708,7 +3742,7 @@ def _copylist_list(args, day, folder) -> int:
     }
     cs.write_json(folder, "list", day, out)
     lines = [
-        f"copylist list {day} (rule {args.rule}): {len(listed)} wallets listed, {len(set(traders.values()))} traders"
+        f"copylist list {day} (rule {rule_name}): {len(listed)} wallets listed, {len(set(traders.values()))} traders"
     ]
     lines.append(
         f"  window days found {len(window['found'])}, missing {len(window['missing'])}, partial "
@@ -3722,21 +3756,29 @@ def _copylist_list(args, day, folder) -> int:
         lines.append(f"  {x['wallet']}  {x['copies']} copies  mean {x['mean']:.3f}  trader {x['trader'][:8]}")
     for x in top:
         lines.append("  top trader " + x["trader"][:8] + f"  {x['net1_sol']:.2f} SOL  share {x['share']}")
-    return _copylist_say(args, out, lines)
+    return out, lines
 
 
 def _copylist_paper(args, day, folder) -> int:
-    """Each rule's list papered on the day's own copies, kept by file and by trader; paper_<day>.json, with what the
-    day's own source missed (`coverage`: its copies' metadata, None for a key an older build did not write)."""
-    from .copylist import coverage as cv
     from .copylist import store as cs
-    from .copylist.paper import paper_day
-    from .copylist.rule import RULES
 
     copies = cs.read_copies(folder, day)
     if copies is None:
         print(f"copylist paper: the day's copies are missing: {folder / f'copies_{day}.parquet'}", file=sys.stderr)
         return 2
+    out, lines = _copylist_paper_day(day, folder, copies)
+    return _copylist_say(args, out, lines)
+
+
+def _copylist_paper_day(day, folder, copies) -> tuple[dict, list[str]]:
+    """Each rule's list papered on the day's own copies, kept by file and by trader; paper_<day>.json, with what the
+    day's own source missed (`coverage`: its copies' metadata, None for a key an older build did not write). Returns
+    (the output, its plain lines)."""
+    from .copylist import coverage as cv
+    from .copylist import store as cs
+    from .copylist.paper import paper_day
+    from .copylist.rule import RULES
+
     rules, lines = {}, [f"copylist paper {day}:"]
     own = cv.partial(copies)
     if own is not None:
@@ -3761,7 +3803,56 @@ def _copylist_paper(args, day, folder) -> int:
             lines.append(f"    window days partial: {_copylist_partial_words(window['partial'])}")
     out = {"day": day.isoformat(), "coverage": cv.counts(copies), "rules": rules}
     cs.write_json(folder, "paper", day, out)
-    return _copylist_say(args, out, lines)
+    return out, lines
+
+
+COPYLIST_CATCHUP_DAYS = 5  # daily builds what is missing of the last five days (the tape keeps six at least)
+
+
+def _copylist_daily(args, cfg: Config, today, folder) -> int:
+    """`copylist daily`, the hourly unit's run, all from one reading of the date (`today`; D = today - 1):
+    1. each day of [D - (catchup - 1), D] without its copies file, oldest first, built from the tape as `copylist build
+       --day d --source tape` builds it; a refusal (ValueError, before the lab slot) is recorded with its reason and
+       the next day is tried. The next hourly run tries it again: a copy taken late only delays the day;
+    2. today's list, written when this run built a day or the list is missing (--rule, default the list's rule);
+    3. each day of the range with copies and no paper, papered.
+    Prints {today, built, refused, listed, papered}; a refused day is not a failure (exit 0)."""
+    from datetime import timedelta
+
+    from .copylist import store as cs
+
+    last = today - timedelta(days=1)
+    days = [last - timedelta(days=i) for i in range(args.catchup_days - 1, -1, -1)]
+    built, refused, papered, said = [], [], [], []
+    have = set(cs.stored_days(folder, "copies"))
+    for d in days:
+        if d in have:
+            continue
+        try:
+            _, lines = _copylist_build_day(args, cfg, d, folder, "tape")
+        except ValueError as exc:
+            refused.append({"day": d.isoformat(), "reason": str(exc)})
+            said.append(f"  {d} refused: {exc}")
+            continue
+        built.append(d.isoformat())
+        said += lines
+    listed = None
+    if built or today not in cs.stored_days(folder, "list"):
+        _, lines = _copylist_list_day(args.rule, today, folder)
+        listed = today.isoformat()
+        said += lines
+    have, done = set(cs.stored_days(folder, "copies")), set(cs.stored_days(folder, "paper"))
+    for d in days:
+        if d in have and d not in done:
+            _, lines = _copylist_paper_day(d, folder, cs.read_copies(folder, d))
+            papered.append(d.isoformat())
+            said += lines
+    out = {"today": today.isoformat(), "built": built, "refused": refused, "listed": listed, "papered": papered}
+    head = (
+        f"copylist daily {today}: days {days[0]} to {last}; built {len(built)}, refused {len(refused)}, listed "
+        f"{listed or 'nothing new'}, papered {len(papered)}"
+    )
+    return _copylist_say(args, out, [head, *said])
 
 
 def _history(args, cfg: Config) -> int:

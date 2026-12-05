@@ -1390,3 +1390,4 @@ def test_deploy_waits_for_copylist():
     """The daily copy list (a lab slot, a day of numbers) holds a deploy as its command does; its timer holds nothing."""
     assert "snipetech-copylist" in O.HOLD_UNITS and "snipetech-copylist.timer" not in O.HOLD_UNITS
     assert O.holds_deploy(["copylist", "build", "--day", "yesterday", "--source", "tape"]) is True
+    assert O.holds_deploy(["copylist", "daily"]) is True  # the hourly unit's run, started by hand

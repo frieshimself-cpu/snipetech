@@ -14,7 +14,8 @@ is still needed before any live step beyond the standing yes for small tests (CL
 
 1. `snipetech copylist` builds each day's copies from the server's tape (or from PumpFunData files), chooses the next
    day's list, and papers the lists, with the same numbers as the research scripts on the same trades.
-2. A timer runs it every day after midnight UTC, so the list never depends on a session.
+2. A timer runs it every hour (`copylist daily`), building each day as soon as the tape's copy covers it, so the
+   list never depends on a session.
 3. The live copier's route is designed here; it is built in a second plan, after the first landing test.
 
 ## Decisions
@@ -110,12 +111,26 @@ Two ways of keeping one copy of a coin:
 times in the window, are one trader (the robustness review's rule). The list and the paper report the five largest
 traders' share every day.
 
-**Wiring.** `copylist` joins `ops.ALLOWED`. A build takes a lab slot (`analysis/lab_lock.py`): a day of whole-market
-trades is held in memory. A unit `snipetech-copylist` with its timer (05:47 UTC) builds yesterday from the tape, lists
-today and papers yesterday; it joins `ops.UNITS` and `ops.HOLD_UNITS`, so a deploy waits for it. Why 05:47 and not
-00:20, as first written: a day's build needs the trades up to 01:00 the next day, and labs read the tape's hourly copy,
-taken every 3 hours; by 05:33 a copy past 01:00 exists. A build whose source ends earlier names that hour and writes
-nothing.
+**Wiring.** `copylist` joins `ops.ALLOWED`. A build takes a lab slot (`analysis/lab_lock.py`), marked as the
+machine's own work so the research agents give way to it: a day of whole-market trades is held in memory. The commands
+are `copylist build`, `list`, `paper`, `check` and `daily`. A unit `snipetech-copylist` runs `copylist daily` every
+hour at :47 UTC; it joins `ops.UNITS` and `ops.HOLD_UNITS`, so a deploy waits for it, and `deploy/setup.sh` switches
+its timer on (it writes research files only, trades nothing and reads no key). Each run reads the date once
+(D = yesterday) and catches up the last five days:
+- each day without its copies file is built from the tape, oldest first, so a day's companions include the day before;
+- today's list is written when the run built a day or the list is missing;
+- each day with copies and no paper is papered.
+
+A day whose source falls short (the copy ends before D + 1 01:00, more than an hour of recorder holes) is refused with
+its reason, writes nothing, and is tried again the next hour; the run goes on to list and paper. Why hourly, not at a
+fixed hour: a day's build needs the trades up to 01:00 the next day, read from the tape's copy (`<stem>.ro.db`), never
+the live database. The copy is taken by the operator round's `snapshot-db --limit-secs 7200`, started every 30
+minutes, when one is due (every 3 hours). On the old server a copy took 13.7 minutes on 11 Nov (46 GB) and 41-69
+minutes on 18-20 Nov, longer each day, so the copy that covers D + 1 01:00 lands between about 01:40 and 05:30, and
+later as the database grows. The snapshot timer's own unit (20 minutes) no longer fits a copy, and once a copy takes
+more than 96 minutes the next is not started (`infra/snapshot_db.py`: the last copy's time and a quarter more must fit
+the 7200 s). A fixed hour lost the day, and its list, whenever the copy came late; the hourly run builds the day from
+the first copy that covers it.
 
 ## The live copier (second plan)
 

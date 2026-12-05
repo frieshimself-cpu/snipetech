@@ -227,6 +227,11 @@ only in `/etc/snipetech/env`, mode 600, and checked against both APIs), and star
   run around the clock from the operator's round, not from here);
 * `snipetech-ops` — remote operations at `https://snipetech.<your-ip>.sslip.io` (Caddy, automatic TLS).
 
+`deploy/setup.sh` also switches on `snipetech-copylist.timer`, on the first install and on every re-run: every hour
+at :47, `snipetech copylist daily` builds the last five days still missing from the tape's copy, writes today's copy
+list and papers the days it built. It writes research files only, under `/var/lib/snipetech/copylist/`; it trades
+nothing and reads no key.
+
 Re-running the command updates the code and keeps keys and data (`SNIPETECH_REKEY=1` asks for the keys
 again). Anything else on the server is left alone; an existing Caddy config gets one site block
 appended (backed up, rolled back if it doesn't validate). A machine close to the validators

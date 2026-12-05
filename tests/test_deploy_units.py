@@ -222,20 +222,43 @@ def test_ubuntus_updater_never_restarts_a_snipetech_service():
 
 
 def test_copylist_units_known():
+    """The copy list's hourly run: one command (`copylist daily`, which builds what is missing, lists and papers), no
+    shell chain that a refused build would cut short. No KillMode=process: with it the 3 h timeout would stop only
+    the shell; a timer never starts a unit that is still running, so no overlap can cut a run."""
     service = (UNITS / "snipetech-copylist.service").read_text()
-    timer = (UNITS / "snipetech-copylist.timer").read_text()
-    assert "User=@USER@" in service and "EnvironmentFile=/etc/snipetech/env" in service and "Type=oneshot" in service
-    assert "Slice=snipetech.slice" in service and "TimeoutStartSec=" in service and "KillMode=process" in service
+    unit, timer = _unit("snipetech-copylist.service"), _unit("snipetech-copylist.timer")
     exec_lines = [ln for ln in service.splitlines() if ln.startswith("ExecStart=")]
-    assert len(exec_lines) == 1 and "oktech" not in exec_lines[0]
-    steps = [x.strip() for x in exec_lines[0].split("&&")]
-    assert len(steps) == 3
-    for step, want in zip(
-        steps,
-        ("copylist build --day yesterday --source tape", "copylist list --day today", "copylist paper --day yesterday"),
-    ):
-        assert want in step
-    assert "OnCalendar=*-*-* 05:47:00 UTC" in timer and "Persistent=true" in timer
+    assert exec_lines == ["ExecStart=@REPO@/.venv/bin/snipetech --db @DATA@/snipetech.db copylist daily"]
+    assert "KillMode" not in service and "hourly" in unit[("Unit", "Description")]
+    for key, value in (("Slice", "snipetech.slice"), ("Nice", "10"), ("IOSchedulingClass", "best-effort"),
+                       ("Type", "oneshot"), ("User", "@USER@"), ("EnvironmentFile", "/etc/snipetech/env"),
+                       ("WorkingDirectory", "@DATA@"), ("TimeoutStartSec", "3h")):  # fmt: skip
+        assert unit[("Service", key)] == value, key
+    assert timer[("Timer", "OnCalendar")] == "*-*-* *:47:00 UTC" and timer[("Timer", "Persistent")] == "true"
+    assert timer[("Install", "WantedBy")] == "timers.target"
     assert {"snipetech-copylist", "snipetech-copylist.timer"} <= set(O.UNITS)
-    setup = (Path(__file__).resolve().parents[1] / "deploy" / "setup.sh").read_text()
-    assert "snipetech-copylist.timer" in setup
+
+
+def test_setup_switches_the_copylist_timer_on():
+    """setup.sh enables the copy list's timer itself, on the first install and on every re-run (outside the
+    first-install branch), after systemd has read the units, as it does the network watch: it writes research files
+    only under <data>/copylist/, trades nothing and reads no key. The re-run's message names it."""
+    setup = (UNITS.parent / "setup.sh").read_text()
+    line = "\nsystemctl enable --now snipetech-copylist.timer >/dev/null 2>&1 || true\n"
+    assert setup.count(line) == 1
+    at, reload_at = setup.index(line), setup.index("\nsystemctl daemon-reload\n")
+    branch = setup.index('\nif [ -n "$first_install" ]; then\n  echo')
+    assert reload_at < at < branch  # a top-level line: after the reload, before the closing message's branch
+    opened = setup[:at].count("\nif ") + setup[:at].count("\nfor ")
+    closed = setup[:at].count("\nfi\n") + setup[:at].count("\ndone\n")
+    assert opened == closed  # not inside any if or loop
+    comment = []
+    for ln in reversed(setup[:at].splitlines()):  # the comment right above it
+        if not ln.startswith("#"):
+            break
+        comment.insert(0, ln)
+    said = " ".join(comment)
+    assert "copylist" in said and "trades nothing" in said and "no key" in said
+    done = setup[branch:]
+    rerun = done[done.index("\nelse\n") : done.index("\nfi")]
+    assert "copy list" in rerun

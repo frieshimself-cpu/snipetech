@@ -217,20 +217,24 @@ def test_day_words(env, capsys):
 def test_copylist_is_an_allowed_job():
     assert "copylist" in ops.ALLOWED
     assert cli.batch_name("copylist", "build") == "copylist build" in cli.BATCH_COMMANDS
+    assert cli.batch_name("copylist", "daily") == "copylist daily" in cli.BATCH_COMMANDS  # it builds: it yields too
     assert cli.batch_name("copylist", "list") == "copylist" and "copylist" not in cli.BATCH_COMMANDS
 
 
 def test_build_takes_a_lab_slot(env, capsys, monkeypatch):
-    held = []
+    """The build holds a lab slot, marked as the machine's own work ("copylist"): the research agents give way to it,
+    as they do to qualify."""
+    held, wants = [], []
 
     @contextlib.contextmanager
     def fake_lock(data_dir, *a, **k):
         held.append(Path(data_dir))
+        wants.append(k.get("want"))
         yield None
 
     monkeypatch.setattr(ll, "lab_lock", fake_lock)
     build(env, capsys)
-    assert held == [Path(env["db"]).resolve().parent]
+    assert held == [Path(env["db"]).resolve().parent] and wants == ["copylist"]
     run(env, capsys, "list", "--day", "2026-11-21", "--rule", "1:1:-1", "--json")
     run(env, capsys, "paper", "--day", DAY, "--json")
     assert len(held) == 1  # list and paper are light

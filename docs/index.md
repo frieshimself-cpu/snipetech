@@ -41,7 +41,7 @@
 | `superpowers/plans/` | Task-by-task implementation plans with their tests | Claude |
 | `superpowers/specs/2026-12-05-copy-list-design.md` | The daily copy list (5 Dec): a list of wallets chosen every day from the whole market, the paper that judges it the next day, and the files and unit that keep it. Built as `src/snipetech/copylist/` | Claude |
 | `superpowers/plans/2026-12-05-copy-list.md` | The ten tasks that built the copy list, each with its tests | Claude |
-| `architecture.md` section "The daily copy list (copylist/)" | The modules, the files, the commands, the 05:47 UTC unit, the two deviations from the research and the tape's limits | Claude |
+| `architecture.md` section "The daily copy list (copylist/)" | The modules, the files, the commands, the hourly unit, the two deviations from the research and the tape's limits | Claude |
 | `inbox/` | The owner's raw notes and screenshots, read-only for Claude | Owner |
 | `../README.md` | How to install and run everything, server included | Claude |
 | `../CLAUDE.md` | Rules and map for any Claude session in this repo | Claude |

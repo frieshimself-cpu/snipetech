@@ -1,8 +1,8 @@
 [Unit]
-Description=Run snipetech-copylist once a day
+Description=Run snipetech-copylist every hour (it builds a day once the tape's copy covers it)
 
 [Timer]
-OnCalendar=*-*-* 05:47:00 UTC
+OnCalendar=*-*-* *:47:00 UTC
 Persistent=true
 
 [Install]

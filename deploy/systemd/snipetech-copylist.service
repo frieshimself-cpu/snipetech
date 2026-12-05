@@ -1,5 +1,5 @@
 [Unit]
-Description=snipetech copylist: yesterday's copies from the tape, today's list, yesterday's paper (one lab slot)
+Description=snipetech copylist, hourly: the last days still missing built from the tape (one lab slot), today's list, their paper
 After=network-online.target
 
 [Service]
@@ -11,7 +11,5 @@ Type=oneshot
 User=@USER@
 EnvironmentFile=/etc/snipetech/env
 WorkingDirectory=@DATA@
-ExecStart=/bin/sh -c 'S="@REPO@/.venv/bin/snipetech --db @DATA@/snipetech.db"; $S copylist build --day yesterday --source tape && $S copylist list --day today && $S copylist paper --day yesterday'
+ExecStart=@REPO@/.venv/bin/snipetech --db @DATA@/snipetech.db copylist daily
 TimeoutStartSec=3h
-# the build holds a lab slot; it must not be cut mid-way by a timer overlap, the next tick waits on the lock instead
-KillMode=process
