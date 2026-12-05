@@ -31,7 +31,7 @@ import numpy as np
 import pyarrow as pa
 
 from snipetech.copylist.curve import CF, TxIndex, prep_amm
-from snipetech.copylist.frame import AmmTrades, Trades
+from snipetech.copylist.frame import STANDARD_SOL, AmmTrades, Trades
 
 log = logging.getLogger(__name__)
 
@@ -40,8 +40,7 @@ PLACE = 0.0097  # the sale's place behind others: a share of size + profit
 SLOT_S = 0.2145  # seconds a slot
 LEADER_MIN = 0.95e9  # what a leader buy pays at least, SOL and fee, lamports
 RUN_MAX = 12  # transactions a run may take behind the leader
-STANDARD_SOL = 30e9  # a standard curve's virtual SOL less its real SOL, lamports
-MAYHEM_TOL = 1e6  # a swap further than this from it marks a mayhem coin, lamports
+MAYHEM_TOL = 1e6  # a swap further than this from STANDARD_SOL (vs - rs) marks a mayhem coin, lamports
 LANDINGS = ("A1", "C1")  # in the research's sort order
 NONE = np.iinfo(np.int64).max
 
@@ -289,10 +288,16 @@ def _run_end(tt, lw, wtx, blast, pairs, nw) -> np.ndarray:
 
 
 def _coins(t: Trades):
-    """Per coin: mayhem, its first complete row (NONE: none), its create's slot (-1: none), its mint code."""
+    """Per coin: mayhem, its first complete row (NONE: none), its create's slot (-1: none), its mint code.
+
+    Mayhem: any row of the coin carries `may` (the vendor flags its create row, the tape every row of the coin, so a
+    coin created on an earlier day is found too), or a swap's vs - rs is off STANDARD_SOL (the vendor's real SOL; on
+    the tape rs = vs - STANDARD_SOL always, so there only the flag finds a mayhem coin, and its rs, the strict sale's
+    cap, is not the real SOL).
+    """
     ncoin = int(t.cid.max()) + 1
     may = np.zeros(ncoin, bool)
-    may[t.cid[t.may & (t.et == 0)]] = True
+    may[t.cid[t.may]] = True
     may[t.cid[(t.et == 1) & (np.abs(t.vs - t.rs - STANDARD_SOL) > MAYHEM_TOL)]] = True
     comp_row, create_row = np.full(ncoin, NONE), np.full(ncoin, NONE)
     r = np.flatnonzero(t.et == 2)

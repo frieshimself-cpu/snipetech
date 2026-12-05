@@ -1585,15 +1585,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp = cmd(
         "copylist",
         "the daily copy list (copylist/): build = a day's copies and companion counts from the bought hourly files "
-        "(holds a lab slot); list = who is listed on a day by a rule, from the copies of the days before it; "
-        "paper = each rule's list papered on the day's own copies, kept by file and by trader. "
-        "Files in <data>/copylist/",
+        "or the tape (holds a lab slot); list = who is listed on a day by a rule, from the copies of the days before "
+        "it; paper = each rule's list papered on the day's own copies, kept by file and by trader; check = a day's "
+        "copies from both sources compared, nothing written (holds a lab slot). Files in <data>/copylist/",
     )
-    sp.add_argument("action", choices=["build", "list", "paper"])
+    sp.add_argument("action", choices=["build", "list", "paper", "check"])
     sp.add_argument("--day", required=True, help="YYYY-MM-DD (UTC), today or yesterday")
-    sp.add_argument("--source", choices=["pfd"], default="pfd", help="build: where the trades come from "
-                    "(the bought PumpFunData files)")  # fmt: skip
-    sp.add_argument("--pfd-dir", help="build: the bought files' folder (default <data>/history/pumpfundata)")
+    sp.add_argument("--source", choices=["pfd", "tape"], default="pfd", help="build: where the trades come from "
+                    "(pfd: the bought PumpFunData files; tape: the recorder's own, its hourly copy)")  # fmt: skip
+    sp.add_argument("--pfd-dir", help="build, check: the bought files' folder (default <data>/history/pumpfundata)")
+    sp.add_argument("--db", dest="tape_db", metavar="PATH", help="build --source tape, check: the tape file (default "
+                    "the hourly copy <db stem>.ro.db next to the database; never the live one)")  # fmt: skip
     sp.add_argument("--rule", default="7d10", help="list: 7d10, 14d10, 7d05 or window:nmin:mmin (default 7d10)")
     sp = cmd(
         "history",
@@ -3065,6 +3067,7 @@ BATCH_COMMANDS = frozenset(
         "route",
         "history amm-backfill",
         "copylist build",
+        "copylist check",
     }
 )
 
@@ -3298,7 +3301,7 @@ def _copylist_say(args, out: dict, lines: list[str]) -> int:
 
 
 def _copylist(args, cfg: Config) -> int:
-    """`snipetech copylist build | list | paper` (copylist/): files in <data>/copylist/ (copylist/store.py)."""
+    """`snipetech copylist build | list | paper | check` (copylist/): files in <data>/copylist/ (copylist/store.py)."""
     from .copylist import store as cs
 
     try:
@@ -3306,6 +3309,8 @@ def _copylist(args, cfg: Config) -> int:
         folder = cs.root(cfg)
         if args.action == "build":
             return _copylist_build(args, cfg, day, folder)
+        if args.action == "check":
+            return _copylist_check(args, cfg, day, folder)
         if args.action == "list":
             return _copylist_list(args, day, folder)
         return _copylist_paper(args, day, folder)
@@ -3314,18 +3319,19 @@ def _copylist(args, cfg: Config) -> int:
         return 2
 
 
-def _copylist_build(args, cfg: Config, day, folder) -> int:
-    """A day's copies and companion counts from the bought files (curve: the day's 24 hours and the next day's first;
-    PumpSwap: those and the next day's second), holding a lab slot while it reads and computes. A missing hour is
-    named, never guessed; no curve file at all is an error."""
+def _copylist_hour(ts: float) -> str:
+    """The UTC hour a time is in, as the tape source names hours: YYYY-MM-DD HH:00."""
+    from datetime import UTC, datetime
+
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:00")
+
+
+def _copylist_pfd(args, cfg: Config, day) -> dict:
+    """The bought files as a day's source (curve: the day's 24 hours and the next day's first; PumpSwap: those and the
+    next day's second). A missing hour is named, never guessed; no curve file at all is refused (ValueError)."""
     from datetime import timedelta
 
-    from .analysis.lab_lock import lab_lock
-    from .copylist import store as cs
-    from .copylist.companions import companion_keys, day_counts
-    from .copylist.copies import day_copies
-    from .copylist.curve import prep_curve, tx_index
-    from .copylist.frame import amm_from_pumpfundata, completes, from_pumpfundata
+    from .copylist.frame import amm_from_pumpfundata, from_pumpfundata
 
     data = Path(cfg.storage.db_path).resolve().parent
     pfd = Path(args.pfd_dir) if args.pfd_dir else data / "history" / "pumpfundata"
@@ -3341,23 +3347,123 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
         for name, k in (("curve", "pump_fun"), ("amm", "pump_amm"))
     }
     if not have["pump_fun"]:
-        print(f"copylist build: no curve file in {pfd / 'pump_fun'} for {day} (pump_fun_{day}_HH)", file=sys.stderr)
-        return 2
+        raise ValueError(f"no curve file in {pfd / 'pump_fun'} for {day} (pump_fun_{day}_HH)")
+    curve, amm = [p for _, p in have["pump_fun"]], [p for _, p in have["pump_amm"]]
+    lines = [f"  hours read: curve {len(hours['curve']['read'])} of 25, PumpSwap {len(hours['amm']['read'])} of 26"]
+    for k, label in (("curve", "curve"), ("amm", "PumpSwap")):
+        if hours[k]["missing"]:
+            lines.append(f"  {label} hours missing: " + ", ".join(hours[k]["missing"]))
+    return {
+        "name": "pfd",
+        "info": {"dir": str(pfd)},
+        "curve": lambda: from_pumpfundata(curve),
+        "amm": lambda done: amm_from_pumpfundata(amm, done) if amm else None,
+        "said": lambda seen: (hours, lines),
+    }
+
+
+def _copylist_tape(args, cfg: Config, day) -> dict:
+    """The tape as a day's source: the file --db names, else the hourly copy next to the database (never the live
+    one: a day-long read is what the copy is for). The curve trades of the day and the next day's first hour, the
+    PumpSwap trades up to its second, as the bought files; a file whose last trade is before that hour is refused
+    (ValueError), and an hour of the day with no curve trade is named (a recorder gap)."""
+    from datetime import UTC, datetime
+
+    from .copylist.frame import amm_from_tape, from_tape, tape_end
+    from .infra.snapshot_db import RO_SUFFIX
+
+    db = Path(cfg.storage.db_path)
+    path = Path(args.tape_db) if args.tape_db else db.with_name(db.stem + RO_SUFFIX)
+    if not path.is_file():
+        raise ValueError(f"no tape file {path}" + ("" if args.tape_db else " (the hourly copy next to the database)"))
+    t0 = int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
+    end = tape_end(path)
+    if end is None:
+        raise ValueError(f"no trade in {path}")
+    if end < t0 + 25 * 3600:
+        raise ValueError(
+            f"{path} ends in the hour {_copylist_hour(end)} (its last trade); {day} needs the tape up to "
+            f"{_copylist_hour(t0 + 25 * 3600)}"
+        )
+    last = datetime.fromtimestamp(end, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    def amm(done):
+        a = amm_from_tape(path, done, t0, t0 + 26 * 3600)
+        return a if len(a) else None
+
+    def said(seen):
+        span = [t0 + 3600 * h for h in range(25)]
+        hours = {
+            "curve": {
+                "read": [_copylist_hour(h) for h in span if h in seen],
+                "missing": [_copylist_hour(h) for h in span if h not in seen],
+            }
+        }
+        lines = [
+            f"  tape: {path}, last trade {last}",
+            f"  hours with a curve trade: {len(hours['curve']['read'])} of 25",
+        ]
+        if hours["curve"]["missing"]:
+            lines.append("  curve hours missing (a recorder gap): " + ", ".join(hours["curve"]["missing"]))
+        return hours, lines
+
+    return {
+        "name": "tape",
+        "info": {"path": str(path), "last_trade_ts": end, "last_trade": last},
+        "curve": lambda: from_tape(path, t0, t0 + 25 * 3600),
+        "amm": amm,
+        "said": said,
+    }
+
+
+def _copylist_compute(src: dict, comp, day) -> dict:
+    """A day's pipeline, the same for every source: its curve table in block order, the companion counts, the
+    PumpSwap rows of the coins that completed the curve (none: None), the copies. `curve_hours`: the hour starts in
+    which the table has a curve trade."""
+    import numpy as np
+
+    from .copylist.companions import day_counts
+    from .copylist.copies import day_copies
+    from .copylist.curve import prep_curve, tx_index
+    from .copylist.frame import completes
+
+    t = prep_curve(src["curve"]())
+    ix = tx_index(t)
+    counts = day_counts(t, ix)
+    done = completes(t)
+    copies = day_copies(t, ix, comp, src["amm"](done) if done else None, day=day)
+    seen = np.unique(t.ts[t.et == 1] // 3600).astype(np.int64) * 3600
+    return {"curve_rows": len(t.s), "counts": counts, "copies": copies, "curve_hours": set(seen.tolist())}
+
+
+def _copylist_source(args, cfg: Config, day) -> dict:
+    """--source's reader of a day, checked before a lab slot is taken: name, info (what the output names: the folder
+    or the file), curve() -> the curve table, amm(completes) -> the PumpSwap table or None, said(curve_hours) -> (the
+    hours read and missing, the plain lines that name them)."""
+    return _copylist_tape(args, cfg, day) if args.source == "tape" else _copylist_pfd(args, cfg, day)
+
+
+def _copylist_build(args, cfg: Config, day, folder) -> int:
+    """A day's copies and companion counts from the bought files or the tape (_copylist_pfd, _copylist_tape), holding
+    a lab slot while it reads and computes."""
+    from .analysis.lab_lock import lab_lock
+    from .copylist import store as cs
+    from .copylist.companions import companion_keys
+
+    data = Path(cfg.storage.db_path).resolve().parent
+    src = _copylist_source(args, cfg, day)
     prior = [d for d in cs.stored_days(folder, "pairs") if d < day]
     with lab_lock(data):
-        t = prep_curve(from_pumpfundata([p for _, p in have["pump_fun"]]))
-        ix = tx_index(t)
-        counts = day_counts(t, ix)
         comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
-        done = completes(t)
-        amm = amm_from_pumpfundata([p for _, p in have["pump_amm"]], done) if have["pump_amm"] and done else None
-        copies = day_copies(t, ix, comp, amm, day=day)
-        curve_rows = len(t.s)
+        res = _copylist_compute(src, comp, day)
+    counts, copies, curve_rows = res["counts"], res["copies"], res["curve_rows"]
     cs.write_counts(folder, day, counts)
     cs.write_copies(folder, day, copies)
+    hours, read = src["said"](res["curve_hours"])
     out = {
         "day": day.isoformat(),
-        "source": args.source,
+        "source": src["name"],
+        **({"tape": src["info"]} if src["name"] == "tape" else {}),
         "hours": hours,
         "curve_rows": curve_rows,
         "copies_rows": copies.num_rows,
@@ -3367,19 +3473,67 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
         "pairs_counted": len(counts.n),
         "path": str(folder / f"copies_{day}.parquet"),
     }
-    lines = [
-        f"copylist build {day}: {copies.num_rows} copy rows from {curve_rows} curve rows -> {out['path']}",
-        f"  hours read: curve {len(hours['curve']['read'])} of 25, PumpSwap {len(hours['amm']['read'])} of 26",
-    ]
-    for k, label in (("curve", "curve"), ("amm", "PumpSwap")):
-        if hours[k]["missing"]:
-            lines.append(f"  {label} hours missing: " + ", ".join(hours[k]["missing"]))
+    lines = [f"copylist build {day}: {copies.num_rows} copy rows from {curve_rows} curve rows -> {out['path']}", *read]
     lines.append(f"  copy rows left out at the data end: {out['left_out_data_end']}")
     used = f" ({', '.join(out['companion_days'])})" if prior else ""
     lines.append(
         f"  companions from {len(prior)} earlier day(s){used}: {len(comp)} pairs; this day counted "
         f"{out['pairs_counted']} pairs"
     )
+    return _copylist_say(args, out, lines)
+
+
+def _copylist_check(args, cfg: Config, day, folder) -> int:
+    """A day's copies from the bought files (a) and from the tape (b), read as build reads each, with the same
+    companions (the stored pairs of the days before), under one lab slot, compared by copylist/check.py; nothing is
+    written."""
+    from .analysis.lab_lock import lab_lock
+    from .copylist import store as cs
+    from .copylist.check import compare
+    from .copylist.companions import companion_keys
+
+    data = Path(cfg.storage.db_path).resolve().parent
+    srcs = (_copylist_pfd(args, cfg, day), _copylist_tape(args, cfg, day))
+    prior = [d for d in cs.stored_days(folder, "pairs") if d < day]
+    with lab_lock(data):
+        comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
+        res = [_copylist_compute(src, comp, day) for src in srcs]
+    found = compare(res[0]["copies"], res[1]["copies"])
+    said = [src["said"](r["curve_hours"]) for src, r in zip(srcs, res)]
+    out = {"day": day.isoformat(), "a": srcs[0]["name"], "b": srcs[1]["name"]}
+    for src, r, (hours, _) in zip(srcs, res, said):
+        out[src["name"]] = {
+            **src["info"],
+            "hours": hours,
+            "curve_rows": r["curve_rows"],
+            "copies_rows": r["copies"].num_rows,
+            "left_out_data_end": int(r["copies"].schema.metadata[b"left_out_data_end"]),
+        }
+    out |= {"companion_days": [d.isoformat() for d in prior], "companion_pairs": len(comp), "compare": found}
+    pfd, tape = out["pfd"], out["tape"]
+    lines = [
+        (
+            f"copylist check {day}: files (a) {pfd['copies_rows']} copy rows from {pfd['curve_rows']} curve rows, "
+            f"tape (b) {tape['copies_rows']} from {tape['curve_rows']}"
+        ),
+        *said[0][1],
+        *said[1][1],
+        f"  matched {found['matched']}, only in the files {found['only_a']}, only on the tape {found['only_b']}",
+    ]
+    for side, label in (("a", "the files"), ("b", "the tape")):
+        if found[f"examples_only_{side}"]:
+            keys = "; ".join(" ".join(map(str, k)) for k in found[f"examples_only_{side}"])
+            lines.append(f"    only in {label}, e.g. (wallet mint slot landing): {keys}")
+    for name, label in (("plain", "plain copies"), ("grad", "graduated copies"), ("may", "mayhem coins' copies")):
+        g = found["groups"][name]
+        lines.append(
+            f"  {label}: {g['rows']} matched, net1 differs on {g['net1_differ']} "
+            f"({g['net1_null_one_side']} priced on one side only)"
+        )
+        for d in g["top"]:
+            lines.append(f"    {' '.join(map(str, d['key']))}: files {d['a']}, tape {d['b']}, a - b {d['diff']}")
+    used = f" ({', '.join(out['companion_days'])})" if prior else ""
+    lines.append(f"  companions from {len(prior)} earlier day(s){used}: {len(comp)} pairs, the same for both")
     return _copylist_say(args, out, lines)
 
 
