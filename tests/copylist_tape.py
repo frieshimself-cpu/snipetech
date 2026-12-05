@@ -1,18 +1,40 @@
 """Tape files for the copylist tests: made-up trades, the 19 Nov tape fixture, and the vendor's fixture slice written
 as the recorder writes the tape (the tape reader's rulings 1b and 3 inverted)."""
 
+import bisect
 import csv
+import shutil
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
+import pyarrow.parquet as pq
 from solders.signature import Signature
 
+from snipetech.amm_tape import AMM_RECENT_KEY
 from snipetech.copylist.curve import prep_amm
 from snipetech.copylist.frame import Trades, amm_from_pumpfundata, completes, from_pumpfundata
 from snipetech.models import Completion, Launch, Migration, Trade
 from snipetech.store import Store
 
 PACK_19NOV = Path(__file__).parent / "fixtures" / "graduation_pack_19nov_tape.tsv"
+FIX = Path(__file__).parent / "fixtures" / "copylist"
+
+
+def vendor_files(pfd: Path, day: str = "2026-11-20") -> Path:
+    """The fixture slice laid out as the vendor's files of a day: the slice in the day's first hour file (as the tests
+    have always had it), and a zero-row file of the same schema for every other hour a build of the day reads (the
+    day's 24 hours and the next day's first; the PumpSwap side's second too), so the day is whole. A test that wants
+    missing hours removes files."""
+    nxt = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+    for kind, src, more in (("pump_fun", FIX / "pfd_slice.parquet", 1), ("pump_amm", FIX / "amm_slice.parquet", 2)):
+        (pfd / kind).mkdir(parents=True, exist_ok=True)
+        names = [f"{kind}_{day}_{h:02d}" for h in range(24)] + [f"{kind}_{nxt}_{h:02d}" for h in range(more)]
+        shutil.copy(src, pfd / kind / f"{names[0]}.parquet")
+        empty = pq.read_table(src).slice(0, 0)
+        for name in names[1:]:
+            pq.write_table(empty, pfd / kind / f"{name}.parquet")
+    return pfd
 
 
 def sig_of(sig8: int) -> str:
@@ -33,13 +55,31 @@ def launch(mint, slot, sig8, ts=None, mayhem=False) -> Launch:
                   ts=slot if ts is None else ts, sig=sig_of(sig8), mayhem=mayhem)  # fmt: skip
 
 
-def write_tape(path, trades=(), launches=(), completions=(), migrations=()) -> Path:
-    """A tape file as the hourly copy is: written by Store, then closed (its WAL folded into the file)."""
+WHOLE = "whole"  # write_tape's coverage: the recorder held the whole UTC days of the file's rows
+
+
+def write_tape(path, trades=(), launches=(), completions=(), migrations=(), *, spans=WHOLE, amm=WHOLE) -> Path:
+    """A tape file as the hourly copy is: written by Store, then closed (its WAL folded into the file). Its coverage
+    records say the recorder held every trade of the whole UTC days of its rows: a `tape` record with one span over
+    them, and a `tape:amm_recent` run over the same that skipped nothing. A test asking for holes passes its own
+    `spans` (a list of [from, to]) or `amm` (a list of runs); None writes no record."""
     st = Store(path)
     st.add_trades(trades)
     st.add_launches(launches)
     st.add_completions(completions)
     st.add_migrations(migrations)
+    times = [r.ts for r in (*trades, *launches, *completions, *migrations)]
+    lo = min(times) // 86400 * 86400 if times else 0
+    hi = (max(times) // 86400 + 1) * 86400 if times else 0
+    if spans == WHOLE:
+        spans = [[lo, hi]] if times else None
+    if amm == WHOLE:  # its window the whole run: the fixture's sparse slots stretch a sale over an hour and more
+        run = {"run": "test", "from": lo, "to": hi, "secs": hi - lo, "skipped": [], "slot_secs": 0.2145}
+        amm = [run] if times else None
+    if spans is not None:
+        st.set_coverage("tape", {"spans": spans})
+    if amm is not None:
+        st.set_coverage(AMM_RECENT_KEY, {"runs": amm})
     st.close()
     return Path(path)
 
@@ -176,18 +216,38 @@ def twin_objects(twin: dict) -> tuple[list, list, list, list]:
     return trades, launches, done, moves
 
 
-def tape_from_vendor(path, curve_paths, amm_paths, extra=()) -> Path:
-    """The vendor's files written as a tape file (vendor_twin), plus `extra` trades."""
+def copy_key(r: dict) -> tuple:
+    return (r["wallet"], r["mint"], r["slot"], r["landing"])
+
+
+def block_times(t: Trades):
+    """slot -> the block time of the first slot at or after it with a row in `t` (a plain lookup, row by row)."""
+    first: dict[int, float] = {}
+    for s, ts in zip(t.s.tolist(), t.ts.tolist()):
+        first.setdefault(s, ts)
+    slots = sorted(first)
+    return lambda slot: first[slots[bisect.bisect_left(slots, slot)]]
+
+
+def stretches(t: Trades, copies) -> dict[tuple, tuple[float, float]]:
+    """Each copy's stretch, worked out row by row: from the leader's block time (`ts`) to the block time of its sale
+    slot (our + 47: 10 s at 0.2145 s a slot), the first slot at or after it with a row in `t`."""
+    at = block_times(t)
+    return {copy_key(r): (r["ts"], at(r["our"] + 47)) for r in copies.to_pylist()}
+
+
+def tape_from_vendor(path, curve_paths, amm_paths, extra=(), **coverage) -> Path:
+    """The vendor's files written as a tape file (vendor_twin), plus `extra` trades (`coverage`: write_tape's)."""
     trades, launches, done, moves = twin_objects(vendor_twin(curve_paths, amm_paths))
-    return write_tape(path, [*trades, *extra], launches, done, moves)
+    return write_tape(path, [*trades, *extra], launches, done, moves, **coverage)
 
 
-def tape_from_trades(path, t: Trades, unrecorded=()) -> Path:
+def tape_from_trades(path, t: Trades, unrecorded=(), **coverage) -> Path:
     """A vendor-like curve table (a made-up market: tests/test_copylist_copies.Curve) written as a tape file
     (`_curve_twin`), the real SOL as the vendor's, 0 included; the coins in `unrecorded` as rows the recorder wrote
-    before it kept the real SOL (r_quote_after NULL)."""
+    before it kept the real SOL (r_quote_after NULL). `coverage`: write_tape's."""
     curve, launches, done = _curve_twin(t)
     curve["r_quote_after"] = np.where(np.isin(curve["mint"], list(unrecorded)), np.nan, curve["r_quote_after"])
     curve["ev"] = _cumcount(curve["sig8"])
     trades, launches, done, _ = twin_objects({"trades": curve, "launches": launches, "completions": done})
-    return write_tape(path, trades, launches, done)
+    return write_tape(path, trades, launches, done, **coverage)

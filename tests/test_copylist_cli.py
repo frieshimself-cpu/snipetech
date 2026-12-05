@@ -3,7 +3,7 @@
 import contextlib
 import json
 import shutil
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -20,21 +20,25 @@ from snipetech.copylist.curve import prep_curve, tx_index
 from snipetech.copylist.frame import amm_from_pumpfundata, completes, from_pumpfundata
 from snipetech.copylist.rule import RULES
 
+from .copylist_tape import copy_key, stretches, vendor_files
+
 FIX = Path(__file__).parent / "fixtures" / "copylist"
 DAY = "2026-11-20"
+DAY0 = int(datetime(2026, 11, 20, tzinfo=UTC).timestamp())
 
 
 @pytest.fixture
 def env(tmp_path):
-    """A data dir (its db path for --db) and the fixture laid out as the vendor's files."""
-    pfd = tmp_path / "pfd"
-    (pfd / "pump_fun").mkdir(parents=True)
-    (pfd / "pump_amm").mkdir()
-    shutil.copy(FIX / "pfd_slice.parquet", pfd / "pump_fun" / f"pump_fun_{DAY}_00.parquet")
-    shutil.copy(FIX / "amm_slice.parquet", pfd / "pump_amm" / f"pump_amm_{DAY}_00.parquet")
+    """A data dir (its db path for --db) and the fixture laid out as the vendor's files of a whole day (the slice in
+    its first hour's files, every other hour's file there with no row: tests/copylist_tape.vendor_files)."""
+    pfd = vendor_files(tmp_path / "pfd", DAY)
     data = tmp_path / "data"
     data.mkdir()
     return {"db": str(data / "snipetech.db"), "pfd": str(pfd), "root": data / "copylist"}
+
+
+CURVE_HOURS = [f"pump_fun_{DAY}_{h:02d}" for h in range(24)] + ["pump_fun_2026-11-21_00"]
+AMM_HOURS = [f"pump_amm_{DAY}_{h:02d}" for h in range(24)] + ["pump_amm_2026-11-21_00", "pump_amm_2026-11-21_01"]
 
 
 def run(env, capsys, *argv, ok=0):
@@ -54,9 +58,11 @@ def test_build_list_paper_on_fixture(env, capsys):
     assert (root / f"copies_{DAY}.parquet").exists() and (root / f"pairs_{DAY}.parquet").exists()
     assert out["day"] == DAY and out["curve_rows"] > 0 and out["copies_rows"] > 0 and out["companion_days"] == []
     assert out["left_out_data_end"] == 0 and out["pairs_counted"] == store.read_counts(root, date(2026, 11, 20)).n.size
-    assert out["hours"]["curve"]["read"] == [f"pump_fun_{DAY}_00"] and out["hours"]["amm"]["read"] == [
-        f"pump_amm_{DAY}_00"
-    ]
+    assert out["hours"]["curve"] == {"read": CURVE_HOURS, "missing": []}
+    assert out["hours"]["amm"] == {"read": AMM_HOURS, "missing": []}
+    # every hour's file there: a whole day, nothing left out for a gap
+    assert (out["left_out_gap"], out["left_out_amm_gap"], out["uncovered_secs"], out["amm_uncovered_secs"]) == (0,) * 4
+    assert out["holes"] == []
     # the built copies are day_copies run directly on the same files with no companions
     t = prep_curve(from_pumpfundata([Path(env["pfd"]) / "pump_fun" / f"pump_fun_{DAY}_00.parquet"]))
     amm = amm_from_pumpfundata([Path(env["pfd"]) / "pump_amm" / f"pump_amm_{DAY}_00.parquet"], completes(t))
@@ -65,12 +71,17 @@ def test_build_list_paper_on_fixture(env, capsys):
     assert got.num_rows == want.num_rows == out["copies_rows"] > 0
     assert got.to_pylist() == want.to_pylist()
     assert got.schema.metadata[b"left_out_data_end"] == want.schema.metadata[b"left_out_data_end"]
+    assert {k: got.schema.metadata[k.encode()] for k in ("left_out_gap", "uncovered_secs", "holes")} == {
+        "left_out_gap": b"0",
+        "uncovered_secs": b"0",
+        "holes": b"[]",
+    }
     # list the next day with a rule small enough to list someone
     lst = json.loads(run(env, capsys, "list", "--day", "2026-11-21", "--rule", "1:1:-1", "--json").out)
     saved = store.read_json(root, "list", date(2026, 11, 21))
     assert saved == lst
     assert lst["rule"] == {"name": "1:1:-1", "window": 1, "nmin": 1, "mmin": -1.0}
-    assert lst["window_days"] == {"found": [DAY], "missing": []}
+    assert lst["window_days"] == {"found": [DAY], "missing": [], "partial": []}
     assert lst["listed"] and set(lst["listed"][0]) == {"wallet", "copies", "mean", "trader"}
     assert 1 <= len(lst["top_traders"]) <= 5
     assert set(lst["top_traders"][0]) == {"trader", "net1_sol", "share"}
@@ -79,6 +90,8 @@ def test_build_list_paper_on_fixture(env, capsys):
     p20 = json.loads(run(env, capsys, "paper", "--day", DAY, "--json").out)
     assert store.read_json(root, "paper", date(2026, 11, 20)) == p20
     assert set(p20["rules"]) == set(RULES)
+    assert p20["coverage"] == {"left_out_data_end": 0, "left_out_gap": 0, "left_out_amm_gap": 0, "uncovered_secs": 0,
+                               "amm_uncovered_secs": 0}  # fmt: skip
     store.write_copies(root, date(2026, 11, 21), got)
     p21 = json.loads(run(env, capsys, "paper", "--day", "2026-11-21", "--json").out)
     for name in RULES:
@@ -97,19 +110,27 @@ def test_build_list_paper_on_fixture(env, capsys):
 
 
 def test_missing_days_are_named(env, capsys):
+    """A missing hour file is named, never guessed. The next day's first hour missing is where the data ends (copies
+    selling past it are left out at the data end, as ever); an hour of the day missing is a hole of an hour."""
+    pfd = Path(env["pfd"])
+    for name in (f"pump_fun/pump_fun_{DAY}_01", "pump_fun/pump_fun_2026-11-21_00", f"pump_amm/pump_amm_{DAY}_01",
+                 "pump_amm/pump_amm_2026-11-21_01"):  # fmt: skip
+        (pfd / f"{name}.parquet").unlink()
     out = build(env, capsys)
-    missing = out["hours"]["curve"]["missing"]
-    assert f"pump_fun_{DAY}_01" in missing and "pump_fun_2026-11-21_00" in missing and len(missing) == 24
-    assert (
-        f"pump_amm_{DAY}_01" in out["hours"]["amm"]["missing"]
-        and "pump_amm_2026-11-21_01" in out["hours"]["amm"]["missing"]
-    )
+    assert out["hours"]["curve"]["missing"] == [f"pump_fun_{DAY}_01", "pump_fun_2026-11-21_00"]
+    assert out["hours"]["amm"]["missing"] == [f"pump_amm_{DAY}_01", "pump_amm_2026-11-21_01"]
+    assert out["holes"] == [[DAY0 + 3600, DAY0 + 7200]] and out["uncovered_secs"] == 3600
+    assert out["amm_uncovered_secs"] == 3600  # the day's own PumpSwap hours: 01 (the next day's second is not one)
+    assert out["left_out_gap"] == 0  # no copy of the slice touches 01:00-02:00
     text = run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"]).out
-    assert f"pump_fun_{DAY}_01" in text
+    assert f"pump_fun_{DAY}_01" in text and "2026-11-20 01:00:00 to 2026-11-20 02:00:00" in text
+    partial = [{"day": DAY, "uncovered_secs": 3600, "left_out_gap": 0, "left_out_amm_gap": 0}]
     lst = json.loads(run(env, capsys, "list", "--day", "2026-11-22", "--rule", "2:1:-1", "--json").out)
-    assert lst["window_days"] == {"found": [DAY], "missing": ["2026-11-21"]} and lst["listed"]  # the found day is used
+    assert lst["window_days"] == {"found": [DAY], "missing": ["2026-11-21"], "partial": partial}
+    assert lst["listed"]  # the found day is used, partial or not
     lst = json.loads(run(env, capsys, "list", "--day", "2026-11-25", "--rule", "2:1:-1", "--json").out)
-    assert lst["window_days"] == {"found": [], "missing": ["2026-11-23", "2026-11-24"]} and lst["listed"] == []
+    assert lst["window_days"] == {"found": [], "missing": ["2026-11-23", "2026-11-24"], "partial": []}
+    assert lst["listed"] == []
     # paper: the day's own copies missing is an error naming the file; a missing window day is named
     cap = run(env, capsys, "paper", "--day", "2026-11-23", ok=2)
     assert "copies_2026-11-23.parquet" in cap.err
@@ -123,6 +144,57 @@ def test_missing_days_are_named(env, capsys):
     shutil.rmtree(Path(env["pfd"]) / "pump_fun")
     cap = run(env, capsys, "build", "--day", "2026-11-22", "--pfd-dir", env["pfd"], ok=2)
     assert "pump_fun" in cap.err and not (env["root"] / "copies_2026-11-22.parquet").exists()
+
+
+def test_a_missing_hour_of_the_day_leaves_its_copies_out(env, capsys):
+    """One curve hour file of the day missing (05): a hole of an hour, the most a built day may have. The day is built
+    and marked partial: the copies whose stretch (the leader's block time to our sale's) touches 05:00-06:00 are left
+    out, the others are the whole day's copies. list and paper name the partial day, and paper says what its own day
+    lacks. Two hours missing: refused before a lab slot, nothing written, both hours named."""
+    build(env, capsys)
+    d = date.fromisoformat(DAY)
+    whole = store.read_copies(env["root"], d)
+    pfd = Path(env["pfd"])
+    (pfd / "pump_fun" / f"pump_fun_{DAY}_05.parquet").unlink()
+    out = build(env, capsys)
+    a, b = DAY0 + 5 * 3600, DAY0 + 6 * 3600
+    st = stretches(prep_curve(from_pumpfundata([pfd / "pump_fun" / f"pump_fun_{DAY}_00.parquet"])), whole)
+    gone = {k for k, (s, e) in st.items() if a <= e and b >= s}
+    assert len(gone) == 16 and out["left_out_gap"] == 16 and out["left_out_amm_gap"] == 0
+    assert out["uncovered_secs"] == 3600 and out["amm_uncovered_secs"] == 0 and out["holes"] == [[a, b]]
+    got = store.read_copies(env["root"], d)
+    assert got.to_pylist() == [r for r in whole.to_pylist() if copy_key(r) not in gone]
+    meta = got.schema.metadata
+    assert (meta[b"left_out_gap"], meta[b"left_out_amm_gap"], meta[b"uncovered_secs"]) == (b"16", b"0", b"3600")
+    assert json.loads(meta[b"holes"]) == [[a, b]] and meta[b"amm_uncovered_secs"] == b"0"
+    text = run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"]).out
+    assert "2026-11-20 05:00:00 to 2026-11-20 06:00:00" in text and "16" in text
+    # list and paper name it; a found day from an older build (no such keys) is never called partial
+    old = whole.replace_schema_metadata({"left_out_data_end": "0"})
+    store.write_copies(env["root"], d - timedelta(days=1), old)
+    partial = [{"day": DAY, "uncovered_secs": 3600, "left_out_gap": 16, "left_out_amm_gap": 0}]
+    lst = json.loads(run(env, capsys, "list", "--day", "2026-11-21", "--rule", "2:1:-1", "--json").out)
+    assert lst["window_days"] == {"found": ["2026-11-19", DAY], "missing": [], "partial": partial}
+    text = run(env, capsys, "list", "--day", "2026-11-21", "--rule", "2:1:-1").out
+    assert "partial" in text and DAY in text.split("partial", 1)[1]
+    p20 = json.loads(run(env, capsys, "paper", "--day", DAY, "--json").out)
+    assert p20["coverage"] == {"left_out_data_end": 0, "left_out_gap": 16, "left_out_amm_gap": 0,
+                               "uncovered_secs": 3600, "amm_uncovered_secs": 0}  # fmt: skip
+    p19 = json.loads(run(env, capsys, "paper", "--day", "2026-11-19", "--json").out)
+    assert p19["coverage"] == {"left_out_data_end": 0, "left_out_gap": None, "left_out_amm_gap": None,
+                               "uncovered_secs": None, "amm_uncovered_secs": None}  # fmt: skip
+    store.write_copies(env["root"], d + timedelta(days=1), got)
+    p21 = json.loads(run(env, capsys, "paper", "--day", "2026-11-21", "--json").out)
+    assert all(r["window_days"]["partial"] == partial for r in p21["rules"].values())
+    text = run(env, capsys, "paper", "--day", "2026-11-21").out
+    assert "partial" in text and DAY in text.split("partial", 1)[1]
+    # two hours of the day missing: more than an hour, refused before anything is read or written
+    (pfd / "pump_fun" / f"pump_fun_{DAY}_10.parquet").unlink()
+    shutil.rmtree(env["root"])
+    cap = run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], ok=2)
+    assert "7200" in cap.err and "2026-11-20 05:00:00 to 2026-11-20 06:00:00" in cap.err
+    assert "2026-11-20 10:00:00 to 2026-11-20 11:00:00" in cap.err and len(cap.err.strip().splitlines()) == 1
+    assert not env["root"].exists()
 
 
 def test_build_uses_28_days_of_pairs(env, capsys):

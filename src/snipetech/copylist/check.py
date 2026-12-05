@@ -25,6 +25,19 @@ def _num(x: float | None) -> float | None:
     return None if x is None else round(x, 6)
 
 
+def keys(t: pa.Table) -> set[tuple]:
+    """The copies' keys (KEY), as compare matches them."""
+    return {(w, m, int(s), land) for w, m, s, land in zip(*(t[c].to_pylist() for c in KEY))}
+
+
+def without(t: pa.Table, gone: set[tuple]) -> pa.Table:
+    """The copies whose key is not in `gone` (check takes out of both sides what either source left out)."""
+    if not gone or not t.num_rows:
+        return t
+    cols = (t[c].to_pylist() for c in KEY)
+    return t.filter(pa.array([(w, m, int(s), land) not in gone for w, m, s, land in zip(*cols)], pa.bool_()))
+
+
 def compare(a: pa.Table, b: pa.Table, top: int = 10) -> dict:
     """Copies `a` and `b` (day_copies tables of one day) matched by (wallet, mint, slot, landing).
 

@@ -1008,17 +1008,23 @@ It trades nothing: it reads the tape (or bought trade files) and writes files.
   copies out.
 - `store`: the files under `<data>/copylist/`, written whole or not at all.
 - `check`: compares the copies built from the two sources for one day.
+- `coverage`: where a day's source holds every trade. Curve holes come from the tape's coverage record `tape`, or the
+  vendor's missing hour files; PumpSwap gaps from `tape:amm_recent`, or the vendor's PumpSwap hour files. It leaves
+  out the copies they touch and writes what was missing into the copies' metadata.
 
-**The files** under `<data>/copylist/`: `copies_<day>.parquet` (the day's copies), `pairs_<day>.parquet` (the day's
-companion counts), `list_<day>.json` (the listed wallets and their traders) and `paper_<day>.json` (the paper of each
-list).
+**The files** under `<data>/copylist/`: `copies_<day>.parquet` (the day's copies; its schema metadata says what the
+source missed: `left_out_data_end`, `left_out_gap`, `left_out_amm_gap`, `uncovered_secs`, `amm_uncovered_secs`,
+`holes`), `pairs_<day>.parquet` (the day's companion counts), `list_<day>.json` (the listed wallets and their traders)
+and `paper_<day>.json` (the paper of each list, and its own day's coverage numbers).
 
 **The commands.**
 - `snipetech copylist build --day D --source tape` writes the day's copies and pair counts. It takes a lab slot, as a
-  day of whole-market trades is held in memory. The companions are the pairs of the 28 days before D.
+  day of whole-market trades is held in memory. The companions are the pairs of the 28 days before D. A day with more
+  than an hour of curve holes is refused; up to an hour it is built as partial.
 - `copylist list --day D` chooses the list for D from the copies of the days before it.
 - `copylist paper --day D` judges the lists the earlier days chose on D's copies.
-- `copylist check --day D` reads D from the vendor's files and from the tape, with the same companions, and compares.
+- `copylist check --day D` reads D from the vendor's files and from the tape, with the same companions, and compares
+  the copies both hold whole.
 
 **The unit.** `snipetech-copylist` runs with its timer at 05:47 UTC every day: build yesterday from the tape, list
 today, paper yesterday. It is not at 00:20, as first written. A day's build needs the trades up to 01:00 the next day,
@@ -1046,6 +1052,12 @@ output is in the journal (`snipetech remote logs snipetech-copylist`).
 - On the tape made from the vendor's rows of 20 Nov, check finds 1 of 1,702 graduated copies different: a pool whose
   vendor file lists a swap before the create row. The vendor's order is kept, as the research had it.
 - A day that starts before the tape's prune cutoff is refused: the day is thinned, not empty.
+- The recorder's own gaps (an outage or a disconnect its replay did not make up, a stretch its PumpSwap side skipped)
+  are read from its coverage records, as the lab reads them. More than an hour of curve holes inside the day refuses
+  it, naming them. Up to an hour, every copy whose stretch from the leader's buy to our sale touches a hole is left out,
+  and so is a graduated copy whose coin's PumpSwap trades the tape does not hold from the completion to the sale plus
+  a second. `list` and `paper` name such a day as partial, the way they name a missing one. The vendor's missing hour
+  files are holes the same way.
 - `pos` is the block index from LaserStream or the RPC, but an arrival counter in the logs fallback and the backfill.
 - A few dozen rows at each hour's edge differ between the vendor's files and the tape, because the vendor's hourly
   files start a few seconds early.

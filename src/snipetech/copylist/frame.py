@@ -261,13 +261,19 @@ def tape_end(db_path: Path) -> int | None:
     return None if end is None else int(end)
 
 
+def tape_coverage(db_path: Path, key: str) -> dict:
+    """One coverage record of the tape file as the recorder wrote it (JSON: `tape`, the recorder's gap-free spans;
+    `tape:amm_recent`, its PumpSwap runs; `prune`); {} when the file has none under that key."""
+    with closing(_tape(db_path)) as con:
+        row = con.execute("SELECT data FROM coverage WHERE key = ?", (key,)).fetchone()
+    record = json.loads(row[0]) if row else None
+    return record if isinstance(record, dict) else {}
+
+
 def tape_cutoff(db_path: Path) -> int | None:
     """Where the recorder's prunes have cut the tape file (the `cutoff` of its prune record, unix seconds: the trades
     before it are deleted); None when the file says nothing of one (no record, or one written before 5 Dec 2026)."""
-    with closing(_tape(db_path)) as con:
-        row = con.execute("SELECT data FROM coverage WHERE key = ?", (PRUNE_KEY,)).fetchone()
-    record = json.loads(row[0]) if row else None
-    cut = record.get("cutoff") if isinstance(record, dict) else None
+    cut = tape_coverage(db_path, PRUNE_KEY).get("cutoff")
     return int(cut) if isinstance(cut, int | float) and not isinstance(cut, bool) else None
 
 

@@ -58,8 +58,26 @@ duckdb for loading and frames; the port does the same work with `pyarrow.parquet
 - `copylist.frame.from_tape(db_path, t0, t1)` reads `trades`, `launches` and the completions table. The recorder keeps
   the curve's real SOL reserve (`trades.r_quote_after`, from 5 Dec; NULL means not recorded). On rows recorded before
   it, `rs = vs - 30 SOL` holds on standard curves only, and mayhem copies go unpriced (check reports them apart). The
-  strict sale is capped by `rs`, so valuing a mayhem coin strictly did not avoid the gap.
+  strict sale is capped by `rs`, so valuing a mayhem coin strictly did not avoid the gap. The tape holds a day whole
+  only where the recorder says so (its coverage records): see **Recorder gaps**.
 - `snipetech copylist check --day D` compares the two readers' copies for a day both hold, before the tape is trusted.
+
+**Recorder gaps.** A day's source may not hold every trade. The recorder misses what an outage or a disconnect leaves
+out and its replay does not make up; its PumpSwap side skips stretches while its valve is shut or its subscription is
+down; a vendor hour file can be missing. The build reads where its source holds every trade (`copylist/coverage.py`):
+- the curve holes: on the tape, what the spans of its coverage record `tape` leave out of the 25 hours read (all of
+  them when the copy has no record); in the vendor's files, each missing curve hour of the day (the next day's first
+  hour missing is where the data ends, as before: the copies selling past it are left out at the data end);
+- more than an hour of curve holes inside the day (`COPYLIST_MAX_HOLE_SECS`) refuses the day before a lab slot is
+  taken, naming the holes in UTC; up to an hour, the day is built and every copy whose stretch, from the leader's buy
+  to our sale, touches a hole is left out (after once while held: a copy we would have held still blocks the coin);
+- a graduated copy is also left out when the source does not hold its coin's PumpSwap trades from the curve's
+  completion to our sale plus a second: the tape's record `tape:amm_recent`, read as the lab reads it, or a vendor
+  PumpSwap file for every hour of that stretch;
+- the copies' metadata says what was missing, beside `left_out_data_end`: `left_out_gap`, `left_out_amm_gap`,
+  `uncovered_secs`, `amm_uncovered_secs` and the holes. `list` and `paper` name a window day with a hole or a copy left
+  out as partial, the way they name a missing day; `paper` also writes its own day's numbers (`coverage`); `check`
+  compares only the copies both sources hold whole.
 
 **Companions from earlier days only.** The scripts counted companion pairs over all 26 days, so a copy on 16 Nov used
 habits seen in December (the look-ahead check, L2). The port keeps each day's pair counts and gives day D the pairs

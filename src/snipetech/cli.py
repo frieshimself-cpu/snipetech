@@ -34,13 +34,13 @@ def _discover_sources(cfg) -> dict:
     from .discovery.sources import (
         BirdeyeSource,
         CoinFirstBuyersSource,
+        GmgnSource,
         OwnerSource,
         SolanaTrackerSource,
         TapeSource,  # fmt: skip
         VybeSource,
         WinnersSource,
     )
-    from .discovery.sources import GmgnSource
 
     return {"tape": TapeSource, "winners": WinnersSource, "owner": OwnerSource,
             "solanatracker": lambda: SolanaTrackerSource(90), "solanatracker30": lambda: SolanaTrackerSource(30, pages=3),
@@ -1959,8 +1959,11 @@ def build_parser() -> argparse.ArgumentParser:
                          "'2026-12-05 00:00=tip 0.05'); each arm is graded on its own and set against the first")  # fmt: skip
     sp.add_argument("--plan", help="a named plan (`snipetech claims plans`)")
     sp.add_argument("--claims", metavar="FILE", help="score: a snipetech-claims-1 file (.json or .json.gz)")
-    sp.add_argument("--landing", choices=["claim-block", "next-block-first"],
-                    help="score: the landing to score at (default: the plan's own)")
+    sp.add_argument(
+        "--landing",
+        choices=["claim-block", "next-block-first"],
+        help="score: the landing to score at (default: the plan's own)",
+    )
     sp.add_argument("--world", choices=["A", "C"],
                     help="score: A as recorded; C without the snipers that only buy first where we land ahead of "
                          "them (default: the plan's own)")  # fmt: skip
@@ -3254,13 +3257,15 @@ def _copylist_day(text: str):
         raise ValueError(f"--day is YYYY-MM-DD, today or yesterday, not {text!r}") from None
 
 
-def _copylist_window(folder, day, window: int) -> tuple[dict, list[str], list[str]]:
-    """The stored copies of [day - window, day): ({day: table}, days found, days missing), oldest first."""
+def _copylist_window(folder, day, window: int) -> tuple[dict, list[str], list[str], list[dict]]:
+    """The stored copies of [day - window, day): ({day: table}, days found, days missing, the found days that are
+    partial with what each lacks: coverage.partial), oldest first."""
     from datetime import timedelta
 
+    from .copylist import coverage as cv
     from .copylist import store as cs
 
-    days, found, missing = {}, [], []
+    days, found, missing, partial = {}, [], [], []
     for i in range(window, 0, -1):
         d = day - timedelta(days=i)
         table = cs.read_copies(folder, d)
@@ -3269,19 +3274,32 @@ def _copylist_window(folder, day, window: int) -> tuple[dict, list[str], list[st
         else:
             days[d] = table
             found.append(d.isoformat())
-    return days, found, missing
+            lack = cv.partial(table)
+            if lack is not None:
+                partial.append({"day": d.isoformat(), **lack})
+    return days, found, missing, partial
+
+
+def _copylist_partial_words(partial: list[dict]) -> str:
+    """The partial days, as the text output names them."""
+    return ", ".join(
+        f"{p['day']} ({p['uncovered_secs']} s of its curve uncovered; copies left out: {p['left_out_gap']} for a "
+        f"curve hole, {p['left_out_amm_gap']} for a PumpSwap gap)"
+        for p in partial
+    )
 
 
 def _copylist_pick(folder, day, rule):
-    """(window days found and missing, the listed wallets, their traders, their window's choice rows or None)."""
+    """(window days found, missing and partial, the listed wallets, their traders, their window's choice rows or
+    None)."""
     import pyarrow as pa
     import pyarrow.compute as pc
 
     from .copylist.rule import choice_rows, choose
     from .copylist.traders import group_traders
 
-    days, found, missing = _copylist_window(folder, day, rule.window)
-    window = {"found": found, "missing": missing}
+    days, found, missing, partial = _copylist_window(folder, day, rule.window)
+    window = {"found": found, "missing": missing, "partial": partial}
     listed = choose(days, day, rule)
     if not listed:
         return window, listed, {}, None
@@ -3326,11 +3344,38 @@ def _copylist_hour(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:00")
 
 
+COPYLIST_MAX_HOLE_SECS = 3600  # a day whose curve holes take more of it is refused; up to this, built as partial
+
+
+def _copylist_t0(day) -> int:
+    """The day's 00:00 UTC, unix seconds."""
+    from datetime import UTC, datetime
+
+    return int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
+
+
+def _copylist_gaps(where: str, day, t0: int, holes: list, why: str = "") -> float:
+    """The seconds of the day [t0, t0 + 24 h] the source's curve holes take. More than COPYLIST_MAX_HOLE_SECS refuses
+    the day (ValueError, before a lab slot is taken), naming the total and the holes in UTC."""
+    from .copylist import coverage as cv
+
+    secs = cv.secs_inside(holes, t0, t0 + 86400)
+    if secs > COPYLIST_MAX_HOLE_SECS:
+        raise ValueError(
+            f"{where} misses {secs:.0f} s of {day}{why}, more than the {COPYLIST_MAX_HOLE_SECS} s a built day may "
+            f"miss: {cv.in_words(cv.clip(holes, t0, t0 + 86400))} (UTC)"
+        )
+    return secs
+
+
 def _copylist_pfd(args, cfg: Config, day) -> dict:
     """The bought files as a day's source (curve: the day's 24 hours and the next day's first; PumpSwap: those and the
-    next day's second). A missing hour is named, never guessed; no curve file at all is refused (ValueError)."""
+    next day's second). A missing hour is named, never guessed; no curve file at all is refused (ValueError). Each
+    missing curve hour of the day is a hole of an hour (the next day's first is where the data ends, not a hole); more
+    than an hour of holes refuses the day. A PumpSwap stretch is held when every hour it touches has its file."""
     from datetime import timedelta
 
+    from .copylist import coverage as cv
     from .copylist.frame import amm_from_pumpfundata, from_pumpfundata
 
     data = Path(cfg.storage.db_path).resolve().parent
@@ -3348,6 +3393,10 @@ def _copylist_pfd(args, cfg: Config, day) -> dict:
     }
     if not have["pump_fun"]:
         raise ValueError(f"no curve file in {pfd / 'pump_fun'} for {day} (pump_fun_{day}_HH)")
+    t0 = _copylist_t0(day)
+    holes = [[t0 + 3600 * h, t0 + 3600 * (h + 1)] for h, (_, p) in enumerate(paths["pump_fun"][:24]) if not p.exists()]
+    uncovered = _copylist_gaps(f"{pfd / 'pump_fun'} (its missing hour files)", day, t0, holes)
+    amm_hours = {t0 + 3600 * h for h, (_, p) in enumerate(paths["pump_amm"]) if p.exists()}
     curve, amm = [p for _, p in have["pump_fun"]], [p for _, p in have["pump_amm"]]
     lines = [f"  hours read: curve {len(hours['curve']['read'])} of 25, PumpSwap {len(hours['amm']['read'])} of 26"]
     for k, label in (("curve", "curve"), ("amm", "PumpSwap")):
@@ -3359,6 +3408,10 @@ def _copylist_pfd(args, cfg: Config, day) -> dict:
         "curve": lambda: from_pumpfundata(curve),
         "amm": lambda done: amm_from_pumpfundata(amm, done) if amm else None,
         "said": lambda seen: (hours, lines),
+        "holes": holes,
+        "uncovered_secs": uncovered,
+        "amm_covers": lambda a, b: cv.amm_hours_cover(amm_hours, a, b),
+        "amm_uncovered_secs": 3600.0 * sum(not p.exists() for _, p in paths["pump_amm"][:24]),
     }
 
 
@@ -3367,17 +3420,21 @@ def _copylist_tape(args, cfg: Config, day) -> dict:
     one: a day-long read is what the copy is for). The curve trades of the day and the next day's first hour, the
     PumpSwap trades up to its second, as the bought files; a file whose last trade is before that hour is refused
     (ValueError), so is a day that starts before the file's prune cutoff (the recorder deleted its start), and an hour
-    of the day with no curve trade is named (a recorder gap)."""
+    of the day with no curve trade is named. The curve holes are what the recorder's gap-free spans (coverage record
+    `tape`) leave out of the 25 hours read, all of them when the file has no record; more than an hour of holes inside
+    the day refuses it. A PumpSwap stretch is held when the record `tape:amm_recent` covers it."""
     from datetime import UTC, datetime
 
-    from .copylist.frame import amm_from_tape, from_tape, tape_cutoff, tape_end
+    from .amm_tape import AMM_RECENT_KEY, amm_recent_covers, amm_recent_holes
+    from .copylist import coverage as cv
+    from .copylist.frame import amm_from_tape, from_tape, tape_coverage, tape_cutoff, tape_end
     from .infra.snapshot_db import RO_SUFFIX
 
     db = Path(cfg.storage.db_path)
     path = Path(args.tape_db) if args.tape_db else db.with_name(db.stem + RO_SUFFIX)
     if not path.is_file():
         raise ValueError(f"no tape file {path}" + ("" if args.tape_db else " (the hourly copy next to the database)"))
-    t0 = int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
+    t0 = _copylist_t0(day)
     end = tape_end(path)
     if end is None:
         raise ValueError(f"no trade in {path}")
@@ -3392,6 +3449,11 @@ def _copylist_tape(args, cfg: Config, day) -> dict:
             f"{path} ends in the hour {_copylist_hour(end)} (its last trade); {day} needs the tape up to "
             f"{_copylist_hour(t0 + 25 * 3600)}"
         )
+    record = tape_coverage(path, "tape")
+    holes = cv.tape_holes(record, t0, t0 + 25 * 3600)
+    why = "" if record else " (it has no `tape` coverage record)"
+    uncovered = _copylist_gaps(f"the recorder's coverage of {path}", day, t0, holes, why)
+    amm_cov = tape_coverage(path, AMM_RECENT_KEY)
     last = datetime.fromtimestamp(end, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     def amm(done):
@@ -3420,15 +3482,21 @@ def _copylist_tape(args, cfg: Config, day) -> dict:
         "curve": lambda: from_tape(path, t0, t0 + 25 * 3600),
         "amm": amm,
         "said": said,
+        "holes": holes,
+        "uncovered_secs": uncovered,
+        "amm_covers": lambda a, b: amm_recent_covers(amm_cov, a, b),
+        "amm_uncovered_secs": float(sum(b - a for a, b in amm_recent_holes(amm_cov, t0, t0 + 86400))),
     }
 
 
 def _copylist_compute(src: dict, comp, day) -> dict:
     """A day's pipeline, the same for every source: its curve table in block order, the companion counts, the
-    PumpSwap rows of the coins that completed the curve (none: None), the copies. `curve_hours`: the hour starts in
-    which the table has a curve trade."""
+    PumpSwap rows of the coins that completed the curve (none: None), the copies less those the source does not hold
+    whole (coverage.leave_out), with what it missed in their metadata (coverage.marked). `left_out`: those copies'
+    keys and why. `curve_hours`: the hour starts in which the table has a curve trade."""
     import numpy as np
 
+    from .copylist import coverage as cv
     from .copylist.companions import day_counts
     from .copylist.copies import day_copies
     from .copylist.curve import prep_curve, tx_index
@@ -3439,15 +3507,46 @@ def _copylist_compute(src: dict, comp, day) -> dict:
     counts = day_counts(t, ix)
     done = completes(t)
     copies = day_copies(t, ix, comp, src["amm"](done) if done else None, day=day)
+    kept, left = cv.leave_out(copies, t, src["holes"], src["amm_covers"], done)
+    kept = cv.marked(kept, left, uncovered_secs=src["uncovered_secs"], amm_uncovered_secs=src["amm_uncovered_secs"],
+                     holes=src["holes"])  # fmt: skip
     seen = np.unique(t.ts[t.et == 1] // 3600).astype(np.int64) * 3600
-    return {"curve_rows": len(t.s), "counts": counts, "copies": copies, "curve_hours": set(seen.tolist())}
+    return {
+        "curve_rows": len(t.s),
+        "counts": counts,
+        "copies": kept,
+        "left_out": left,
+        "curve_hours": set(seen.tolist()),
+    }
 
 
 def _copylist_source(args, cfg: Config, day) -> dict:
     """--source's reader of a day, checked before a lab slot is taken: name, info (what the output names: the folder
     or the file), curve() -> the curve table, amm(completes) -> the PumpSwap table or None, said(curve_hours) -> (the
-    hours read and missing, the plain lines that name them)."""
+    hours read and missing, the plain lines that name them), and what it holds whole: holes (the curve holes in the
+    25 hours read), uncovered_secs (their seconds inside the day), amm_covers(start, end) and amm_uncovered_secs."""
     return _copylist_tape(args, cfg, day) if args.source == "tape" else _copylist_pfd(args, cfg, day)
+
+
+def _copylist_gap_lines(copies) -> list[str]:
+    """What a day's source missed, from its copies' metadata, as the text output says it."""
+    from .copylist import coverage as cv
+
+    c = cv.counts(copies)
+    holes = json.loads(copies.schema.metadata[b"holes"])
+    lines = [
+        (
+            f"  copy rows left out for a gap in the source: {c['left_out_gap']} for a curve hole, "
+            f"{c['left_out_amm_gap']} for a PumpSwap gap"
+        ),
+        (
+            f"  missing from the source: {c['uncovered_secs']} s of the day's curve, {c['amm_uncovered_secs']} s of "
+            "its PumpSwap side"
+        ),
+    ]
+    if holes:
+        lines.append(f"  curve holes ({len(holes)}): {cv.in_words(holes)} (UTC)")
+    return lines
 
 
 COPYLIST_COMPANION_DAYS = 28  # the research used at most 26 days; a server's memory stays bounded
@@ -3467,6 +3566,7 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
     """A day's copies and companion counts from the bought files or the tape (_copylist_pfd, _copylist_tape), holding
     a lab slot while it reads and computes."""
     from .analysis.lab_lock import lab_lock
+    from .copylist import coverage as cv
     from .copylist import store as cs
     from .copylist.companions import companion_keys
 
@@ -3487,7 +3587,8 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
         "hours": hours,
         "curve_rows": curve_rows,
         "copies_rows": copies.num_rows,
-        "left_out_data_end": int(copies.schema.metadata[b"left_out_data_end"]),
+        **cv.counts(copies),  # left_out_data_end, left_out_gap, left_out_amm_gap, uncovered_secs, amm_uncovered_secs
+        "holes": json.loads(copies.schema.metadata[b"holes"]),
         "companion_days": [d.isoformat() for d in prior],
         "companion_pairs": len(comp),
         "pairs_counted": len(counts.n),
@@ -3495,6 +3596,7 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
     }
     lines = [f"copylist build {day}: {copies.num_rows} copy rows from {curve_rows} curve rows -> {out['path']}", *read]
     lines.append(f"  copy rows left out at the data end: {out['left_out_data_end']}")
+    lines += _copylist_gap_lines(copies)
     used = f" ({', '.join(out['companion_days'])})" if prior else ""
     lines.append(
         f"  companions from {len(prior)} earlier day(s){used}: {len(comp)} pairs; this day counted "
@@ -3505,11 +3607,12 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
 
 def _copylist_check(args, cfg: Config, day, folder) -> int:
     """A day's copies from the bought files (a) and from the tape (b), read as build reads each, with the same
-    companions (the stored pairs of the days before), under one lab slot, compared by copylist/check.py; nothing is
-    written."""
+    companions (the stored pairs of the days before), under one lab slot, compared by copylist/check.py on what both
+    hold whole (a copy either side left out for a gap is taken out of both); nothing is written."""
     from .analysis.lab_lock import lab_lock
+    from .copylist import coverage as cv
     from .copylist import store as cs
-    from .copylist.check import compare
+    from .copylist.check import compare, keys, without
     from .copylist.companions import companion_keys
 
     data = Path(cfg.storage.db_path).resolve().parent
@@ -3518,7 +3621,8 @@ def _copylist_check(args, cfg: Config, day, folder) -> int:
     with lab_lock(data):
         comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
         res = [_copylist_compute(src, comp, day) for src in srcs]
-    found = compare(res[0]["copies"], res[1]["copies"])
+    gone = keys(res[0]["left_out"]) | keys(res[1]["left_out"])
+    found = compare(without(res[0]["copies"], gone), without(res[1]["copies"], gone))
     said = [src["said"](r["curve_hours"]) for src, r in zip(srcs, res)]
     out = {"day": day.isoformat(), "a": srcs[0]["name"], "b": srcs[1]["name"]}
     for src, r, (hours, _) in zip(srcs, res, said):
@@ -3527,9 +3631,14 @@ def _copylist_check(args, cfg: Config, day, folder) -> int:
             "hours": hours,
             "curve_rows": r["curve_rows"],
             "copies_rows": r["copies"].num_rows,
-            "left_out_data_end": int(r["copies"].schema.metadata[b"left_out_data_end"]),
+            **cv.counts(r["copies"]),
         }
-    out |= {"companion_days": [d.isoformat() for d in prior], "companion_pairs": len(comp), "compare": found}
+    out |= {
+        "companion_days": [d.isoformat() for d in prior],
+        "companion_pairs": len(comp),
+        "left_out_before_compare": len(gone),
+        "compare": found,
+    }
     pfd, tape = out["pfd"], out["tape"]
     lines = [
         (
@@ -3538,6 +3647,11 @@ def _copylist_check(args, cfg: Config, day, folder) -> int:
         ),
         *said[0][1],
         *said[1][1],
+        (
+            f"  left out of both before comparing (a gap on either side): {len(gone)} copies; files: "
+            f"{pfd['left_out_gap']} for a curve hole, {pfd['left_out_amm_gap']} for a PumpSwap gap; tape: "
+            f"{tape['left_out_gap']} and {tape['left_out_amm_gap']}"
+        ),
         f"  matched {found['matched']}, only in the files {found['only_a']}, only on the tape {found['only_b']}",
     ]
     for side, label in (("a", "the files"), ("b", "the tape")):
@@ -3596,9 +3710,14 @@ def _copylist_list(args, day, folder) -> int:
     lines = [
         f"copylist list {day} (rule {args.rule}): {len(listed)} wallets listed, {len(set(traders.values()))} traders"
     ]
-    lines.append(f"  window days found {len(window['found'])}, missing {len(window['missing'])}")
+    lines.append(
+        f"  window days found {len(window['found'])}, missing {len(window['missing'])}, partial "
+        f"{len(window['partial'])}"
+    )
     if window["missing"]:
         lines.append("  missing: " + ", ".join(window["missing"]))
+    if window["partial"]:
+        lines.append("  partial: " + _copylist_partial_words(window["partial"]))
     for x in out["listed"][:10]:
         lines.append(f"  {x['wallet']}  {x['copies']} copies  mean {x['mean']:.3f}  trader {x['trader'][:8]}")
     for x in top:
@@ -3607,7 +3726,9 @@ def _copylist_list(args, day, folder) -> int:
 
 
 def _copylist_paper(args, day, folder) -> int:
-    """Each rule's list papered on the day's own copies, kept by file and by trader; paper_<day>.json."""
+    """Each rule's list papered on the day's own copies, kept by file and by trader; paper_<day>.json, with what the
+    day's own source missed (`coverage`: its copies' metadata, None for a key an older build did not write)."""
+    from .copylist import coverage as cv
     from .copylist import store as cs
     from .copylist.paper import paper_day
     from .copylist.rule import RULES
@@ -3617,6 +3738,9 @@ def _copylist_paper(args, day, folder) -> int:
         print(f"copylist paper: the day's copies are missing: {folder / f'copies_{day}.parquet'}", file=sys.stderr)
         return 2
     rules, lines = {}, [f"copylist paper {day}:"]
+    own = cv.partial(copies)
+    if own is not None:
+        lines.append("  this day is partial: " + _copylist_partial_words([{"day": day.isoformat(), **own}]))
     for name, rule in RULES.items():
         window, listed, traders, _ = _copylist_pick(folder, day, rule)
         rules[name] = r = {
@@ -3633,7 +3757,9 @@ def _copylist_paper(args, day, folder) -> int:
         )
         if window["missing"]:
             lines.append(f"    window days missing: {', '.join(window['missing'])}")
-    out = {"day": day.isoformat(), "rules": rules}
+        if window["partial"]:
+            lines.append(f"    window days partial: {_copylist_partial_words(window['partial'])}")
+    out = {"day": day.isoformat(), "coverage": cv.counts(copies), "rules": rules}
     cs.write_json(folder, "paper", day, out)
     return _copylist_say(args, out, lines)
 

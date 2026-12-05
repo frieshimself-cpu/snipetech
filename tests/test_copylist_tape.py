@@ -16,6 +16,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from snipetech import cli
+from snipetech.amm_tape import AMM_RECENT_KEY
 from snipetech.analysis import lab_lock as ll
 from snipetech.copylist import store
 from snipetech.copylist.check import compare
@@ -35,7 +36,19 @@ from snipetech.copylist.frame import (
 from snipetech.models import Completion, Migration
 from snipetech.store import Store
 
-from .copylist_tape import launch, pack_19nov, sig_of, tape_from_trades, tape_from_vendor, trade, write_tape
+from .copylist_tape import (
+    block_times,
+    copy_key,
+    launch,
+    pack_19nov,
+    sig_of,
+    stretches,
+    tape_from_trades,
+    tape_from_vendor,
+    trade,
+    vendor_files,
+    write_tape,
+)
 from .test_copylist_copies import Curve
 from .test_copylist_copies import _rows as copy_rows
 
@@ -146,6 +159,26 @@ def test_a_coin_without_its_launch_is_mayhem_by_its_recorded_swaps(tmp_path):
     may, _, _, mint = _coins(p)
     assert {str(p.mints[mint[c]]): bool(may[c]) for c in range(len(may))} == {"S": False, "T": True, "U": False,
                                                                            "Z": True}  # fmt: skip
+
+
+def test_tape_coverage_records(tmp_path):
+    """A tape file's coverage records as the recorder wrote them (JSON), read as the prune record is (the read-only,
+    immutable connection); {} when the file has none. The test tapes hold a `tape` record over the whole UTC days of
+    their rows and a `tape:amm_recent` run over the same, unless a test asks otherwise."""
+    from snipetech.amm_tape import AMM_RECENT_KEY
+    from snipetech.copylist.frame import tape_coverage
+
+    bare = write_tape(tmp_path / "bare.db", [trade(1, 100, 0, ts=DAY0 + 50)], spans=None, amm=None)
+    assert tape_coverage(bare, "tape") == {} and tape_coverage(bare, AMM_RECENT_KEY) == {}
+    st = Store(bare)
+    st.set_coverage("tape", {"spans": [[1, 2]], "slot": 9})
+    st.close()
+    assert tape_coverage(bare, "tape") == {"spans": [[1, 2]], "slot": 9}
+    whole = write_tape(tmp_path / "whole.db", [trade(1, 100, 0, ts=DAY0 + 50), trade(2, 101, 0, ts=NEED)])
+    assert tape_coverage(whole, "tape") == {"spans": [[DAY0, DAY0 + 2 * 86400]]}
+    (run,) = tape_coverage(whole, AMM_RECENT_KEY)["runs"]
+    assert (run["from"], run["to"], run["skipped"]) == (DAY0, DAY0 + 2 * 86400, []) and run["secs"] >= 1800
+    assert run["slot_secs"] > 0
 
 
 def test_launch_and_completion_rows(tmp_path):
@@ -544,16 +577,13 @@ def test_tape_round_trip_of_the_fixture(tmp_path):
 @pytest.fixture
 def env(tmp_path):
     """A data dir whose hourly copy (snipetech.ro.db) is the fixture slice written as a tape, its last trade at 21 Nov
-    01:00 sharp (the day is covered), and the slice laid out as the vendor's files."""
+    01:00 sharp (the day is covered), its coverage records whole over 20 and 21 Nov, and the slice laid out as the
+    vendor's files of a whole day (tests/copylist_tape.vendor_files)."""
     data = tmp_path / "data"
     data.mkdir()
     last = trade(1, 471950000, 0, mint="Later", ts=NEED)  # outside the curve window [D 00:00, D+1 01:00)
     tape_from_vendor(data / "snipetech.ro.db", [FIX / "pfd_slice.parquet"], [FIX / "amm_slice.parquet"], [last])
-    pfd = tmp_path / "pfd"
-    (pfd / "pump_fun").mkdir(parents=True)
-    (pfd / "pump_amm").mkdir()
-    shutil.copy(FIX / "pfd_slice.parquet", pfd / "pump_fun" / "pump_fun_2026-11-20_00.parquet")
-    shutil.copy(FIX / "amm_slice.parquet", pfd / "pump_amm" / "pump_amm_2026-11-20_00.parquet")
+    pfd = vendor_files(tmp_path / "pfd", DAY.isoformat())
     return {
         "db": str(data / "snipetech.db"),
         "ro": data / "snipetech.ro.db",
@@ -647,6 +677,117 @@ def test_build_refuses_a_pruned_day(env, capsys):
     prune_record({"cutoff": DAY0})  # the day starts at the cut: whole
     out = json.loads(run(env, capsys, "build", "--day", "2026-11-20", "--source", "tape", "--json").out)
     assert out["copies_rows"] == 634
+
+
+def _cover(path, spans=None, runs=None):
+    """Rewrite the tape file's coverage records: `tape` (the recorder's gap-free spans), `tape:amm_recent` (its runs)."""
+    st = Store(path)
+    if spans is not None:
+        st.set_coverage("tape", {"spans": spans})
+    if runs is not None:
+        st.set_coverage(AMM_RECENT_KEY, {"runs": runs})
+    st.close()
+
+
+def _build_tape(env, capsys, *more, ok=0):
+    cap = run(env, capsys, "build", "--day", "2026-11-20", "--source", "tape", *more, "--json", ok=ok)
+    return json.loads(cap.out) if ok == 0 else cap
+
+
+HOLE = (DAY0 + 5 * 3600 + 1800, DAY0 + 5 * 3600 + 2400)  # 20 Nov 05:30-05:40
+
+
+def test_a_hole_in_the_tape_leaves_its_copies_out(env, capsys):
+    """A 10-minute hole in the recorder's spans (20 Nov 05:30-05:40): the copies whose stretch (the leader's block
+    time to our sale's) touches it are left out, the rest are the copies of the same tape without the hole; the
+    copies' metadata says what is missing, and the day is partial."""
+    _build_tape(env, capsys)
+    whole = store.read_copies(env["root"], DAY)
+    assert whole.num_rows == 634 and whole.schema.metadata[b"left_out_gap"] == b"0"
+    a, b = HOLE
+    _cover(env["ro"], spans=[[DAY0 - 3600, a], [b, AMM_END]])
+    out = _build_tape(env, capsys)
+    st = stretches(prep_curve(from_tape(env["ro"], DAY0, NEED)), whole)
+    gone = {k for k, (s, e) in st.items() if a <= e and b >= s}
+    assert len(gone) == 10 and out["left_out_gap"] == 10 and out["left_out_amm_gap"] == 0
+    assert out["uncovered_secs"] == 600 and out["amm_uncovered_secs"] == 0 and out["holes"] == [[a, b]]
+    got = store.read_copies(env["root"], DAY)
+    assert out["copies_rows"] == 624 and got.to_pylist() == [r for r in whole.to_pylist() if copy_key(r) not in gone]
+    meta = got.schema.metadata
+    assert (meta[b"left_out_gap"], meta[b"left_out_amm_gap"], meta[b"uncovered_secs"]) == (b"10", b"0", b"600")
+    assert json.loads(meta[b"holes"]) == [[a, b]] and meta[b"left_out_data_end"] == b"0"
+    text = run(env, capsys, "build", "--day", "2026-11-20", "--source", "tape").out
+    assert "2026-11-20 05:30:00 to 2026-11-20 05:40:00" in text and "10" in text
+
+
+def test_a_tape_missing_more_than_an_hour_is_refused(env, capsys):
+    """Spans that miss 61 minutes of the day (05:00-05:31 and 10:00-10:30): refused before a lab slot, nothing written,
+    the total and the holes named. A tape with no `tape` record holds nothing whole: refused the same way. Holes past
+    the day (in the next day's first hour, which the build also reads) do not count toward the hour."""
+    h1, h2 = [DAY0 + 5 * 3600, DAY0 + 5 * 3600 + 1860], [DAY0 + 10 * 3600, DAY0 + 10 * 3600 + 1800]
+    _cover(env["ro"], spans=[[DAY0 - 3600, h1[0]], [h1[1], h2[0]], [h2[1], AMM_END]])
+    cap = _build_tape(env, capsys, ok=2)
+    assert "3660" in cap.err and str(env["ro"]) in cap.err and len(cap.err.strip().splitlines()) == 1
+    assert "2026-11-20 05:00:00 to 2026-11-20 05:31:00" in cap.err
+    assert "2026-11-20 10:00:00 to 2026-11-20 10:30:00" in cap.err and not env["root"].exists()
+    cap = run(env, capsys, "check", "--day", "2026-11-20", "--pfd-dir", env["pfd"], ok=2)  # check refuses it too
+    assert "3660" in cap.err and not env["root"].exists()
+    bare = write_tape(env["root"].parent / "bare.db", [trade(1, 100, 0, ts=DAY0 + 50), trade(2, 101, 0, ts=NEED)],
+                      spans=None)  # fmt: skip
+    cap = _build_tape(env, capsys, "--db", str(bare), ok=2)
+    assert "86400" in cap.err and "no `tape` coverage record" in cap.err and str(bare) in cap.err
+    assert "2026-11-20 00:00:00 to 2026-11-21 00:00:00" in cap.err and not env["root"].exists()
+    # 61 minutes missing from 21 Nov 00:00 on: past the day, so it is built; the hole is recorded all the same
+    _cover(env["ro"], spans=[[DAY0 - 3600, NEED - 3600], [NEED + 60, AMM_END]])
+    out = _build_tape(env, capsys)
+    assert out["uncovered_secs"] == 0 and out["holes"] == [[NEED - 3600, NEED]]
+
+
+def test_a_pumpswap_skip_leaves_a_graduated_copy_out(env, capsys):
+    """A `tape:amm_recent` run whose skipped stretch covers the sale of the day's first graduated copy (coin
+    Cso97i..., its copies sold 20 Nov 05:38:40 by the slice's next slot): its PumpSwap stretch, from its coin's first
+    complete slot to its sale + 1 s, is not covered, so it is left out (left_out_amm_gap); the graduated copies of the
+    other coins, inside the run and clear of the stretch, are kept."""
+    _build_tape(env, capsys)
+    whole = store.read_copies(env["root"], DAY)
+    t = prep_curve(from_tape(env["ro"], DAY0, NEED))
+    done, at, st = completes(t), block_times(t), stretches(t, whole)
+    grads = [r for r in whole.to_pylist() if r["grad"]]
+    pick = min(grads, key=lambda r: (r["ts"], copy_key(r)))
+    sale = st[copy_key(pick)][1]
+    skip = [sale - 5, sale + 5]
+    _cover(env["ro"], runs=[{"run": "r", "from": DAY0 - 3600, "to": AMM_END, "secs": 2 * 86400, "skipped": [skip],
+                             "slot_secs": 0.2145}])  # fmt: skip
+    out = _build_tape(env, capsys)
+    gone = {copy_key(r) for r in grads if at(done[r["mint"]]) <= skip[1] and skip[0] <= st[copy_key(r)][1] + 1.0}
+    assert copy_key(pick) in gone and len(gone) == 2 and len(grads) == 76
+    assert out["left_out_amm_gap"] == 2 and out["left_out_gap"] == 0 and out["amm_uncovered_secs"] == 10
+    assert out["uncovered_secs"] == 0 and out["holes"] == []
+    got = store.read_copies(env["root"], DAY)
+    assert got.to_pylist() == [r for r in whole.to_pylist() if copy_key(r) not in gone]
+    assert sum(r["grad"] for r in got.to_pylist()) == 74
+
+
+def test_check_leaves_out_what_either_side_left_out(env, capsys):
+    """check compares what both sources hold whole: a copy either side left out for a gap is taken out of both sides
+    before the comparison, and each side's counts are reported."""
+    a, b = HOLE
+    _cover(env["ro"], spans=[[DAY0 - 3600, a], [b, AMM_END]])  # the tape: a 10-minute hole, 10 copies
+    out = json.loads(run(env, capsys, "check", "--day", "2026-11-20", "--pfd-dir", env["pfd"], "--json").out)
+    assert (out["pfd"]["left_out_gap"], out["tape"]["left_out_gap"]) == (0, 10)
+    assert (out["pfd"]["uncovered_secs"], out["tape"]["uncovered_secs"]) == (0, 600)
+    assert (out["pfd"]["copies_rows"], out["tape"]["copies_rows"], out["left_out_before_compare"]) == (634, 624, 10)
+    c = out["compare"]
+    assert (c["rows_a"], c["rows_b"], c["matched"], c["only_a"], c["only_b"]) == (624, 624, 624, 0, 0)
+    text = run(env, capsys, "check", "--day", "2026-11-20", "--pfd-dir", env["pfd"]).out
+    assert "left out" in text and "10" in text
+    # the other way round: the files miss 05:00-06:00 (16 copies), the tape is whole
+    _cover(env["ro"], spans=[[DAY0 - 3600, AMM_END]])
+    (Path(env["pfd"]) / "pump_fun" / "pump_fun_2026-11-20_05.parquet").unlink()
+    out = json.loads(run(env, capsys, "check", "--day", "2026-11-20", "--pfd-dir", env["pfd"], "--json").out)
+    assert (out["pfd"]["left_out_gap"], out["tape"]["left_out_gap"], out["left_out_before_compare"]) == (16, 0, 16)
+    c = out["compare"]
+    assert (c["rows_a"], c["rows_b"], c["matched"], c["only_a"], c["only_b"]) == (618, 618, 618, 0, 0)
 
 
 def _copies(rows) -> pa.Table:
