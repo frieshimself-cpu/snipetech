@@ -88,8 +88,11 @@ times in the window, are one trader (the robustness review's rule). The list and
 traders' share every day.
 
 **Wiring.** `copylist` joins `ops.ALLOWED`. A build takes a lab slot (`analysis/lab_lock.py`): a day of whole-market
-trades is held in memory. A unit `snipetech-copylist` with its timer (00:20 UTC) builds yesterday from the tape, lists
-today and papers yesterday; it joins `ops.UNITS` and `ops.HOLD_UNITS`, so a deploy waits for it.
+trades is held in memory. A unit `snipetech-copylist` with its timer (05:47 UTC) builds yesterday from the tape, lists
+today and papers yesterday; it joins `ops.UNITS` and `ops.HOLD_UNITS`, so a deploy waits for it. Why 05:47 and not
+00:20, as first written: a day's build needs the trades up to 01:00 the next day, and labs read the tape's hourly copy,
+taken every 3 hours; by 05:33 a copy past 01:00 exists. A build whose source ends earlier names that hour and writes
+nothing.
 
 ## The live copier (second plan)
 
