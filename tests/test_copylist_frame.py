@@ -6,7 +6,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from solders.keypair import Keypair
 
-from snipetech.copylist.frame import WSOL, Trades, from_pumpfundata
+from snipetech.copylist.frame import WSOL, AmmTrades, Trades, amm_from_pumpfundata, completes, from_pumpfundata
 
 SLICE = Path(__file__).parent / "fixtures" / "copylist" / "pfd_slice.parquet"
 
@@ -98,3 +98,97 @@ def test_vendor_file_gets_slim_ids(tmp_path):
     assert list(t.may) == [False, True]
     assert list(t.tok) == [10.0, 0.0] and list(t.sol) == [20.0, 0.0]
     assert list(t.wallets[t.w]) == ["W1", ""]
+
+
+def test_completes_is_each_coins_first_complete_slot():
+    raw = _curve_rows(_raw())
+    done = raw.filter(pc.equal(raw["event_type"], "bonding_complete"))
+    want = {}
+    for m, s in zip(done["token_mint"].to_pylist(), done["slot_number"].to_pylist()):
+        want[m] = min(s, want.get(m, s))
+    t = from_pumpfundata([SLICE])
+    assert completes(t) == want and len(want) == 4
+    assert all(type(v) is int for v in completes(t).values())
+    t.et[t.et == 2] = 1
+    assert completes(t) == {}
+
+
+def _amm_file(path, rows):
+    """A PumpSwap file from (lamports mint, event, mint, pool, slot, action, row) rows; amounts follow the row."""
+    lm, ev, mint, pool, slot, action, row = zip(*rows)
+    n = len(rows)
+    tbl = pa.table(
+        {
+            "lamports_mint": list(lm),
+            "event_type": list(ev),
+            "token_mint": list(mint),
+            "pool_address": list(pool),
+            "slot_number": pa.array(slot, pa.int64()),
+            "timestamp": pa.array([1.0] * n),
+            "virtual_token_reserve": pa.array([1000 * r for r in row], pa.uint64()),
+            "virtual_lamports_reserve": pa.array([2000 * r for r in row], pa.uint64()),
+            "real_token_reserve": pa.array([3000 * r for r in row], pa.uint64()),
+            "real_lamports_reserve": pa.array([4000 * r for r in row], pa.uint64()),
+            "action": list(action),
+            "token_amount": pa.array([10 * r for r in row], pa.uint64()),
+            "lamports_amount": pa.array([20 * r for r in row], pa.uint64()),
+            "fee_lamports": pa.array([r for r in row], pa.uint64()),
+            "user_wallet": [f"W{r}" for r in row],
+            "is_mayhem_mode": [False] * n,
+            "sig8": pa.array([100 + r for r in row], pa.int64()),
+            "row": pa.array(row, pa.int32()),
+        }
+    )
+    pq.write_table(tbl, path)
+    return path
+
+
+def test_amm_reader_keeps_the_coins_rows_after_its_complete(tmp_path):
+    f1 = _amm_file(
+        tmp_path / "h1.parquet",
+        [
+            (WSOL, "swap", "MintA", "Q1", 6120, "buy", 6),  # the coin's complete + 6000: kept
+            (WSOL, "create", "MintA", "Q1", 120, None, 5),  # the coin's complete: kept
+            (WSOL, "swap", "MintA", "Q1", 6121, "sell", 7),  # too late
+            (WSOL, "swap", "MintA", "Q1", 119, "sell", 8),  # before its complete
+            ("USDC", "swap", "MintA", "Q1", 130, "buy", 10),  # not paid in SOL
+            (WSOL, "swap", "MintB", "Q9", 130, "buy", 11),  # a coin that did not complete
+            (WSOL, "pool_fee", "MintA", "Q1", 140, None, 12),  # an event not read
+            (WSOL, "swap", "MintA", None, 140, "buy", 13),  # no pool
+            (WSOL, "swap", "MintA", "Q1", 130, "sell", 2),
+        ],
+    )
+    f2 = _amm_file(
+        tmp_path / "h2.parquet",
+        [
+            (WSOL, "liquidity", "MintA", "Q0", 131, "withdraw", 3),
+            (WSOL, "liquidity", "MintA", "Q0", 130, "deposit", 9),
+            (WSOL, "liquidity", "MintA", "Q0", 132, "collect", 4),
+        ],
+    )
+    a = amm_from_pumpfundata([f1, f2], {"MintA": 120, "MintC": 5})
+    assert isinstance(a, AmmTrades) and len(a) == 6
+    assert list(a.pools[a.p]) == ["Q0", "Q0", "Q0", "Q1", "Q1", "Q1"]  # sorted by pool, slot, row
+    assert list(a.s) == [130, 131, 132, 120, 130, 6120]
+    assert list(a.o) == [9, 3, 4, 5, 2, 6]
+    assert list(a.et) == [2, 2, 2, 0, 1, 1]  # create 0, swap 1, liquidity 2
+    assert list(a.act) == [3, 4, 0, 0, 2, 1]  # buy 1, sell 2, deposit 3, withdraw 4, else 0
+    assert list(a.buy) == [False, False, False, False, False, True]
+    assert list(a.mints[a.m]) == ["MintA"] * 6 and list(a.wallets[a.w]) == ["W9", "W3", "W4", "W5", "W2", "W6"]
+    assert list(a.vt) == [9000, 3000, 4000, 5000, 2000, 6000] and list(a.vs) == [18000, 6000, 8000, 10000, 4000, 12000]
+    assert list(a.rs) == [36000, 12000, 16000, 20000, 8000, 24000] and list(a.sig) == [109, 103, 104, 105, 102, 106]
+    assert list(a.tok) == [90, 30, 40, 50, 20, 60] and list(a.fee) == [9, 3, 4, 5, 2, 6]
+    assert a.p.dtype == np.int32 and a.act.dtype == np.int8 and a.vtA is None and a.fr is None
+
+
+def test_amm_reader_on_fixture():
+    t = from_pumpfundata([SLICE])
+    done = completes(t)
+    a = amm_from_pumpfundata([SLICE.parent / "amm_slice.parquet"], done)
+    raw = pq.read_table(SLICE.parent / "amm_slice.parquet")
+    cs = np.array([done[m] for m in raw["token_mint"].to_pylist()])
+    s = raw["slot_number"].to_numpy()
+    assert len(a) == int(((s >= cs) & (s <= cs + 6000)).sum()) > 0
+    assert len(a.pools) == 4 and set(a.mints) == set(done)
+    key = (a.p.astype(np.int64) << 33) | a.s
+    assert (np.diff(key) >= 0).all()

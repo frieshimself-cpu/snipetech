@@ -1,9 +1,9 @@
-"""Each coin's curve rows in block order, and their transactions (numpy only).
+"""Each coin's curve rows in block order, and their transactions; each pool's PumpSwap rows likewise (numpy only).
 
-The port of the research's `prep_curve`, `chain_blocks` and `tx_index` (docs/research/code/ct5/engine_lead.py).
-PumpFunData gives no place in the block: a slot's rows come in the vendor file's order. The curve's reserves after
-each row give the order back: a swap's token reserve before it (after + coins bought, or - coins sold) is the
-previous row's reserve after.
+The port of the research's `prep_curve`, `chain_blocks`, `tx_index` and `prep_amm`
+(docs/research/code/ct5/engine_lead.py). PumpFunData gives no place in the block: a slot's rows come in the vendor
+file's order. The curve's reserves after each row give the order back: a swap's token reserve before it (after +
+coins bought, or - coins sold) is the previous row's reserve after.
 """
 
 from __future__ import annotations
@@ -13,9 +13,11 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from snipetech.copylist.frame import Trades
+from snipetech.copylist.frame import AmmTrades, Trades
 
 log = logging.getLogger(__name__)
+
+CF = 0.0125  # the curve's fee on each side; also a pool's fee rate where its swaps show none
 
 
 def chain_blocks(key_blk, X, Xa, first_in_group):
@@ -127,3 +129,51 @@ def tx_index(t: Trades) -> TxIndex:
     blk = (np.cumsum(newb) - 1)[tf]
     blast = np.searchsorted(blk, blk, side="right") - 1  # blk is sorted: the last transaction with the same block
     return TxIndex(tx=tx, key=(g.astype(np.int64) << 33) | s, tf=tf, tl=tl, blast=blast, tg=g[tf])
+
+
+def _ffill(v: np.ndarray, start: np.ndarray) -> np.ndarray:
+    """v with each NaN replaced by the last number before it in its group; `start`: the row opens a group."""
+    idx = np.arange(len(v))
+    last = np.maximum.accumulate(np.where(np.isnan(v), -1, idx))
+    opens = np.maximum.accumulate(np.where(start, idx, 0))
+    return np.where(last >= opens, v[np.maximum(last, 0)], np.nan)
+
+
+def prep_amm(a: AmmTrades) -> AmmTrades:
+    """A new table: each pool's rows in block order, with the pool after each row and the pool's fee rate.
+
+    PumpSwap rows carry the pool before the row. Rows are sorted by pool, slot, o; chain_blocks orders each (pool,
+    slot) block by the coin reserve: the row's after is its before - coins bought (+ sold) for a swap, + coins deposited
+    (- withdrawn) for liquidity. After the row (vtA, vsA, rsA): the next row's before in the pool; for the pool's last
+    row, from its own amounts (a swap by constant product, its real SOL moving as the virtual; liquidity adds or takes
+    its coins and SOL); real SOL never below 0. The fee rate fr: a swap's fee over its gross SOL (a buy's SOL, a sale's
+    SOL and fee) when between 0.1 % and 3 %, carried forward, then back, within the pool; CF where the pool has none.
+    """
+    order = np.lexsort((a.o, a.s, a.p))
+    p, s, et, act, vt, tok = (x[order] for x in (a.p, a.s, a.et, a.act, a.vt, a.tok))
+    buy, wd = act == 1, act == 4
+    after = np.where(
+        et == 1, np.where(buy, vt - tok, vt + tok), np.where(et == 2, np.where(wd, vt - tok, vt + tok), vt)
+    )
+    first = np.r_[True, p[1:] != p[:-1]][: len(p)]
+    perm, n_suspect, n_fixed = chain_blocks((p.astype(np.int64) << 33) | s, vt, after, first)
+    log.info("amm chain: suspect blocks %d, re-ordered %d", n_suspect, n_fixed)
+    b = a.take(order[perm])
+    p, et, vt, vs, rs, tok, sol, fee = b.p, b.et, b.vt, b.vs, b.rs, b.tok, b.sol, b.fee
+    buy, wd = b.act == 1, b.act == 4
+    nxt = np.r_[p[1:] == p[:-1], False][: len(p)]
+    vtA, vsA, rsA = vt.copy(), vs.copy(), rs.copy()
+    i = np.flatnonzero(nxt)
+    vtA[i], vsA[i], rsA[i] = vt[i + 1], vs[i + 1], rs[i + 1]
+    sw = ~nxt & (et == 1)
+    vt_sw = np.where(buy, vt - tok, vt + tok)
+    vs_sw = vs * vt / np.maximum(vt_sw, 1)
+    vtA[sw], vsA[sw], rsA[sw] = vt_sw[sw], vs_sw[sw], np.maximum(rs + (vs_sw - vs), 0)[sw]
+    lq = ~nxt & (et == 2)
+    sg = np.where(wd, -1.0, 1.0)
+    vtA[lq], vsA[lq], rsA[lq] = (vt + sg * tok)[lq], (vs + sg * sol)[lq], np.maximum(rs + sg * sol, 0)[lq]
+    fr = np.where(et == 1, fee / np.maximum(np.where(buy, sol, sol + fee), 1), np.nan)
+    fr = np.where((fr > 0.001) & (fr < 0.03), fr, np.nan)
+    fr = _ffill(fr, np.r_[True, ~nxt[:-1]][: len(p)])
+    fr = _ffill(fr[::-1], ~nxt[::-1])[::-1]
+    return replace(b, vtA=vtA, vsA=vsA, rsA=rsA, fr=np.where(np.isnan(fr), CF, fr))

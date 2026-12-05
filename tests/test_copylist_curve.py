@@ -3,12 +3,15 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
+import pytest
 
-from snipetech.copylist.curve import TxIndex, chain_blocks, prep_curve, tx_index
-from snipetech.copylist.frame import Trades, from_pumpfundata
+from snipetech.copylist.curve import TxIndex, chain_blocks, prep_amm, prep_curve, tx_index
+from snipetech.copylist.frame import AmmTrades, Trades, from_pumpfundata
 
 FIX = Path(__file__).parent / "fixtures" / "copylist"
 CREATE, SWAP, COMPLETE = 0, 1, 2
+LIQUIDITY = 2  # a PumpSwap row's event: 0 create, 1 swap, 2 liquidity
+BUY, SELL, DEPOSIT, WITHDRAW = 1, 2, 3, 4
 
 
 def _trades(rows, mints=("MintA", "MintB", "MintC")):
@@ -155,3 +158,100 @@ def test_empty_table():
     assert len(u) == 0 and u.cid.dtype == np.int32
     ix = tx_index(u)
     assert len(ix.tx) == len(ix.key) == len(ix.tf) == len(ix.tl) == len(ix.blast) == len(ix.tg) == 0
+
+
+def _pools(rows):
+    """AmmTrades from (pool, slot, o, event, act, tok, sol, fee, vt, vs, rs) rows; the reserves are the pool before
+    the row."""
+    pool, s, o, et, act, tok, sol, fee, vt, vs, rs = zip(*rows)
+    names = sorted(set(pool))
+    n = len(rows)
+    f = np.array
+    act = f(act, np.int8)
+    return AmmTrades(
+        m=np.zeros(n, np.int32),
+        s=f(s, np.int64),
+        o=f(o, np.int64),
+        sig=np.arange(n, dtype=np.int64),
+        w=np.zeros(n, np.int32),
+        et=f(et, np.int8),
+        buy=act == BUY,
+        sol=f(sol, np.float64),
+        tok=f(tok, np.float64),
+        fee=f(fee, np.float64),
+        vs=f(vs, np.float64),
+        vt=f(vt, np.float64),
+        rs=f(rs, np.float64),
+        rt=np.zeros(n),
+        ts=np.zeros(n),
+        may=np.zeros(n, bool),
+        mints=f(["MintA"]),
+        wallets=f([""]),
+        p=f([names.index(x) for x in pool], np.int32),
+        pools=f(names),
+        act=act,
+    )
+
+
+def test_prep_amm_after_states():
+    a = _pools(
+        [
+            ("P1", 10, 1, CREATE, 0, 0, 0, 0, 1000e6, 50e9, 50e9),
+            ("P1", 11, 1, SWAP, BUY, 10e6, 1e9, 0, 1000e6, 50e9, 50e9),
+            ("P1", 12, 1, LIQUIDITY, DEPOSIT, 100e6, 5e9, 0, 990e6, 51e9, 51e9),
+            ("P2", 20, 1, SWAP, SELL, 20e6, 0.98e9, 0, 500e6, 25e9, 25e9),
+            ("P2", 21, 1, LIQUIDITY, WITHDRAW, 50e6, 3e9, 0, 520e6, 24e9, 2e9),
+            ("P3", 30, 1, SWAP, BUY, 10e6, 1e9, 0, 1000e6, 50e9, 10e9),
+            ("P4", 40, 1, SWAP, SELL, 10e6, 0.5e9, 0, 1000e6, 50e9, 0.1e9),
+            ("P5", 50, 1, CREATE, 0, 0, 0, 0, 7e6, 8e9, 9e9),
+        ]
+    )
+    b = prep_amm(a)
+    assert isinstance(b, AmmTrades) and a.vtA is None
+    after = list(zip(b.vtA, b.vsA, b.rsA))
+    assert after[0] == (1000e6, 50e9, 50e9)  # a row with a next row in its pool: that row's before
+    assert after[1] == (990e6, 51e9, 51e9)
+    assert after[2] == (1090e6, 56e9, 56e9)  # the pool's last row, a deposit: its coins and SOL added
+    assert after[3] == (520e6, 24e9, 2e9)
+    assert after[4] == (470e6, 21e9, 0.0)  # a withdrawal: taken away, the real SOL never below 0
+    # the last row a swap: coins out (a buy) or in (a sale), virtual SOL by constant product, real SOL moving as much
+    assert after[5][0] == 990e6 and after[5][1:] == pytest.approx((50e9 * 1000 / 990, 10e9 + 50e9 * 10 / 990))
+    assert after[6][0] == 1010e6 and after[6][1] == pytest.approx(50e9 * 1000 / 1010) and after[6][2] == 0.0
+    assert after[7] == (7e6, 8e9, 9e9)  # a lone create: the pool as it was
+
+
+def test_prep_amm_fee_rate():
+    a = _pools(
+        [
+            ("P1", 10, 1, CREATE, 0, 0, 0, 0, 1000e6, 50e9, 50e9),  # none of its own: the next one, carried back
+            ("P1", 11, 1, SWAP, BUY, 1e6, 1e9, 2.5e6, 1000e6, 50e9, 50e9),  # a buy: fee over its SOL, 0.25 %
+            ("P1", 12, 1, LIQUIDITY, DEPOSIT, 1e6, 1e9, 0, 999e6, 51e9, 51e9),  # carried forward
+            ("P1", 13, 1, SWAP, SELL, 1e6, 0.99e9, 0.01e9, 1000e6, 52e9, 52e9),  # a sale: over its SOL and fee, 1 %
+            ("P1", 14, 1, SWAP, BUY, 1e6, 1e9, 0.05e9, 1001e6, 51e9, 51e9),  # 5 % is no fee rate: carried forward
+            ("P2", 20, 1, SWAP, BUY, 1e6, 1e9, 0.5e6, 1000e6, 50e9, 50e9),  # 0.05 % neither: the curve's 1.25 %
+        ]
+    )
+    assert list(prep_amm(a).fr) == pytest.approx([0.0025, 0.0025, 0.0025, 0.01, 0.01, 0.0125])
+
+
+def test_prep_amm_chains_a_shuffled_block():
+    # the pool holds 1000 coins before slot 11's buys of 10 and 20 coins (1000 -> 990 -> 970); its file lists the
+    # second buy first, and the rows come in no particular order
+    a = _pools(
+        [
+            ("P1", 12, 1, SWAP, SELL, 5, 0.1e9, 0, 970, 52e9, 52e9),
+            ("P1", 11, 1, SWAP, BUY, 20, 1e9, 0, 990, 51e9, 51e9),
+            ("P1", 10, 1, CREATE, 0, 0, 0, 0, 1000, 50e9, 50e9),
+            ("P1", 11, 2, SWAP, BUY, 10, 1e9, 0, 1000, 50e9, 50e9),
+        ]
+    )
+    b = prep_amm(a)
+    assert list(b.s) == [10, 11, 11, 12] and list(b.o) == [1, 2, 1, 1]
+    assert list(b.vt) == [1000, 1000, 990, 970]
+    assert list(b.vtA) == [1000, 990, 970, 975]
+
+
+def test_prep_amm_empty():
+    a = _pools([("P1", 10, 1, CREATE, 0, 0, 0, 0, 1000, 50e9, 50e9)]).take(np.zeros(0, np.int64))
+    b = prep_amm(a)
+    assert len(b) == 0 and len(b.vtA) == len(b.vsA) == len(b.rsA) == len(b.fr) == 0
