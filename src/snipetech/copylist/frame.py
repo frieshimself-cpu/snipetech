@@ -444,8 +444,9 @@ def amm_from_tape(db_path: Path, completes: dict[str, int], t0: int, t1: int) ->
     Each pool opens with a row of its own, as the vendor's create row (et 0, act 0, no wallet, no amounts): the pool
     before its first trade, at its migration's slot, time and transaction (no migration on the tape, or one after the
     first trade: the first trade's slot and time, transaction 0), before every trade of that slot. A sale due before
-    the pool's first trade is priced on it, as the vendor's is on its create row, not after that trade. Nothing to
-    read: an empty table.
+    the pool's first trade is priced on it when it has a slot of its own, as the vendor's is on its create row, not
+    after that trade; when it shares the first trade's slot, the sale is priced after that slot (copies._pool_sales
+    reads nothing before a pool's first slot), as the vendor's is. Nothing to read: an empty table.
     """
     t0, t1, parts = int(t0), int(t1), []
     with closing(_tape(db_path)) as con:

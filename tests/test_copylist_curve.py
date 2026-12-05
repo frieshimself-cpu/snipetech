@@ -152,6 +152,30 @@ def test_chain_goes_on_from_the_reordered_block_before():
     assert (n_suspect, n_fixed) == (2, 2)
 
 
+def test_chain_starts_a_group_at_its_lead_row():
+    # one block that starts a group: a lead row (a pool's opening row: 100 before and after), then 100 -> 90, 90 -> 85
+    # and 80 -> 75. A row between the last two is missing, so the block is suspect, and the lead row is no head (its
+    # own after equals its before), nor are the next two: without `lead`, the block starts at its first head, 80
+    key = np.zeros(4, np.int64)
+    X = np.array([100.0, 100.0, 90.0, 80.0])
+    Xa = np.array([100.0, 90.0, 85.0, 75.0])
+    first = np.array([True, False, False, False])
+    perm, n_suspect, n_fixed = chain_blocks(key, X, Xa, first)
+    assert list(perm) == [3, 0, 1, 2] and (n_suspect, n_fixed) == (1, 1)
+    lead = np.array([True, False, False, False])
+    perm, n_suspect, n_fixed = chain_blocks(key, X, Xa, first, lead=lead)
+    assert list(perm) == [0, 1, 2, 3] and (n_suspect, n_fixed) == (1, 0)  # the lead row, then on from its 100
+    o = [0, 3, 1, 2]  # on from its 100: the row that fits it comes before an earlier head (80 -> 75)
+    perm, _, _ = chain_blocks(key, X[o], Xa[o], first, lead=lead)
+    assert list(perm) == [0, 2, 3, 1]
+    # a lead row that is not the block's first row, or a block that does not start a group: as without `lead`
+    perm, _, _ = chain_blocks(key, X[[1, 0, 2, 3]], Xa[[1, 0, 2, 3]], first, lead=lead[[1, 0, 2, 3]])
+    assert list(perm) == [3, 0, 2, 1]
+    key, X, Xa = np.r_[0, key + 1], np.r_[0.0, X], np.r_[90.0, Xa]  # a block before ends at 90
+    perm, _, _ = chain_blocks(key, X, Xa, np.r_[True, False, first[1:]], lead=np.r_[False, lead])
+    assert list(perm) == [0, 3, 4, 1, 2]
+
+
 def test_empty_table():
     t = _trades([(0, 100, 1, 1, SWAP, True, 0, 0)]).take(np.zeros(0, np.int64))
     u = prep_curve(t)
@@ -249,6 +273,26 @@ def test_prep_amm_chains_a_shuffled_block():
     assert list(b.s) == [10, 11, 11, 12] and list(b.o) == [1, 2, 1, 1]
     assert list(b.vt) == [1000, 1000, 990, 970]
     assert list(b.vtA) == [1000, 990, 970, 975]
+
+
+def test_prep_amm_keeps_a_pools_create_row_first():
+    # P1's create row (1000 coins) comes first in its slot, then buys of 10 and 30 coins; the file misses a buy of 20
+    # between them, so the slot's chain breaks: the create row stays first and the rows keep the file's order (before,
+    # the slot started at the buy of 30, which took the create row's 1000 as its after). P2 opens with a deposit, no
+    # create row: its slot is ordered as before, the sale that ends at the deposit's 500 coins first.
+    a = _pools(
+        [
+            ("P1", 10, 1, CREATE, 0, 0, 0, 0, 1000, 50e9, 50e9),
+            ("P1", 10, 2, SWAP, BUY, 10, 1e9, 0, 1000, 50e9, 50e9),
+            ("P1", 10, 3, SWAP, BUY, 30, 1e9, 0, 970, 52e9, 52e9),
+            ("P2", 20, 1, LIQUIDITY, DEPOSIT, 100, 5e9, 0, 500, 25e9, 25e9),
+            ("P2", 20, 2, SWAP, BUY, 10, 1e9, 0, 600, 30e9, 30e9),
+            ("P2", 20, 3, SWAP, SELL, 20, 1e9, 0, 480, 26e9, 26e9),
+        ]
+    )
+    b = prep_amm(a)
+    assert list(b.o) == [1, 2, 3, 3, 1, 2] and list(b.et[:3]) == [CREATE, SWAP, SWAP]
+    assert list(b.vtA[:3]) == [1000, 970, 940]
 
 
 def test_prep_amm_empty():

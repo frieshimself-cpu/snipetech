@@ -3,6 +3,7 @@
 
 import contextlib
 import json
+import logging
 import shutil
 import sqlite3
 from datetime import UTC, date, datetime
@@ -320,6 +321,53 @@ def test_a_sale_before_the_pools_first_trade_sells_at_its_opening_state(tmp_path
         assert r["net1"] == pytest.approx(want, abs=1e-6)
 
 
+def _first_slot_missing_a_trade(slot=300) -> list:
+    """Coin A's pool's first four trades, buys in one slot from 85 SOL and 2e14 coins, each paying a fee of 1/400 of
+    its SOL; the tape misses the second (a trade the recorder did not catch), so the slot's chain breaks after it."""
+    vs, vt, rows = 85_000_000_000, 200_000_000_000_000, []
+    for k, q in enumerate([1_000_000_000, 2_000_000_000, 1_500_000_000, 700_000_000]):
+        tok = vt - vt * vs // (vs + q)
+        vs, vt = vs + q, vt - tok
+        if k != 1:
+            rows.append(trade(10 + k, slot, k + 1, mint="A", venue="amm", user=f"U{k}", quote=q, base=tok, fee=q // 400,
+                              q_after=vs, b_after=vt, r_base_after=0, ts=DAY0 + slot))  # fmt: skip
+    return rows
+
+
+def test_a_sale_before_a_first_slot_missing_a_trade(tmp_path):
+    """A copy's sale is due before the pool's first trade, and the tape misses a trade of that trade's slot, so the
+    pool's chain breaks in its first slot. With the migration on the tape before that slot, the opening row has a slot
+    of its own and the sale still sells on the opening state. With the migration in that slot, or none on the tape,
+    the opening row shares it, and the sale sells as any sale due before a pool's first slot (copies._pool_sales:
+    never before that slot): on the pool after the slot's last trade, the tape's (named risk 4). Before, the chain put
+    the opening row after that last trade, and the sale sold on a pool that never was."""
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)  # C1: behind O
+    vs_j, vt_j = c.state["A"][0] / 1e9, c.state["A"][1]
+    sig = c.buy("A", 120, "P", 1e9)  # completes the curve before the sale (C1 sells at 157, A1 at 158)
+    c.complete("A", 120, sig=sig)
+    t = prep_curve(c.trades())
+    rows = _first_slot_missing_a_trade()  # at slot 300, after the sale
+    s = 1 / (1 + CF)
+    T = vt_j * s / (vs_j + s)
+
+    def net1(vs, vt):  # sold into the pool (vs, vt), less its fee rate: 1/401 of each trade's gross
+        sold = vs / 1e9 * T / (vt + T) * (1 - 1 / 401)
+        return sold - 1 - OKT - PLACE * (sold - OKT)
+
+    opening, end = net1(85e9, 2e14), net1(rows[-1].q_after, rows[-1].b_after)
+    for at, want in ((121, opening), (300, end), (None, end)):
+        moved = [] if at is None else [Migration("A", "QA", at, DAY0 + at, sig_of(6))]
+        amm = amm_from_tape(write_tape(tmp_path / f"tape{at}.db", rows, migrations=moved), completes(t), DAY0, AMM_END)
+        got = copy_rows(day_copies(t, tx_index(t), set(), amm, day=DAY))
+        for land in ("C1", "A1"):
+            r = got[("A", 110, land)]
+            assert (r["grad"], r["grad_amm"]) == (True, True)
+            assert r["net1"] == pytest.approx(want, abs=1e-6), (at, land)
+
+
 def _fixture_tape(path, completion=True, migration=None, extra=()):
     rows = pack_19nov()
     last = [r for r in rows if r.venue == "curve"][-1]  # the buy that completes the curve
@@ -417,6 +465,26 @@ def test_amm_from_tape_gives_back_the_tape(tmp_path):
     for nothing in ({"Gone": 5}, {}):
         e = amm_from_tape(db, nothing, t0, t1)
         assert isinstance(e, AmmTrades) and len(e) == 0 and len(e.pools) == 0
+
+
+def test_a_first_slot_missing_a_trade_keeps_the_opening_row_first(tmp_path, caplog):
+    """The pool's opening row shares its first trade's slot (no migration on the tape, or one in that slot), and the
+    tape misses a trade of that slot, so the chain breaks there. prep_amm still puts the opening row first and the
+    trades in the tape's order: every trade's after but the pool's last is the tape's, and the last one's is too, by
+    constant product (named risk 4). Before, the opening row (its before equal to its after) was never a chain head:
+    the slot started at its last trade, which took the opening state as its after."""
+    rows = _first_slot_missing_a_trade()
+    for moved in ([], [Migration("A", "QA", 300, DAY0 + 300, sig_of(6))]):
+        db = write_tape(tmp_path / f"tape{len(moved)}.db", rows, migrations=moved)
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="snipetech.copylist.curve"):
+            b = prep_amm(amm_from_tape(db, {"A": 290}, DAY0, AMM_END))
+        assert "amm chain: suspect blocks 1, re-ordered 0" in caplog.text  # the chain breaks; nothing moves
+        assert list(b.et) == [0, 1, 1, 1] and list(b.s) == [300] * 4  # the opening row first, in that slot
+        assert list(b.sig[1:]) == [_sig_id(r.sig) for r in rows]  # the trades in the tape's order
+        assert (b.vt[0], b.vs[0]) == (b.vtA[0], b.vsA[0]) == (2e14, 85e9)  # the pool before its first trade
+        assert list(b.vtA[1:]) == [r.b_after for r in rows]
+        assert list(b.vsA[1:3]) == [r.q_after for r in rows[:2]] and b.vsA[3] == pytest.approx(rows[2].q_after)
 
 
 def _by_key(table):

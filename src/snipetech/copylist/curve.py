@@ -20,15 +20,16 @@ log = logging.getLogger(__name__)
 CF = 0.0125  # the curve's fee on each side; also a pool's fee rate where its swaps show none
 
 
-def chain_blocks(key_blk, X, Xa, first_in_group):
+def chain_blocks(key_blk, X, Xa, first_in_group, lead=None):
     """Put each block's rows in chain order: a row's value before (X) is the previous row's value after (Xa).
 
     key_blk: the block of each row (rows sorted by it); first_in_group: the row starts a new chain (a new coin or
-    pool). Only a block of two rows or more with a break in the chain (more than 0.5 apart, at its first row or
-    inside it) is re-ordered. It goes on from where the block before it ends (after that block's own re-ordering),
-    or from nothing when it starts a group; the next row is the first that fits within 0.5, else the first head (an
-    X that no remaining row's Xa equals), else the first remaining. Returns (perm, n_suspect, n_fixed): the rows in
-    perm's order are in chain order.
+    pool); lead (optional): the row can only come first in its group (a pool's create or opening row). Only a block
+    of two rows or more with a break in the chain (more than 0.5 apart, at its first row or inside it) is re-ordered.
+    It goes on from where the block before it ends (after that block's own re-ordering), or from nothing when it
+    starts a group, except that a block starting a group with a lead row keeps that row first and goes on from its
+    Xa; the next row is the first that fits within 0.5, else the first head (an X that no remaining row's Xa equals),
+    else the first remaining. Returns (perm, n_suspect, n_fixed): the rows in perm's order are in chain order.
     """
     n = len(X)
     perm = np.arange(n)
@@ -50,6 +51,9 @@ def chain_blocks(key_blk, X, Xa, first_in_group):
         rem = list(range(st, en))
         cur = None if first_in_group[st] else tail.get(g - 1, Xa[st - 1])
         seq = []
+        if first_in_group[st] and lead is not None and lead[st]:
+            seq.append(rem.pop(0))
+            cur = Xa[st]
         while rem:
             pick = None
             if cur is not None:
@@ -144,7 +148,8 @@ def prep_amm(a: AmmTrades) -> AmmTrades:
 
     PumpSwap rows carry the pool before the row. Rows are sorted by pool, slot, o; chain_blocks orders each (pool,
     slot) block by the coin reserve: the row's after is its before - coins bought (+ sold) for a swap, + coins deposited
-    (- withdrawn) for liquidity. After the row (vtA, vsA, rsA): the next row's before in the pool; for the pool's last
+    (- withdrawn) for liquidity; a create row (the tape's opening row) that comes first in its pool stays first, as it
+    can only come first. After the row (vtA, vsA, rsA): the next row's before in the pool; for the pool's last
     row, from its own amounts (a swap by constant product, its real SOL moving as the virtual; liquidity adds or takes
     its coins and SOL); real SOL never below 0. The fee rate fr: a swap's fee over its gross SOL (a buy's SOL, a sale's
     SOL and fee) when between 0.1 % and 3 %, carried forward, then back, within the pool; CF where the pool has none.
@@ -156,7 +161,7 @@ def prep_amm(a: AmmTrades) -> AmmTrades:
         et == 1, np.where(buy, vt - tok, vt + tok), np.where(et == 2, np.where(wd, vt - tok, vt + tok), vt)
     )
     first = np.r_[True, p[1:] != p[:-1]][: len(p)]
-    perm, n_suspect, n_fixed = chain_blocks((p.astype(np.int64) << 33) | s, vt, after, first)
+    perm, n_suspect, n_fixed = chain_blocks((p.astype(np.int64) << 33) | s, vt, after, first, lead=et == 0)
     log.info("amm chain: suspect blocks %d, re-ordered %d", n_suspect, n_fixed)
     b = a.take(order[perm])
     p, et, vt, vs, rs, tok, sol, fee = b.p, b.et, b.vt, b.vs, b.rs, b.tok, b.sol, b.fee
