@@ -1,5 +1,6 @@
 import logging
 import math
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -39,6 +40,9 @@ COLUMNS = [
     "net02",
     "net1",
     "net2",
+    "net02m",
+    "net1m",
+    "net2m",
 ]
 
 
@@ -132,6 +136,22 @@ def _strict(sj, sx, size=1.0, real=math.inf):
     sell for sx T / (V + T) = sx^2 s / (sj (sj + s) + sx s) SOL, capped at the curve's real SOL, less the fee."""
     s = size / (1 + CF)
     sold = min(sx * sx * s / (sj * (sj + s) + sx * s), real) * (1 - CF)
+    profit = sold - size - OKT
+    return profit - PLACE * (size + profit)
+
+
+def _mixed(sj, vtj, later, vs_x, rs_x, size=1.0):
+    """By hand: the mixed reading of a copy of `size` SOL bought where the curve holds sj SOL virtual and vtj coins,
+    sold after `later` rows ((SOL, 0) a buy of that SOL, (0, coins) a sale of those coins) that the curve recorded as
+    vs_x SOL virtual and rs_x real SOL. Our buy joins the curve, a later buy keeps its SOL, a later sale its coins
+    (constant product from the state at the buy); the cap is the recorded real SOL plus what we and the others added."""
+    s = size / (1 + CF)
+    T = vtj * s / (sj + s)
+    k = sj * vtj
+    V = sj + s
+    for sol, tok in later:
+        V = V + sol if sol else k / (k / V + tok)
+    sold = min(V - k / (k / V + T), rs_x + (V - vs_x)) * (1 - CF)
     profit = sold - size - OKT
     return profit - PLACE * (size + profit)
 
@@ -403,6 +423,139 @@ def test_graduated_copy_sells_on_its_pool():
     assert r["net1"] == pytest.approx(_strict(vs_j, last), abs=1e-6)
 
 
+def test_mixed_keeps_later_buys_sol():
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)  # C1: behind O, the curve holds 31.5 SOL
+    vt_j = c.state["A"][1]
+    c.buy("A", 120, "P", 2e9)  # a later buy, before the sale (157): it keeps its 2 SOL
+    st = c.state["A"]
+    r = _rows(_run(c))[("A", 110, "C1")]
+    for tag, size in (("net02m", 0.2), ("net1m", 1.0), ("net2m", 2.0)):
+        want = _mixed(31.5, vt_j, [(2.0, 0)], st[0] / 1e9, st[2] / 1e9, size)
+        assert r[tag] == pytest.approx(want, abs=1e-6), tag
+    # our coins sell into the curve our own buy and the later buy both fed: more than strict, which has neither
+    assert r["net1m"] > r["net1"] + 0.01
+    assert r["net1"] == pytest.approx(_strict(31.5, 33.5, real=st[2] / 1e9), abs=1e-6)
+
+
+def test_mixed_keeps_later_sales_coins():
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)
+    vt_j = c.state["A"][1]
+    c.sell("A", 120, "P", 5e13)  # a later sale: it keeps its coins, not the SOL it got
+    st = c.state["A"]
+    r = _rows(_run(c))[("A", 110, "C1")]
+    for tag, size in (("net02m", 0.2), ("net1m", 1.0), ("net2m", 2.0)):
+        want = _mixed(31.5, vt_j, [(0, 5e13)], st[0] / 1e9, st[2] / 1e9, size)
+        assert r[tag] == pytest.approx(want, abs=1e-6), tag
+    sale_sol = 31.5 - st[0] / 1e9
+    assert sale_sol > 0.1  # the sale moved the curve; the mixed value is not the strict one
+    assert abs(r["net1m"] - r["net1"]) > 1e-3
+
+
+def test_mixed_when_nothing_follows():
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)  # nothing after it until the sale: x is our own row
+    st = c.state["A"]
+    r = _rows(_run(c))[("A", 110, "C1")]
+    # our coins go back into a curve that holds our buy: the SOL back, less the fee, with no price impact
+    s = 1 / (1 + CF)
+    profit = s * (1 - CF) - 1 - OKT
+    assert r["net1m"] == pytest.approx(profit - PLACE * (1 + profit), abs=1e-6)
+    assert r["net1m"] == pytest.approx(_mixed(31.5, st[1], [], 31.5, st[2] / 1e9), abs=1e-6)
+    assert r["net1m"] > r["net1"]
+
+
+def test_mixed_equals_strict_for_strict_only_coins():
+    c = Curve()
+    c.create("A", 100)  # leaves the curve before the sale
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)
+    sig = c.buy("A", 120, "P", 1e9)
+    c.complete("A", 120, sig=sig)
+    c.create("B", 100, may=True)  # a mayhem coin
+    c.buy("B", 110, "L", 1e9)
+    c.buy("B", 110, "O", 0.5e9)
+    c.buy("B", 120, "P", 2e9)
+    c.create("C", 100)  # an ordinary coin, as a control: mixed is its own reading
+    c.buy("C", 110, "L", 1e9)
+    c.buy("C", 110, "O", 0.5e9)
+    c.buy("C", 120, "P", 2e9)
+    got = _rows(_run(c))
+    for coin, strict_only in (("A", True), ("B", True), ("C", False)):
+        for land in ("C1", "A1"):
+            r = got[(coin, 110, land)]
+            for a, b in (("net02", "net02m"), ("net1", "net1m"), ("net2", "net2m")):
+                assert (r[a] == r[b]) is strict_only, (coin, land, a)
+    assert got[("A", 110, "C1")]["grad"] and got[("B", 110, "C1")]["may"]
+
+
+def test_mixed_null_where_strict_is_null():
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)
+    c.buy("A", 120, "P", 2e9)
+    r = _rows(_run(c))[("A", 110, "C1")]
+    assert r["net2m"] is not None
+    # a copy whose coins would exceed the curve's real coins is null in both readings
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 100e9)  # more than the curve's real coins are gone
+    r = _rows(_run(c))[("A", 110, "C1")]
+    assert [r[k] for k in ("net02", "net1", "net2", "net02m", "net1m", "net2m")] == [None] * 6
+
+
+def test_rows_of_a_block_out_of_file_order():
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)
+    c.buy("A", 120, "P", 0.1e9)
+    want = _run(c)
+    t = c.trades()
+    block = np.flatnonzero((t.s == 110) & (t.et == 1))
+    assert len(block) == 2
+    o = t.o.copy()
+    o[block] = o[block][::-1]  # the outsider's row comes before the leader's in the file; the reserves tell the order
+    swapped = prep_curve(replace(t, o=o))
+    got = day_copies(swapped, tx_index(swapped), set(), None, day=DAY)
+    r = _rows(got)[("A", 110, "C1")]
+    assert (r["wallet"], r["between"], r["n_after"], r["our"]) == ("L", 1, 1, 110)  # still behind the outsider
+    assert got.to_pylist() == want.to_pylist()
+
+
+def test_copy_late_in_the_day_sells_into_the_next_day():
+    t0 = DAY0 + 86400 - 100  # ts = t0 + slot: slot 100 is midnight
+    c = Curve(t0=t0)
+    c.create("A", 10)
+    c.buy("A", 95, "L", 1e9)  # his last seconds of the day
+    c.buy("A", 95, "O", 0.5e9)
+    c.buy("A", 120, "P", 2e9)  # after midnight, before the sale (142)
+    c.buy("A", 150, "M", 1e9)  # (after the sale) a leader buy of the next day: not a copy of `day`
+    c.buy("A", 150, "O", 0.1e9)
+    st = c.state["A"]
+    got = _rows(_run(c))
+    assert sorted(got) == [("A", 95, "A1"), ("A", 95, "C1")]
+    r = got[("A", 95, "C1")]
+    assert r["ts"] == t0 + 95 and r["our"] == 95
+    assert r["net1"] == pytest.approx(_strict(31.5, 33.5, real=3.5), abs=1e-6)  # priced from the next day's row
+    c2 = Curve(t0=t0)  # the same without the buy after midnight: the net differs
+    c2.create("A", 10)
+    c2.buy("A", 95, "L", 1e9)
+    c2.buy("A", 95, "O", 0.5e9)
+    other = _rows(_run(c2))[("A", 95, "C1")]
+    assert other["net1"] == pytest.approx(_strict(31.5, 31.5, real=1.5), abs=1e-6)
+    assert abs(r["net1"] - other["net1"]) > 1e-3 and st[0] > 0
+
+
 def test_empty_day_gives_every_column():
     c = Curve()
     c.create("A", 100)
@@ -444,3 +597,25 @@ def test_matches_reference_strict():
     cs = dict(zip(cr["token_mint"].to_pylist(), cr["slot_number"].to_pylist()))
     assert [g[k]["launch"] for k in ks] == [k[2] == cs.get(k[1]) for k in ks]
     assert any(g[k]["launch"] for k in ks) and any(g[k]["grad_amm"] for k in ks)
+
+
+def test_matches_reference_mixed():
+    t = prep_curve(from_pumpfundata([FIX / "pfd_slice.parquet"]))
+    comp = {(r["leader"], r["follower"]) for r in pq.read_table(FIX / "companions.parquet").to_pylist()}
+    amm = amm_from_pumpfundata([FIX / "amm_slice.parquet"], completes(t))
+    got = day_copies(t, tx_index(t), comp, amm, day=DAY)
+    want = pq.read_table(FIX / "expected_copies.parquet")
+    key = ("wallet", "mint", "slot", "landing")
+    g = {tuple(r[k] for k in key): r for r in got.to_pylist()}
+    w = {tuple(r[k] for k in key): r for r in want.to_pylist()}
+    assert set(g) == set(w) and len(w) == 634
+    ks = sorted(w)
+    for col in ("net02m", "net1m", "net2m"):
+        a = np.array([np.nan if g[k][col] is None else g[k][col] for k in ks], np.float64)
+        b = np.array([np.nan if w[k][col] is None else w[k][col] for k in ks], np.float64)
+        np.testing.assert_allclose(a, b, rtol=0, atol=2e-5, equal_nan=True, err_msg=col)
+        assert np.isfinite(b).sum() > 100, col
+    # the mixed reading is not the strict one on the copies that are neither graduated nor mayhem
+    free = [k for k in ks if not (w[k]["grad"] or w[k]["may"]) and w[k]["net1"] is not None]
+    assert any(abs(g[k]["net1m"] - g[k]["net1"]) > 1e-3 for k in free)
+    assert all(g[k]["net1m"] == g[k]["net1"] for k in ks if w[k]["grad"] or w[k]["may"])

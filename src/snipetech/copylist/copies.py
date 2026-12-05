@@ -16,6 +16,8 @@ slots later into the curve as recorded after its last row before the sale's slot
 its real SOL, less CF. When the curve completes before that, they are sold on the coin's pool (less its fee rate), or
 at the curve's last state when it has no pool rows. Costs:
     profit = sold - B - OKT;  net = profit - PLACE (B + profit)
+The mixed reading (`net<tag>m`) keeps our buy in the curve and replays every later row of the coin up to the sale on
+it: a buy adds its own SOL, a sale its own coins; the real SOL is capped as the strict one plus what was added.
 A copy SALE slots or less after the last kept copy of the same leader, coin and place is dropped (once while held).
 """
 
@@ -70,6 +72,7 @@ def schema(sizes=(0.2, 1.0, 2.0), left_out: int = 0) -> pa.Schema:
         ("race_gap0", pa.bool_()),
     ]
     cols += [(f"net{size_tag(b)}", pa.float32()) for b in sizes]
+    cols += [(f"net{size_tag(b)}m", pa.float32()) for b in sizes]
     return pa.schema(cols, metadata={"left_out_data_end": str(left_out)})
 
 
@@ -93,7 +96,8 @@ def day_copies(
     in the next slot, `nbuy` his earlier net buys of the coin in t, `grad` the curve completes before the sale,
     `grad_amm` sold on the coin's pool, `may` a mayhem coin, `launch` his slot is the coin's create slot in t,
     `race_gap0` the transaction right after our place completes the curve (and it completes before the sale), and
-    the strict nets `net<tag>` per size, null where our coins would exceed the curve's real coins. A copy whose sale
+    the strict nets `net<tag>` per size, null where our coins would exceed the curve's real coins, and the mixed nets
+    `net<tag>m` (`mixed_vs`; the strict net for a coin that leaves the curve before the sale and for a mayhem coin). A copy whose sale
     (our + SALE) is after t's last slot is left out before once while held and counted in the schema's metadata.
     """
     sale = math.ceil(sale_s / SLOT_S)
@@ -131,7 +135,7 @@ def day_copies(
     x = np.maximum(np.searchsorted(ix.key, (c.astype(np.int64) << 33) | (our + sale - 1), "right") - 1, j)
     grad = x >= comp_row[c]
     x = np.maximum(np.where(grad, comp_row[c] - 1, x), j)
-    tok, net = {}, {}
+    tok, net, net_m = {}, {}, {}
     for b in sizes:
         s_in = b / (1 + CF)
         T = vt[j] * s_in / (vs[j] + s_in)
@@ -140,6 +144,12 @@ def day_copies(
         profit = sold - b - OKT
         tok[b] = np.where(fits, T, np.nan)
         net[b] = np.where(fits, profit - PLACE * (b + profit), np.nan)
+        with np.errstate(all="ignore"):  # rows of complete coins carry zero reserves: they end up strict anyway
+            vs_m = mixed_vs(vs, vt, j, x, s_in)
+            k = vs[j] * vt[j]
+            sold_m = np.minimum(vs_m - k / (k / vs_m + T), rs[x] + (vs_m - vs[x])) * (1 - CF)
+        profit_m = sold_m - b - OKT
+        net_m[b] = np.where(fits, profit_m - PLACE * (b + profit_m), np.nan)
     grad_amm = np.zeros(len(i), bool)
     g = np.flatnonzero(grad)
     if len(g) and amm is not None and len(amm):
@@ -147,6 +157,9 @@ def day_copies(
         grad_amm[g[has]] = True
         for b in sizes:
             net[b][g[has]] = pool_net[b]
+    strict_only = grad | may[c]  # coins that left the curve before the sale, and mayhem coins: the strict net
+    for b in sizes:
+        net_m[b] = np.where(strict_only, net[b], net_m[b])
     done_tx = np.full(len(comp_row), -1, np.int64)
     done = comp_row < len(t)
     done_tx[done] = ix.tx[comp_row[done]]
@@ -180,9 +193,36 @@ def day_copies(
         "race_gap0": race[r],
     }
     cols.update({f"net{size_tag(b)}": net[b][r].astype(np.float32) for b in sizes})
+    cols.update({f"net{size_tag(b)}m": net_m[b][r].astype(np.float32) for b in sizes})
     out = schema(sizes, n_late)
     log.info("%s: %d leader buys, %d copies kept, %d left out at the data's end", day, len(tt), len(r), n_late)
     return pa.Table.from_arrays([pa.array(cols[f.name], f.type, from_pandas=True) for f in out], schema=out)
+
+
+def mixed_vs(vs, vt, j, x, s_in) -> np.ndarray:
+    """Virtual SOL in the curve at the sale under the mixed reading: our buy of s_in SOL at row j, then each later row
+    of the coin up to row x as it was recorded, a buy adding its own SOL, a sale adding its own coins (constant product
+    from the state at j). Rows with a zero reserve are skipped. vs in SOL; one step per row offset, all copies at once.
+    """
+    k = vs[j] * vt[j]
+    n_rows = (x - j).astype(np.int64)
+    order = np.argsort(-n_rows, kind="stable")
+    n_o, j_o, k_o = n_rows[order], j[order], k[order]
+    v = (vs[j] + s_in)[order].copy()
+    neg = -n_o
+    for i in range(int(n_o[0]) if len(n_o) else 0):
+        n = int(np.searchsorted(neg, -i, side="left"))  # the copies with more than i rows to replay
+        r = j_o[:n] + 1 + i
+        d_s = vs[r] - vs[r - 1]
+        d_t = vt[r] - vt[r - 1]
+        good = (vs[r] > 0) & (vs[r - 1] > 0) & (vt[r] > 0) & (vt[r - 1] > 0)
+        vn, kn = v[:n], k_o[:n]
+        with np.errstate(all="ignore"):
+            new = np.where(d_s > 0, vn + d_s, np.where(d_t > 0, kn / (kn / vn + d_t), vn))
+        v[:n] = np.where(good, new, vn)
+    out = np.empty_like(v)
+    out[order] = v
+    return out
 
 
 def _leaders(t: Trades, ix: TxIndex, day: date):
