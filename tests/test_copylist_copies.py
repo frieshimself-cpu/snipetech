@@ -539,11 +539,14 @@ def test_copy_late_in_the_day_sells_into_the_next_day():
     c.buy("A", 95, "L", 1e9)  # his last seconds of the day
     c.buy("A", 95, "O", 0.5e9)
     c.buy("A", 120, "P", 2e9)  # after midnight, before the sale (142)
-    c.buy("A", 150, "M", 1e9)  # (after the sale) a leader buy of the next day: not a copy of `day`
-    c.buy("A", 150, "O", 0.1e9)
+    c.create("B", 10)  # a leader buy just after midnight, on its own coin: not a copy of `day`; its sale (148) is
+    c.buy("B", 101, "M", 1e9)  # inside the data (the filler coin's create at 5000), so only the day filter drops it
+    c.buy("B", 101, "O", 0.1e9)
     st = c.state["A"]
     got = _rows(_run(c))
     assert sorted(got) == [("A", 95, "A1"), ("A", 95, "C1")]
+    assert not any(k[0] == "B" for k in got)
+    assert _run(c).schema.metadata[b"left_out_data_end"] == b"0"
     r = got[("A", 95, "C1")]
     assert r["ts"] == t0 + 95 and r["our"] == 95
     assert r["net1"] == pytest.approx(_strict(31.5, 33.5, real=3.5), abs=1e-6)  # priced from the next day's row

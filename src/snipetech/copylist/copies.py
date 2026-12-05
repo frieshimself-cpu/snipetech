@@ -97,8 +97,9 @@ def day_copies(
     `grad_amm` sold on the coin's pool, `may` a mayhem coin, `launch` his slot is the coin's create slot in t,
     `race_gap0` the transaction right after our place completes the curve (and it completes before the sale), and
     the strict nets `net<tag>` per size, null where our coins would exceed the curve's real coins, and the mixed nets
-    `net<tag>m` (`mixed_vs`; the strict net for a coin that leaves the curve before the sale and for a mayhem coin). A copy whose sale
-    (our + SALE) is after t's last slot is left out before once while held and counted in the schema's metadata.
+    `net<tag>m` (`mixed_vs`; the strict net for a coin that leaves the curve before the sale and for a mayhem
+    coin). A copy whose sale (our + SALE) is after t's last slot is left out before once while held and counted in
+    the schema's metadata.
     """
     sale = math.ceil(sale_s / SLOT_S)
     if not len(t):
