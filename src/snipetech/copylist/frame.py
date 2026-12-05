@@ -73,6 +73,24 @@ def _col(tbl: pa.Table, name: str, dtype, fill):
     return c.fill_null(fill).to_numpy(zero_copy_only=False).astype(dtype, copy=False)
 
 
+def _encode(col) -> tuple[np.ndarray, np.ndarray]:
+    """(int codes, distinct strings) of a string column; the strings are in no particular order."""
+    d = pc.dictionary_encode(col.combine_chunks() if hasattr(col, "combine_chunks") else col)
+    codes = d.indices.fill_null(0).to_numpy(zero_copy_only=False).astype(np.int64, copy=False)
+    return codes, np.array(d.dictionary.to_pylist(), dtype=str)
+
+
+def _merge(parts: list[dict], kind: str) -> tuple[np.ndarray, np.ndarray]:
+    """Codes of all files' rows into the sorted distinct strings of all files."""
+    names, inv = np.unique(np.concatenate([p[kind + "_names"] for p in parts]), return_inverse=True)
+    out, at = [], 0
+    for p in parts:
+        k = len(p[kind + "_names"])
+        out.append(inv[at : at + k][p[kind + "_codes"]])
+        at += k
+    return names, np.concatenate(out)
+
+
 def _sig_id(sig: str) -> int:
     return int.from_bytes(bytes(Signature.from_string(sig))[:8], "big", signed=True)
 
@@ -85,15 +103,21 @@ def _read_one(path: Path) -> dict:
     n0 = tbl.num_rows
     order = np.arange(n0, dtype=np.int64)
     keep = pc.and_(pc.equal(tbl["lamports_mint"], WSOL), pc.is_in(tbl["event_type"], pa.array(list(EVENTS))))
-    keep = keep.to_numpy(zero_copy_only=False).astype(bool)
+    keep = keep.fill_null(False).to_numpy(zero_copy_only=False).astype(bool)
     tbl = tbl.filter(pa.array(keep))
+    mint_codes, mint_names = _encode(tbl["token_mint"])
+    wallet_codes, wallet_names = _encode(tbl["user_wallet"].cast(pa.string()).fill_null(""))
+    event_codes, event_names = _encode(tbl["event_type"])
+    et_of = np.array([EVENTS[e] for e in event_names], np.int8)
     out = {
-        "mint": np.array(tbl["token_mint"].to_pylist(), dtype=object),
+        "mint_codes": mint_codes,
+        "mint_names": mint_names,
+        "wallet_codes": wallet_codes,
+        "wallet_names": wallet_names,
         "s": _col(tbl, "slot_number", np.int64, 0),
         "o": _col(tbl, "row", np.int64, 0) if "row" in names else order[keep],
-        "et": np.array([EVENTS[e] for e in tbl["event_type"].to_pylist()], np.int8),
-        "buy": np.array([a == "buy" for a in tbl["action"].to_pylist()], bool),
-        "wallet": np.array(["" if w is None else w for w in tbl["user_wallet"].to_pylist()], dtype=object),
+        "et": et_of[event_codes] if len(event_codes) else np.zeros(0, np.int8),
+        "buy": pc.equal(tbl["action"], "buy").fill_null(False).to_numpy(zero_copy_only=False).astype(bool),
         "may": _col(tbl, "is_mayhem_mode", bool, False),
     }
     if "sig8" in names:
@@ -111,9 +135,10 @@ def from_pumpfundata(paths: list[Path]) -> Trades:
     Keeps the rows paid in WSOL whose event is create, swap or bonding_complete, as the research loader does.
     """
     parts = [_read_one(Path(p)) for p in paths]
-    cat = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
-    mints, m = np.unique(cat["mint"].astype(str), return_inverse=True)
-    wallets, w = np.unique(cat["wallet"].astype(str), return_inverse=True)
+    mints, m = _merge(parts, "mint")
+    wallets, w = _merge(parts, "wallet")
+    keys = ("s", "o", "sig", "et", "buy", "may", *FLOATS)
+    cat = {k: np.concatenate([p[k] for p in parts]) for k in keys}
     order = np.lexsort((cat["o"], cat["s"], m))  # stable: ties keep path order
     cols = {k: cat[k][order] for k in ("s", "o", "sig", "et", "buy", "may", *FLOATS)}
     return Trades(m=m.astype(np.int32)[order], w=w.astype(np.int32)[order], mints=mints, wallets=wallets, **cols)
