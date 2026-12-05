@@ -13,6 +13,7 @@ from snipetech.book.copylist import (
     COPYLIST_EXIT_PARAMS,
     book_rows,
     latest_listing,
+    measured_arms,
     trader_links,
 )
 from snipetech.config import BookConfig, Config, never_tunable
@@ -56,6 +57,9 @@ def test_book_rows_refuses_a_broken_entry():
         book_rows(_listing(listed=[{"copies": 3, "mean": 0.1}]), 0.95)
     with pytest.raises(ValueError):
         book_rows(_listing(listed=[{"wallet": "a", "copies": 3, "mean": math.nan}]), 0.95)
+    for bad in (math.inf, "0.1", True):
+        with pytest.raises(ValueError):
+            book_rows(_listing(listed=[{"wallet": "a", "copies": 3, "mean": bad}]), 0.95)
     with pytest.raises(ValueError):
         book_rows({"listed": []}, 0.95)  # no day
 
@@ -120,7 +124,7 @@ def test_copylist_settings_load_from_toml(tmp_path):
 
 def test_copylist_keys_are_owner_only():
     for key in ("book.source", "book.copylist_fill_sol", "book.copylist_min_leader_sol", "book.copylist_max_traders",
-                "book.bid_arms.copylist.tip"):  # fmt: skip
+                "book.bid_arms.copylist.tip", "book.bid_arms.copylist.retired", "book.bid_arms.copylist.priority"):  # fmt: skip
         assert never_tunable(key) is not None, key
 
 
@@ -146,6 +150,7 @@ def test_copylist_fills_never_set_the_measured_landing(tmp_path):
     svc, st, cfg = _svc(tmp_path)
     try:
         cfg.measure.min_arm_fills = 2
+        cfg.book.source = "copylist"  # the book that runs the copy list files its fills under that arm
         sigs = _copy_world(st, coins=5)
         metas = {b: _meta(b) for b, _ in sigs[:2]}  # the control bid: 2 fills
         metas |= {b: _meta(b, priority=1_000_000, tip=9_000_000) for b, _ in sigs[2:]}  # the copy list's bid: 3 fills
@@ -153,5 +158,55 @@ def test_copylist_fills_never_set_the_measured_landing(tmp_path):
                                       failed_sigs=_no_failed))  # fmt: skip
         assert out["arms"]["copylist"]["n"] == 3 and out["arms"]["control"]["n"] == 2
         assert st.coverage("measure:landing_pos")["arm"] == "control"
+    finally:
+        st.close()
+
+
+def test_latest_listing_unreadable_file_gives_none(tmp_path):
+    folder = tmp_path / "copylist"
+    (folder / "list_2026-12-05.json").mkdir(parents=True)  # a directory where the file should be
+    assert latest_listing(folder, date(2026, 12, 5)) is None
+
+
+def test_trader_links_refuses_an_entry_without_a_wallet():
+    with pytest.raises(ValueError):
+        trader_links(_listing(listed=[{"copies": 3, "mean": 0.1, "trader": "T"}]))
+
+
+def test_bid_at_minimum_ignores_the_copylist_arm_in_verdict_mode():
+    from snipetech.measure.attribution import _bid_at_minimum
+
+    cfg = Config()
+    cfg.book.explore_share = 0.5
+    assert (
+        _bid_at_minimum(cfg, tip_only=False) is True
+    )  # control is at the minimum; the copy list's 0.009 tip is no lever
+
+
+def test_measured_arms_holds_the_copylist_arm_only_in_copylist_mode():
+    from snipetech.measure.classify import OTHER_BID, arm_from_fee
+
+    cfg = Config()
+    assert "copylist" not in measured_arms(cfg.book) and set(measured_arms(cfg.book)) == {"control", "paid"}
+    assert arm_from_fee(1_000_000, 9_000_000, measured_arms(cfg.book)) == OTHER_BID
+    cfg.book.source = "copylist"
+    assert "copylist" in measured_arms(cfg.book)
+    assert arm_from_fee(1_000_000, 9_000_000, measured_arms(cfg.book)) == "copylist"
+
+
+@pytest.mark.parametrize("source, arm", [("verdicts", "other"), ("copylist", "copylist")])
+def test_a_buy_at_the_copylist_bid_is_filed_by_the_book_source(tmp_path, source, arm):
+    from snipetech.measure.run import run_measure
+    from tests.test_measure_run import NOW, _copy_world, _ensure, _meta, _no_failed, _svc
+
+    svc, st, cfg = _svc(tmp_path)
+    try:
+        cfg.book.source = source
+        sigs = _copy_world(st, coins=2)
+        metas = {b: _meta(b, priority=1_000_000, tip=9_000_000) for b, _ in sigs}
+        out = asyncio.run(run_measure(svc, cfg, NOW, since_ts=NOW - 7200, ensure_meta=_ensure(st, metas),
+                                      failed_sigs=_no_failed))  # fmt: skip
+        assert out["arms"][arm]["n"] == 2
+        assert {st.fill(b)["bid_arm"] for b, _ in sigs} == {arm}
     finally:
         st.close()

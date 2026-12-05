@@ -8,8 +8,10 @@ import math
 from datetime import date, timedelta
 from pathlib import Path
 
+from ..config import BookConfig
 from ..copylist import store as copylist_store
 
+COPYLIST_SOURCE = "copylist"  # [book] source value that makes the book trade the copy list
 COPYLIST_ARM = "copylist"  # the bid arm of the copy list's snipers; never handed out by verdict mode
 COPYLIST_EXIT_NAME = "hold10-stop35"  # the exit the copy list's paper scored: sell all after 10 s, stop at -35 %
 COPYLIST_EXIT_PARAMS: dict = {"max_hold_secs": 10.0, "stop_loss": 0.35, "copy_exit": False}
@@ -21,7 +23,7 @@ def latest_listing(folder: Path, today: date) -> tuple[date, dict] | None:
     for day in (today, today - timedelta(days=1)):
         try:
             listing = copylist_store.read_json(Path(folder), "list", day)
-        except ValueError:  # json.JSONDecodeError: a broken file is not read in part
+        except (ValueError, OSError):  # a broken or unreadable file is not read in part
             return None
         if listing is None:
             continue
@@ -66,8 +68,16 @@ def trader_links(listing: dict) -> dict[str, list[str]]:
     `actors` input of BookInputs: no copy lands between one operator's own wallets)."""
     by_trader: dict[str, list[str]] = {}
     for entry in listing["listed"]:
-        wallet = entry["wallet"]
+        wallet = entry.get("wallet") if isinstance(entry, dict) else None
+        if not wallet or not isinstance(wallet, str):
+            raise ValueError(f"a listed entry has no wallet: {entry!r}")
         wallets = by_trader.setdefault(str(entry.get("trader") or wallet), [])
         if wallet not in wallets:
             wallets.append(wallet)
     return {w: [o for o in ws if o != w] for ws in by_trader.values() if len(ws) > 1 for w in ws}
+
+
+def measured_arms(book: BookConfig) -> dict[str, dict]:
+    """The bid arms the measure stage tells a fill's arm by: the book's arms, the copy list's own only while the book
+    trades the copy list (else a verdict-mode send at that bid would be filed under an arm nobody runs)."""
+    return {n: a for n, a in book.bid_arms.items() if n != COPYLIST_ARM or book.source == COPYLIST_SOURCE}

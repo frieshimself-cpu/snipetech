@@ -437,7 +437,8 @@ def _bid_at_minimum(cfg, tip_only: bool) -> bool:
         given = [arms.get("control") or {}]
     else:
         given = [a for name, a in arms.items()
-                 if not a.get("retired") and (name == "control" or float(cfg.book.explore_share) > 0)]  # fmt: skip
+                 if not a.get("retired") and name != "copylist"  # the copy list's bid is owner-only, never a lever
+                 and (name == "control" or float(cfg.book.explore_share) > 0)]  # fmt: skip
     return all(round(float(a.get("priority") or 0) * 1e9) <= MIN_BUY_PRIORITY_LAMPORTS
                and round(float(a.get("tip") or 0) * 1e9) <= MIN_BUY_TIP_LAMPORTS for a in given)  # fmt: skip
 

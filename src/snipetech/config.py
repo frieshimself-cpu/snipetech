@@ -697,7 +697,7 @@ def never_tunable(key: str) -> str | None:
     k = key.lower()
     if key in NEVER_TUNABLE_KEYS:
         return "an owner-only limit"
-    if k == "book.bid_arms.copylist.tip":
+    if k.startswith("book.bid_arms.copylist."):
         return "the copy list's bid is the one its paper scored"
     if k.startswith("book.bid_arms.") and k.endswith(".priority"):
         return "the buy priority fee is charged again on every exit"

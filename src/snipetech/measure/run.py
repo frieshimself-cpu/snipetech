@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from ..book.copylist import COPYLIST_ARM, measured_arms
 from ..analysis.lab import span_slot_secs
 from ..config import Config
 from ..exits_menu import EXIT_MENU_VERSION
@@ -798,7 +799,7 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
             return None
 
     def store_fill(t, meta) -> dict:
-        row = classify_trade(store, t, leaders_at(copy_rows, t.ts), meta, arms=cfg.book.bid_arms, mates=mates)
+        row = classify_trade(store, t, leaders_at(copy_rows, t.ts), meta, arms=measured_arms(cfg.book), mates=mates)
         # a buy the tape holds is a trade in SOL: its limit is in its fingerprint
         lim = limit_of(t.sig, buy_limit.meta_limit, meta, wallet, t.mint) if row["side"] == "buy" else None
         row.update(limit_fields(lim, row["tokens"], row["sol"]))
@@ -918,7 +919,7 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
                         store.drop_fill(sig)  # written as a sale of 0 SOL before 22 Nov: a coin moved out is no trade
                     continue  # a transfer, a conversion of wrapped SOL: no trade
                 landing = await place(sig, float(fill["ts"] or 0), tx) if fill["side"] == "buy" else None
-                row = _chain_row(fill, landing, cfg.book.bid_arms)
+                row = _chain_row(fill, landing, measured_arms(cfg.book))
                 lim = limit_of(sig, buy_limit.tx_limit, tx, wallet) if row["side"] == "buy" else None
                 row.update(limit_fields(lim, row["tokens"], row["sol"]))
                 if lim is not None:
@@ -992,7 +993,7 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
             sells_ix = [ix for ix in meta.pump_ixs if str(ix.name).startswith("sell")]
             any_ix = sells_ix or list(meta.pump_ixs)
             mint = (any_ix[0].mint or None) if any_ix else None
-            arm = arm_from_fee(meta.priority_lamports, meta.tip_lamports, cfg.book.bid_arms)
+            arm = arm_from_fee(meta.priority_lamports, meta.tip_lamports, measured_arms(cfg.book))
             if sells_ix and mint:
                 # a sell twin bids the fixed sell fee on every arm: it belongs to the arm that bought the coin
                 prev = store._q("SELECT bid_arm FROM fills WHERE wallet=? AND mint=? AND side='buy' AND ts<=? ORDER BY ts DESC LIMIT 1",
@@ -1181,7 +1182,7 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
             svc.progress(f"measure: exit shadow failed: {type(exc).__name__}: {exc}")
     # aggregates. First the stored fills an earlier code filed under an arm they were far above (classify.off_its_arm)
     for f in (*all_buys, *all_failed):
-        moved = off_its_arm(f, cfg.book.bid_arms)
+        moved = off_its_arm(f, measured_arms(cfg.book))
         if moved:
             f["bid_arm"] = moved
             store.put_fill(f)
@@ -1202,7 +1203,6 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
         store.put_wallet_live(row)
     store.prune_wallet_live([row["wallet"] for row in live])
     landing = None
-    from ..book.copylist import COPYLIST_ARM
     from ..book.policy import arm_retired
 
     # an arm the book hands out: not a mix of other bids, not a retired arm, not a name the settings do not hold, and
