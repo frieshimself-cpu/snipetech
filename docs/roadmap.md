@@ -6,6 +6,16 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 5 Dec, 05:35: the paper engine reproduces our real copies; what is left of the copy lead is the place a real bid gets
+
+- **Study CT, part 1 (docs/research/2026-12-05-copy-calibration.md).** The engine behind run 9's copy lead gives our
+  48 real copies of 9-24 Nov their real result to within 1 % of their size. It is 0.007 a SOL of size too kind,
+  because it sells first in the sale's block. So the lead is not a pricing artefact: corrected, Cupseyy is about
+  +0.09 and Gake Side about +0.105 a 1 SOL copy, three trades behind. Our live copies lost on the wallets they copied
+  (the paper says no for Cented and Yugi too), on their places and on their bids.
+- **What decides it now:** the place a real bid buys behind Cupseyy (about 50 copy-traders follow him) and Gake Side,
+  and what OKTech copies beyond the paper (create-bait, repeats). Next: CT part 2, from public-node blocks, no SOL.
+
 ## 5 Dec, 03:05: the fast bot's case and run 9 both say no at the places we can count on; one copy lead to check
 
 - **The fast bot (study FB, docs/research/2026-12-05-fast-bot-study.md).** Rule C pays on every day only right behind
