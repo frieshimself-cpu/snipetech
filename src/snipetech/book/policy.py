@@ -4,7 +4,9 @@ set and the snipers that exist. The book's own stops are the owner's /risk value
 book/switch.book_stops): a stop the owner switched off never halts the book.
 It never stops a sniper while the wallet holds a coin one of ours may hold, and never creates or starts under a stop.
 The coins that are no sniper's (a stray, the owner's own hand-bought coin) are left out of `holdings` by the runner
-(book/run.py), as /stop leaves them out."""
+(book/run.py), as /stop leaves them out.
+With [book] source "copylist" the wanted wallets are the daily copy list's, a wallet per trader (book/copylist.py), each
+on the copy list's own arm, fill and exit and without the verdicts' bar; the stops and the rest are the same."""
 
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ import json
 import math
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..analysis.actors import group_actors
 from ..analysis.lab import EXIT_MIN_TEST
@@ -22,7 +24,7 @@ from ..fees import sent_bid
 from ..oktech import validate_exit
 from ..positions import SPENT_STATUSES, WRAP_TOPUP, curve_buy_beside_topup, curve_plain_need, is_active
 from ..qualify.non_coin import reason as non_coin_reason
-from .copylist import COPYLIST_ARM
+from .copylist import COPYLIST_ARM, COPYLIST_EXIT_NAME, COPYLIST_EXIT_PARAMS, COPYLIST_SOURCE
 
 # the book creates its snipers through list_copy_sniper with label "book" and tag "arm:<arm>", so OKTech shows
 # "snipetech copy book <wallet6> arm:<arm>"; measure.arm_for reads the same tag
@@ -32,8 +34,9 @@ BOOK_NAME_RE = re.compile(r"^snipetech copy book (?P<w6>\S+) arm:(?P<arm>[A-Za-z
 @dataclass(frozen=True)
 class ExitChoice:
     """The exit a new book sniper gets. `params` None means the preset by name: lab, the very call the book always
-    made. `source`: "fixed" ([book] exit_mode fixed), "lab" (per_wallet, lab kept, `reason` says why) or "wallet" (the
-    wallet's own exit, `params` in the lab's form, `reason` with the held-out numbers that chose it)."""
+    made. `source`: "fixed" ([book] exit_mode fixed), "lab" (per_wallet, lab kept, `reason` says why), "wallet" (the
+    wallet's own exit, `params` in the lab's form, `reason` with the held-out numbers that chose it) or "copylist" (the
+    copy list's own exit, [book] source copylist: COPYLIST_EXIT)."""
 
     name: str
     params: dict | None
@@ -42,6 +45,14 @@ class ExitChoice:
 
 
 FIXED_EXIT = ExitChoice("lab", None, "fixed", "lab for every wallet ([book] exit_mode fixed)")
+# every copy list sniper's exit ([book] source copylist): the plain 10 s sale the copy list's paper scored, with the
+# stop-loss oktech.validate_exit asks of a timed exit (book/copylist.py)
+COPYLIST_EXIT = ExitChoice(
+    COPYLIST_EXIT_NAME,
+    dict(COPYLIST_EXIT_PARAMS),
+    "copylist",
+    "the copy list's: sold 10 s after the buy, not when the leader sells, with a 35 % stop behind the timer",
+)
 
 
 def _plan_dict(copy_plan: dict | str | None) -> dict | None:
@@ -313,6 +324,20 @@ def usable_arms(cfg: BookConfig) -> dict[str, float]:
     }
 
 
+NO_COPYLIST_FILL = "no copy list fill is set"  # [book] copylist_fill_sol is not a positive number: no sniper is made
+
+
+def copylist_arms(cfg: BookConfig) -> dict[str, float]:
+    """Copylist mode's arm table: the copy list's arm at [book] copylist_fill_sol exactly, the size its paper scored
+    (the fee-share rule would make 0.2 SOL at its 0.01 SOL bid a 0.33 SOL buy). Empty while that fill is 0 or less or
+    not a finite number."""
+    try:
+        fill = float(cfg.copylist_fill_sol)
+    except (TypeError, ValueError):
+        return {}
+    return {COPYLIST_ARM: fill} if math.isfinite(fill) and fill > 0 else {}
+
+
 def best_arm(bid_model: dict[str, dict], cfg: BookConfig, min_n: int = 30) -> str:
     """The arm that buys the best position once it has min_n fills; control until then."""
     usable = usable_arms(cfg)
@@ -416,9 +441,12 @@ def buying_book_wallets(snipers: list[dict]) -> set[str]:
 
 def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
     plan = BookPlan()
-    usable = usable_arms(cfg)
+    # [book] source copylist: the rows are the copy list's (book/copylist.py), ranked without the verdicts' bar, and
+    # every wanted wallet is on the copy list's arm, fill and exit. The rest of the plan is the verdict mode's
+    copylist = cfg.source == COPYLIST_SOURCE
+    usable = copylist_arms(cfg) if copylist else usable_arms(cfg)
     for name, arm in cfg.bid_arms.items():
-        if name == COPYLIST_ARM:  # the copy list's own arm: not the verdict mode's to hand out or to note
+        if copylist or name == COPYLIST_ARM:  # notes on the verdict arms: verdict mode's, never of the copy list's
             continue
         if arm_retired(arm):
             plan.notes.append(f"{name} arm retired: never assigned (kept only so old fills keep their arm)")
@@ -512,7 +540,9 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                 "not copied until those results are older than the measure window, whatever its paper score"
             )
             dropped[w[:6]] = why
-    plan.ranked = rank_wallets([q for q in inp.qualified if q.get("wallet") not in kept_paused], inp.live, cfg)
+    # copylist mode: the list's own rule chose its wallets, so no verdict bar; the cap counts traders (a wallet each)
+    rank_cfg = replace(cfg, max_wallets=cfg.copylist_max_traders, min_score=-math.inf) if copylist else cfg
+    plan.ranked = rank_wallets([q for q in inp.qualified if q.get("wallet") not in kept_paused], inp.live, rank_cfg)
     bookable = []
     for r in plan.ranked:
         if r["wallet"] in refused:
@@ -524,7 +554,10 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
             dropped[r["wallet"][:6]] = OVERLAP_REASON
         else:
             bookable.append(r)
-    arms = assign_arms(bookable, inp.bid_model, cfg)
+    if copylist:  # every wanted wallet on the copy list's arm, none while its fill is not set
+        arms = {r["wallet"]: COPYLIST_ARM for r in bookable} if usable else {}
+    else:
+        arms = assign_arms(bookable, inp.bid_model, cfg)
     wanted = {r["wallet"][:6]: (r["wallet"], arms.get(r["wallet"])) for r in bookable}
     plan.wanted = {w6 for w6, (_, arm) in wanted.items() if arm is not None}
     seen_w6: set[str] = set()
@@ -641,7 +674,8 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
         if w6 in seen_w6:
             continue
         if arm is None:
-            plan.actions.append(Action("skip", wallet, None, None, None, "no bid arm can keep its fee under the limit"))
+            why = NO_COPYLIST_FILL if copylist else "no bid arm can keep its fee under the limit"
+            plan.actions.append(Action("skip", wallet, None, None, None, why))
             continue
         other = actor_sniper(wallet)
         if other is not None:  # never a second sniper on one signal, whatever the verdicts say
@@ -667,7 +701,9 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                                   f"{need:.4f} SOL of plain SOL here; no sniper is made until it can")  # fmt: skip
             continue
         added_w6.add(w6)
-        # a new sniper gets the wallet's own floor and exit; a running one keeps those it was made with (no churn)
+        # a new sniper gets the wallet's own floor and exit (in copylist mode the list's floor and the copy list's
+        # exit); a running one keeps those it was made with (no churn)
+        place = f"ranked #{[r['wallet'] for r in plan.ranked].index(wallet) + 1}"
         plan.actions.append(
             Action(
                 "create",
@@ -675,9 +711,9 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                 arm,
                 usable[arm],
                 None,
-                f"ranked #{[r['wallet'] for r in plan.ranked].index(wallet) + 1}",
+                f"{place} on the copy list" if copylist else place,
                 min_sol=plan_floor(plans.get(wallet)),
-                exit=exit_for(plans.get(wallet), cfg),
+                exit=COPYLIST_EXIT if copylist else exit_for(plans.get(wallet), cfg),
             )
         )
     return plan
