@@ -68,7 +68,8 @@ SQL_TABLES: dict[str, str] = {
     "written without learned accounts: its tip is the fixed list's alone and may be too low (measured 14 Nov: 19 of "
     "70 trades recorded with tip 0 paid an account the list lacks, Axiom's users above all). r_quote_after = on a "
     "pump.fun curve, the real SOL left in it after the trade, in lamports (5 Dec 2026; on a standard curve q_after "
-    "less 30 SOL, on a mayhem curve not); 0 = not recorded: rows before, PumpSwap and LaunchLab",
+    "less 30 SOL, on a mayhem curve not); 0 = a sale emptied the curve; NULL = not recorded: rows before, PumpSwap "
+    "and LaunchLab",
     "pay_dests": "the accounts trades pay beside the trade itself, learned by the tape recorder from amounts (14 Nov; "
     "`snipetech tips --accounts`). address; kind = tip (many wallets pay it amounts that do not follow the size of "
     "their trades), fee (the amount is a share of the trade: a platform's cut, it buys no place in the block), mixed "

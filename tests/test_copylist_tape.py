@@ -19,7 +19,7 @@ from snipetech.analysis import lab_lock as ll
 from snipetech.copylist import store
 from snipetech.copylist.check import compare
 from snipetech.copylist.companions import DayCounts
-from snipetech.copylist.copies import OKT, PLACE, day_copies
+from snipetech.copylist.copies import MAYHEM_TOL, OKT, PLACE, _coins, day_copies
 from snipetech.copylist.curve import CF, prep_amm, prep_curve, tx_index
 from snipetech.copylist.frame import (
     AmmTrades,
@@ -86,25 +86,28 @@ def test_tape_rows_in_block_order(tmp_path):
 
 
 def test_real_sol_recorded_else_from_virtual(tmp_path):
-    """rs is the curve's real SOL as the recorder kept it (r_quote_after, since 5 Dec 2026). Where it was not
-    recorded (0: a row written before; a copy taken before the column): vs - 30 SOL on a standard coin, exact there,
-    and NaN on a mayhem coin, whose vs - rs is no constant (its copies' strict nets come out null). The other amounts
-    are the tape's own: sol = quote, tok = base, vs / vt = the reserves after the trade, rt = the real coins left."""
+    """rs is the curve's real SOL as the recorder kept it (r_quote_after, since 5 Dec 2026), 0 included: a curve a sale
+    emptied holds no SOL. Where it was not recorded (NULL: a row written before; a copy taken before the column):
+    vs - 30 SOL on a standard coin, exact there, and NaN on a mayhem coin, whose vs - rs is no constant (its copies'
+    strict nets come out null). The other amounts are the tape's own: sol = quote, tok = base, vs / vt = the reserves
+    after the trade, rt = the real coins left."""
     rows = [
         trade(1, 100, 0, q_after=30_000_000_000, quote=5, base=6, fee=7, b_after=8, r_base_after=9),
         trade(2, 100, 1, q_after=31_500_000_000, buy=False, r_quote_after=1_500_000_007),  # recorded
         trade(3, 101, 0, q_after=45_000_000_123, mint="N"),
         trade(4, 102, 0, q_after=900_000_000_000, mint="Y", r_quote_after=4_000_000_000),  # a mayhem coin: recorded
-        trade(5, 103, 0, q_after=905_000_000_000, mint="Y"),  # ... and not
+        trade(5, 103, 0, q_after=905_000_000_000, mint="Y", buy=False, r_quote_after=0),  # ... a sale emptied it
+        trade(6, 104, 0, q_after=910_000_000_000, mint="Y"),  # ... and not recorded
     ]
     db = write_tape(tmp_path / "tape.db", rows, [launch("Y", 90, 9, mayhem=True)])
     t = from_tape(db, 0, 1000)
     sw = t.et == 1
-    assert list(t.mints[t.m[sw]]) == ["M", "M", "N", "Y", "Y"] and list(t.may[sw]) == [False] * 3 + [True] * 2
-    assert list(t.vs[sw]) == [30e9, 31.5e9, 45_000_000_123.0, 900e9, 905e9]
-    np.testing.assert_array_equal(t.rs[sw], [0.0, 1_500_000_007.0, 15_000_000_123.0, 4e9, np.nan])
+    assert list(t.mints[t.m[sw]]) == ["M", "M", "N", "Y", "Y", "Y"] and list(t.may[sw]) == [False] * 3 + [True] * 3
+    assert list(t.vs[sw]) == [30e9, 31.5e9, 45_000_000_123.0, 900e9, 905e9, 910e9]
+    np.testing.assert_array_equal(t.rs[sw], [0.0, 1_500_000_007.0, 15_000_000_123.0, 4e9, 0.0, np.nan])
     assert (t.sol[0], t.tok[0], t.fee[0], t.vt[0], t.rt[0]) == (5.0, 6.0, 7.0, 8.0, 9.0)
-    assert list(t.buy[sw]) == [True, False, True, True, True] and list(t.ts[sw]) == [100.0, 100.0, 101.0, 102.0, 103.0]
+    assert list(t.buy[sw]) == [True, False, True, True, False, True]
+    assert list(t.ts[sw]) == [100.0, 100.0, 101.0, 102.0, 103.0, 104.0]
     # a copy taken before the column: nothing recorded
     old = tmp_path / "old.db"
     shutil.copy(db, old)
@@ -112,7 +115,36 @@ def test_real_sol_recorded_else_from_virtual(tmp_path):
     con.execute("ALTER TABLE trades DROP COLUMN r_quote_after")
     con.commit()
     con.close()
-    np.testing.assert_array_equal(from_tape(old, 0, 1000).rs[sw], [0.0, 1.5e9, 15_000_000_123.0, np.nan, np.nan])
+    np.testing.assert_array_equal(
+        from_tape(old, 0, 1000).rs[sw], [0.0, 1.5e9, 15_000_000_123.0, np.nan, np.nan, np.nan]
+    )
+
+
+def test_a_coin_without_its_launch_is_mayhem_by_its_recorded_swaps(tmp_path):
+    """A coin whose launch is not on the tape (launched before the recorder ran, or in a gap of it) is mayhem for the
+    fallback too when one of its recorded swaps has vs - r_quote_after off 30 SOL by more than MAYHEM_TOL (0.001
+    SOL): its rows without the real SOL get NaN, not vs - 30 SOL, which on a mayhem curve is no real SOL at all (on 20
+    Nov it ran from -30 to +1,965 SOL on such rows). Recorded swaps within MAYHEM_TOL of 30 SOL, or none: a standard
+    coin. The copies see the same coins as mayhem (copies._coins), so a NaN real SOL only ever meets strict nets."""
+    tol = int(MAYHEM_TOL)
+    rows = [
+        trade(1, 100, 0, mint="Z", q_after=50_000_000_000, r_quote_after=3_000_000_000),  # 17 SOL off 30 SOL
+        trade(2, 101, 0, mint="Z", q_after=52_000_000_000),  # not recorded
+        trade(3, 100, 0, mint="S", q_after=40_000_000_000, r_quote_after=10_000_000_000 - tol),  # MAYHEM_TOL off
+        trade(4, 101, 0, mint="S", q_after=41_000_000_000),
+        trade(5, 100, 0, mint="T", q_after=40_000_000_000, r_quote_after=10_000_000_000 - tol - 1),  # a lamport more
+        trade(6, 101, 0, mint="T", q_after=41_000_000_000),
+        trade(7, 100, 0, mint="U", q_after=42_000_000_000),  # nothing recorded: no sign of its mode
+    ]
+    t = from_tape(write_tape(tmp_path / "tape.db", rows), 0, 1000)
+    sw = t.et == 1
+    assert list(t.mints[t.m[sw]]) == ["S", "S", "T", "T", "U", "Z", "Z"] and not t.may.any()  # no launch on the tape
+    want = [10e9 - tol, 11e9, 10e9 - tol - 1, np.nan, 12e9, 3e9, np.nan]
+    np.testing.assert_array_equal(t.rs[sw], want)
+    p = prep_curve(t)
+    may, _, _, mint = _coins(p)
+    assert {str(p.mints[mint[c]]): bool(may[c]) for c in range(len(may))} == {"S": False, "T": True, "U": False,
+                                                                           "Z": True}  # fmt: skip
 
 
 def test_launch_and_completion_rows(tmp_path):
@@ -186,7 +218,7 @@ def test_mayhem_from_any_row():
 
 
 def test_a_mayhem_coin_without_its_real_sol_is_left_out(tmp_path):
-    """A mayhem coin whose real SOL the tape did not record (rows written before 5 Dec) has its copies' nets null,
+    """A mayhem coin whose real SOL the tape did not record (NULL: rows written before 5 Dec) has its copies' nets null,
     strict and mixed alike (a mayhem coin's mixed nets are its strict ones): the choice rows leave them out, so the
     list and the paper never value them, and the paper's "no mixed net1" guard never meets one. The copies are still
     there, for the check to count apart. A mayhem coin whose real SOL is recorded is valued as from the vendor's
@@ -222,6 +254,38 @@ def test_a_mayhem_coin_without_its_real_sol_is_left_out(tmp_path):
     paper = paper_day(copies, [Listed("L", 1, 0.1), Listed("P", 1, 0.1)], {})
     assert paper["copies"] == 2
     assert paper["sol_all"] == pytest.approx(got[("X", 110, "C1")]["net1m"] + got[("X", 120, "C1")]["net1m"] - 0.112)
+
+
+def test_an_emptied_mayhem_curve_is_priced(tmp_path):
+    """A sale that empties a mayhem coin's curve leaves it no SOL. The recorder keeps that 0 (fix round 2), the reader
+    takes it as rs = 0, not as a real SOL it lacks, and a copy that sells at that state is priced as from the vendor's
+    files: its sale capped at 0 SOL, so each net is the whole stake and OKTech's fee lost. Not left out as unknown."""
+    c = Curve(end=None)
+    c.create("X", 100, may=True)
+    c.buy("X", 110, "L", 1e9)  # the leader; his copies sell at 157 (C1) and 158 (A1)
+    held = {"L": c.rows[-1][7]}
+    c.buy("X", 110, "O", 0.5e9)
+    held["O"] = c.rows[-1][7]
+    c.sell("X", 130, "O", held["O"])
+    c.sell("X", 130, "L", held["L"])  # every coin bought is sold back: the curve holds no SOL
+    c.create("Z", 5000)  # the data runs past every sale
+    c.buy("Z", 5000, "F", 0.1e9)
+    vendor = c.trades()
+    last = np.flatnonzero((vendor.mints[vendor.m] == "X") & (vendor.et == 1))[-1]
+    assert abs(vendor.rs[last]) < 1e-3  # what the float sums leave
+    vendor.rs[last] = 0.0  # the emptied curve, as the event says
+    db = tape_from_trades(tmp_path / "tape.db", vendor)
+    tt = prep_curve(from_tape(db, DAY0, NEED))
+    x = np.flatnonzero((tt.mints[tt.m] == "X") & (tt.et == 1))[-1]
+    assert tt.may[x] and tt.rs[x] == 0.0 and not np.isnan(tt.rs).any()
+    got = copy_rows(day_copies(tt, tx_index(tt), set(), None, day=DAY))
+    tv = prep_curve(vendor)
+    want = copy_rows(day_copies(tv, tx_index(tv), set(), None, day=DAY))
+    assert sorted(got) == sorted(want) == [("X", 110, "A1"), ("X", 110, "C1")]
+    for k, r in got.items():
+        assert r["may"] and r == want[k], k
+        for size, tag in ((0.2, "02"), (1.0, "1"), (2.0, "2")):  # sold for 0 SOL: profit -size - OKT
+            assert r[f"net{tag}"] == r[f"net{tag}m"] == pytest.approx(-size - OKT + PLACE * OKT, abs=1e-6), (k, tag)
 
 
 def test_a_sale_before_the_pools_first_trade_sells_at_its_opening_state(tmp_path):

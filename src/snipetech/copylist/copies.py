@@ -31,7 +31,7 @@ import numpy as np
 import pyarrow as pa
 
 from snipetech.copylist.curve import CF, TxIndex, prep_amm
-from snipetech.copylist.frame import STANDARD_SOL, AmmTrades, Trades
+from snipetech.copylist.frame import MAYHEM_TOL, STANDARD_SOL, AmmTrades, Trades
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +40,6 @@ PLACE = 0.0097  # the sale's place behind others: a share of size + profit
 SLOT_S = 0.2145  # seconds a slot
 LEADER_MIN = 0.95e9  # what a leader buy pays at least, SOL and fee, lamports
 RUN_MAX = 12  # transactions a run may take behind the leader
-MAYHEM_TOL = 1e6  # a swap further than this from STANDARD_SOL (vs - rs) marks a mayhem coin, lamports
 LANDINGS = ("A1", "C1")  # in the research's sort order
 NONE = np.iinfo(np.int64).max
 
@@ -291,9 +290,9 @@ def _coins(t: Trades):
     """Per coin: mayhem, its first complete row (NONE: none), its create's slot (-1: none), its mint code.
 
     Mayhem: any row of the coin carries `may` (the vendor flags its create row, the tape every row of the coin, so a
-    coin created on an earlier day is found too), or a swap's vs - rs is off STANDARD_SOL (the real SOL, the vendor's
-    or the one the recorder kept; where the tape did not record it, rs is vs - STANDARD_SOL or NaN, and only the flag
-    finds a mayhem coin, whose NaN rs makes its strict nets null).
+    coin created on an earlier day is found too), or a swap's vs - rs is off STANDARD_SOL by more than MAYHEM_TOL (the
+    real SOL, the vendor's or the one the recorder kept; where the tape did not record it, from_tape puts vs -
+    STANDARD_SOL or, on a coin these two tests make mayhem, NaN, whose strict nets come out null).
     """
     ncoin = int(t.cid.max()) + 1
     may = np.zeros(ncoin, bool)

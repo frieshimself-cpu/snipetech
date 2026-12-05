@@ -23,11 +23,12 @@ AMM_EVENTS = {"create": 0, "swap": 1, "liquidity": 2}
 ACTIONS = {"buy": 1, "sell": 2, "deposit": 3, "withdraw": 4}  # any other action: 0
 POOL_SLOTS = 6000  # a coin's PumpSwap rows read from its curve's complete to this many slots after it
 STANDARD_SOL = 30e9  # a standard curve's virtual SOL less its real SOL, lamports
+MAYHEM_TOL = 1e6  # a swap further than this from STANDARD_SOL (vs - rs) marks a mayhem coin, lamports
 CURVE_START = (STANDARD_SOL, 1.073e15, 0.0, 7.931e14)  # vs, vt, rs, rt of a new curve, as the vendor's create rows
 TAPE_CHUNK = 100_000  # tape rows fetched at a time: about 0.7 kB each as Python rows, 0.1 kB as columns
 TAPE_COLS = "mint, slot, pos, ev, sig, user, is_buy, quote, base, fee, q_after, b_after, r_base_after, ts"
 # the day's curve trades by the time index (as Store.trade_pieces: left to choose, the planner may walk another), with
-# the curve's real SOL ({real}: the column, or 0 in a copy taken before it)
+# the curve's real SOL ({real}: the column, NULL where it was not recorded; NULL in a copy taken before the column)
 CURVE_SQL = (
     f"SELECT {TAPE_COLS}, {{real}} FROM trades INDEXED BY trades_ts WHERE ts >= ? AND ts < ? AND venue = 'curve'"
 )
@@ -312,8 +313,8 @@ def _trade_cols(rows: list[tuple]) -> dict:
 
 
 def _curve_part(rows: list[tuple]) -> dict:
-    """A chunk of the tape's curve trades (CURVE_SQL) as swap rows; rq = the recorded real SOL (0: not recorded),
-    rs filled by from_tape once the coins' modes are known."""
+    """A chunk of the tape's curve trades (CURVE_SQL) as swap rows; rq = the recorded real SOL (NaN: not recorded, NULL
+    on the tape; 0 a curve a sale emptied), rs filled by from_tape once the coins' modes are known."""
     out = _trade_cols(rows)
     out["et"] = np.ones(len(rows), np.int8)
     out["rs"] = np.zeros(len(rows))
@@ -335,7 +336,8 @@ def _event_part(rows: list[tuple], et: int) -> dict:
         "sig": np.fromiter(map(_sig_id, sig), np.int64, n),
         "et": np.full(n, et, np.int8),
         "buy": np.zeros(n, bool),
-        **{k: np.zeros(n) for k in ("sol", "tok", "fee", "rq")},
+        **{k: np.zeros(n) for k in ("sol", "tok", "fee")},
+        "rq": np.full(n, np.nan),  # no trade: no real SOL recorded (its rs is the row's own)
         **{k: np.full(n, v) for k, v in zip(("vs", "vt", "rs", "rt"), (vs, vt, rs, rt))},
         "ts": np.array(ts, np.float64),
     }
@@ -356,16 +358,17 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     the trades table, as from_pumpfundata reads the vendor's files.
 
     Rows: the curve trades with t0 <= ts < t1 (sol = quote, tok = base, fee, vs / vt = q_after / b_after, rt =
-    r_base_after, rs = the curve's real SOL as the recorder kept it, r_quote_after, since 5 Dec 2026); the launches in
-    the window as create rows and the completions in it as complete rows, as the vendor's (no wallet, no amounts; a
-    create the standard starting curve, a complete every reserve 0). Where the real SOL was not recorded (0: a row
-    written before, or a copy taken before the column), rs = vs - 30 SOL on a standard coin, exact there, and NaN on
-    a mayhem coin, whose vs - rs runs from 0.01 to 2,000 SOL: its copies' strict nets come out null, and the list and
-    the paper leave them out (copylist.rule.choice_rows). A launch only for a coin with a curve trade in the window:
-    the tape's launches hold LaunchLab coins and curves quoted in another token too, whose trades are not here (a
-    pump.fun coin nobody traded gives a copy nothing either). `may`: the coin's launch was in mayhem mode, on every row
-    of the coin, its launch in the window or not (no launch on the tape: False, and its unrecorded rows read as a
-    standard coin's).
+    r_base_after, rs = the curve's real SOL as the recorder kept it, r_quote_after, since 5 Dec 2026, 0 included: a
+    curve a sale emptied holds no SOL); the launches in the window as create rows and the completions in it as complete
+    rows, as the vendor's (no wallet, no amounts; a create the standard starting curve, a complete every reserve 0).
+    Where the real SOL was not recorded (NULL: a row written before, or a copy taken before the column), rs = vs - 30
+    SOL on a standard coin, exact there, and NaN on a mayhem coin, whose vs - rs runs from 0.01 to 2,000 SOL: its
+    copies' strict nets come out null, and the list and the paper leave them out (copylist.rule.choice_rows). A coin is
+    mayhem for this when its launch was in mayhem mode or one of its recorded swaps is off STANDARD_SOL by more than
+    MAYHEM_TOL (a coin whose launch is not on the tape), as copies._coins finds it. A launch only for a coin with a
+    curve trade in the window: the tape's launches hold LaunchLab coins and curves quoted in another token too, whose
+    trades are not here (a pump.fun coin nobody traded gives a copy nothing either). `may`: the coin's launch was in
+    mayhem mode, on every row of the coin, its launch in the window or not (no launch on the tape: False).
 
     Order: by mint, slot, pos (the transaction's place in its block; creates and completes at 0, prep_curve ranks
     them first and last in their slot), transaction id, ev (the event's place in its transaction); `o` counts the rows
@@ -376,7 +379,7 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     """
     t0, t1 = int(t0), int(t1)
     with closing(_tape(db_path)) as con:
-        sql = CURVE_SQL.format(real="r_quote_after" if _has_real_sol(con) else "0")
+        sql = CURVE_SQL.format(real="r_quote_after" if _has_real_sol(con) else "NULL")
         cur, parts = con.execute(sql, (t0, t1)), []
         while rows := cur.fetchmany(TAPE_CHUNK):
             parts.append(_curve_part(rows))
@@ -391,9 +394,14 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     cat = {k: np.concatenate([p[k] for p in parts]) for k in keys}
     del parts
     swap, rq = cat["et"] == 1, cat.pop("rq")
-    guess = np.where(may[m], np.nan, cat["vs"] - STANDARD_SOL)  # the real SOL where it was not recorded
-    cat["rs"] = np.where(swap, np.where(rq > 0, rq, guess), cat["rs"])
-    del rq, guess
+    rec = swap & ~np.isnan(rq)  # the swaps whose real SOL the recorder kept, 0 included
+    off = np.zeros(len(rq), bool)
+    off[rec] = np.abs(cat["vs"][rec] - rq[rec] - STANDARD_SOL) > MAYHEM_TOL
+    mayhem = may.copy()
+    mayhem[m[off]] = True  # its launch says so, or a recorded swap does (a coin whose launch is not on the tape)
+    guess = np.where(mayhem[m], np.nan, cat["vs"] - STANDARD_SOL)  # the real SOL where it was not recorded
+    cat["rs"] = np.where(rec, rq, np.where(swap, guess, cat["rs"]))
+    del rq, rec, off, guess
     order = np.lexsort((cat["ev"], cat["sig"], cat["pos"], cat["s"], m))
     m = m[order]
     unpriced = int(np.isnan(cat["rs"]).sum())

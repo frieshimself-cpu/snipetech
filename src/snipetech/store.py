@@ -254,12 +254,13 @@ _ADDED_COLUMNS = (
     ("fills", "limit_mcap_sol", "REAL"),
     ("fills", "fill_mcap_sol", "REAL"),
     # the real SOL left on a pump.fun curve after a trade, in lamports (5 Dec 2026; Trade.r_quote_after: the event's
-    # real_sol_reserves, which on a mayhem curve is not q_after less 30 SOL). 0: not recorded (a row written before,
-    # another venue, a curve quoted in another token). Here and not in the CREATE TABLE, so that it is the table's last
-    # column in a new file as in one made before (the fee record's columns above come after the CREATE TABLE's), and
-    # no reader that builds a Trade from a row (`_TRADE_COLS`) moves. Written by `add_trades`; the copy list's tape
-    # reader alone reads it (copylist/frame.from_tape).
-    ("trades", "r_quote_after", "INTEGER NOT NULL DEFAULT 0"),
+    # real_sol_reserves, which on a mayhem curve is not q_after less 30 SOL). 0 is a curve a sale emptied; NULL: not
+    # recorded (a row written before, an event without the field, another venue, a curve quoted in another token), so
+    # nullable and no default. Here and not in the CREATE TABLE, so that it is the table's last column in a new file as
+    # in one made before (the fee record's columns above come after the CREATE TABLE's), and no reader that builds a
+    # Trade from a row (`_TRADE_COLS`) moves. Written by `add_trades`; the copy list's tape reader alone reads it
+    # (copylist/frame.from_tape).
+    ("trades", "r_quote_after", "INTEGER"),
 )
 # indexes on columns of _ADDED_COLUMNS: created after those are added
 _ADDED_INDEXES = ("CREATE INDEX IF NOT EXISTS pay_dests_applied ON pay_dests(applied, address, applied_since)",)

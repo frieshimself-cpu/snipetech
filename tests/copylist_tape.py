@@ -22,7 +22,7 @@ def sig_of(sig8: int) -> str:
 
 def trade(sig8, slot, pos, ev=0, *, mint="M", user="U", buy=True, quote=1_000_000, base=10_000, fee=12_500,
           q_after=31_000_000_000, b_after=10**15, r_base_after=7 * 10**14, ts=None, venue="curve",
-          r_quote_after=0) -> Trade:  # fmt: skip
+          r_quote_after=None) -> Trade:  # fmt: skip
     return Trade(sig=sig_of(sig8), ev=ev, slot=slot, pos=pos, ts=slot if ts is None else ts, mint=mint, venue=venue,
                  user=user, is_buy=buy, quote=quote, base=base, fee=fee, fee_bps=0, q_after=q_after, b_after=b_after,
                  r_base_after=r_base_after, r_quote_after=r_quote_after)  # fmt: skip
@@ -109,9 +109,9 @@ def vendor_twin(curve_paths, amm_paths) -> dict:
     """The vendor's rows as the recorder writes them, as columns. Curve: `_curve_twin`. PumpSwap: the swap rows of each
     coin's main pool (most rows, the smaller pool code on a tie, as copies._pool_sales picks it) in prep_amm's block
     order, quote = sol - fee on a buy and sol + fee on a sale, q_after / b_after = prep_amm's vsA / vtA, r_quote_after
-    0 (the recorder keeps none for PumpSwap), and a migration naming the pool, at its create row's slot, time and
-    transaction (the pool's first row when it has none). pos is the place of its transaction's first row (prep_amm's
-    order), ev the row's index among the rows of its signature (the tape's key is (sig, ev))."""
+    none (NaN, written NULL: the recorder keeps none for PumpSwap), and a migration naming the pool, at its create row's
+    slot, time and transaction (the pool's first row when it has none). pos is the place of its transaction's first row
+    (prep_amm's order), ev the row's index among the rows of its signature (the tape's key is (sig, ev))."""
     t = from_pumpfundata(curve_paths)
     curve, launches, done_rows = _curve_twin(t)
     done = completes(t)
@@ -142,7 +142,7 @@ def vendor_twin(curve_paths, amm_paths) -> dict:
         "q_after": a.vsA[keep],
         "b_after": a.vtA[keep],
         "r_base_after": np.zeros(len(keep)),
-        "r_quote_after": np.zeros(len(keep)),
+        "r_quote_after": np.full(len(keep), np.nan),
     }
     trades = {k: np.concatenate([curve[k], amm[k]]) for k in curve}
     trades["ev"] = _cumcount(trades["sig8"])
@@ -157,14 +157,16 @@ def vendor_twin(curve_paths, amm_paths) -> dict:
 
 
 def twin_objects(twin: dict) -> tuple[list, list, list, list]:
-    """vendor_twin's columns as the recorder's records (Trade, Launch, Completion, Migration)."""
+    """vendor_twin's columns as the recorder's records (Trade, Launch, Completion, Migration); a NaN real SOL is a trade
+    without one (None, written NULL)."""
     c = twin["trades"]
+    real = [None if np.isnan(x) else round(x) for x in c["r_quote_after"].tolist()]
     trades = [
         Trade(sig=sig_of(c["sig8"][i]), ev=int(c["ev"][i]), slot=int(c["slot"][i]), pos=int(c["pos"][i]),
               ts=round(c["ts"][i]), mint=str(c["mint"][i]), venue=str(c["venue"][i]), user=str(c["user"][i]),
               is_buy=bool(c["is_buy"][i]), quote=round(c["quote"][i]), base=round(c["base"][i]),
               fee=round(c["fee"][i]), fee_bps=0, q_after=round(c["q_after"][i]), b_after=round(c["b_after"][i]),
-              r_base_after=round(c["r_base_after"][i]), r_quote_after=round(c["r_quote_after"][i]))
+              r_base_after=round(c["r_base_after"][i]), r_quote_after=real[i])
         for i in range(len(c["sig8"]))
     ]  # fmt: skip
     launches = [launch(mint, slot, sig8, ts=ts, mayhem=may) for mint, slot, ts, sig8, may in twin["launches"]]
@@ -182,10 +184,10 @@ def tape_from_vendor(path, curve_paths, amm_paths, extra=()) -> Path:
 
 def tape_from_trades(path, t: Trades, unrecorded=()) -> Path:
     """A vendor-like curve table (a made-up market: tests/test_copylist_copies.Curve) written as a tape file
-    (`_curve_twin`); the coins in `unrecorded` as rows the recorder wrote before it kept the real SOL (r_quote_after
-    0)."""
+    (`_curve_twin`), the real SOL as the vendor's, 0 included; the coins in `unrecorded` as rows the recorder wrote
+    before it kept the real SOL (r_quote_after NULL)."""
     curve, launches, done = _curve_twin(t)
-    curve["r_quote_after"] = np.where(np.isin(curve["mint"], list(unrecorded)), 0.0, curve["r_quote_after"])
+    curve["r_quote_after"] = np.where(np.isin(curve["mint"], list(unrecorded)), np.nan, curve["r_quote_after"])
     curve["ev"] = _cumcount(curve["sig8"])
     trades, launches, done, _ = twin_objects({"trades": curve, "launches": launches, "completions": done})
     return write_tape(path, trades, launches, done)
