@@ -20,6 +20,50 @@ of a coin is kept the paper's way, and about +15 to +20 if our copy always lands
 wallets (09:30: +27.8). Most of it comes from five traders. The next section has the checked numbers; the tables
 further down keep the 09:30 ones.
 
+**Rebuilt by the repo's code at 18:20.** `snipetech copylist` rebuilt every day from the same trade files and papered
+the lists. With the research's settings it lands within 1 SOL a day of the research. With its own pricing, over the 18
+whole days, the 7-day list makes about +23 SOL a day at 1 SOL, its worst day about +10, no day down. 4 Dec holds only
+15 of its 24 hours in the bought files; the research counted it as a whole day, and the repo now refuses it. The next
+section has the numbers.
+
+## The repo's copy list (18:20)
+
+`snipetech copylist` (src/snipetech/copylist/; docs/architecture.md, "The daily copy list") built every day from 9 Nov
+to 4 Dec out of the same bought trade files and papered 16 Nov - 4 Dec: each coin once, 1 SOL a copy, a 0.01 bid,
+mixed pricing, the sale 10 s after the buy.
+
+**It reproduces the research.** With the research's settings (no penalty, completion races left in, the files' order)
+the 7-day +0.10 list makes +40.47 SOL a day over 301.7 copies a day; the research made +41.89 over 309.6. With the
+research's −0.056 on every copy: +23.58 against +24.55. The 0.97 a day between them is the companions: the repo knows a
+wallet's companions only from the 28 days before the day, the research knew them from the whole period, and the check
+of 10:20 put that at about 1 SOL a day. The listed wallets differ by 0 to 5 a day.
+
+**Its paper prices each completion race as a failed buy and puts −0.0503 on every other copy.** A race is a copy whose
+coin completes its curve within the 10 s with no trade between our place and the one that completes it; at the real
+place such a buy mostly fails (4 of 5 sampled) and costs the bid and a fee. −0.0503 is the checked penalty without the
+races; the research's −0.056 already holds them, so pricing the races with −0.056 would count them twice. Over the 19
+days this pricing makes +21.84 a day, against +23.58 with −0.056 on every copy.
+
+**Over the 18 whole days (16 Nov - 3 Dec), SOL a day at 1 SOL:**
+
+| List | Files' order | One wallet per trader | Worst day | Days down | Listed a day |
+|---|---|---|---|---|---|
+| The 7-day +0.10 list | +22.72 | +23.31 | +9.70 / +11.40 | 0 | 63 |
+| The 14-day +0.10 list | +23.10 | +23.08 | +6.39 / +8.35 | 0 | 88 |
+| The 7-day +0.05 list (the rule of 07:15) | +13.38 | +16.21 | −14.73 / −7.72 | 3 | 150 |
+
+- "One wallet per trader" keeps only each trader's listed wallet with the most copies in the window, as the starter
+  list below advises. The 7-day list makes about +0.073 a copy (one wallet per trader +0.077), about 310 copies a day.
+- Each day, the five traders who made the most (known only after the day) made 113 % of the 7-day list's money; the
+  other listed wallets lost together.
+- **4 Dec is a partial day.** The bought files hold its first 15 hours (the pull ended about 15:00). The research and
+  the first preview of this paper (autopilot, round 16:57) counted it as a day: its +5.95, from 128 copies against
+  about 310 on a whole day, was that preview's "worst day about +6". The repo refuses a day that misses more than an
+  hour of its trades; a shorter hole leaves out the copies it falls inside (from the leader's buy to our sale).
+- **What it changes:** nothing in the order of the next steps. On a server the copy list builds, lists and papers each
+  day by itself (hourly at :47, catching up the last five days); its first real check is `copylist check` on a
+  recorded day against the vendor's files.
+
 ## What the checks changed (10:20)
 
 **The 7-day list at 1 SOL and a 0.01 bid, mixed pricing: about +0.100 a copy over all its copies (09:30: +0.111) and

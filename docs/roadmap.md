@@ -6,6 +6,20 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 5 Dec, 18:20: the repo's daily copy list reproduces the research; about +23 SOL a day over the 18 whole days
+
+- **Built (`snipetech copylist`; docs/research/2026-12-05-copy-list-holdout.md, "The repo's copy list").** On a server
+  it builds each day's copies from the tape, lists the next day's wallets and papers the lists, hourly, by itself.
+  Rebuilt from the bought trade files, it lands within 1 SOL a day of the research (+23.58 against +24.55 at the
+  research's penalty; the gap is companions known only from the days before).
+- **Its paper, at 1 SOL and 0.01, each coin once, every completion race priced as a failed buy:** the 7-day +0.10 list
+  makes +22.7 SOL a day over the 18 whole days (one wallet per trader +23.3), worst day +9.7, no day down. The 14-day
+  list ties (+23.1). The rule of 07:15 makes +13.4, with 3 days down.
+- **4 Dec was a partial day** (15 of its 24 hours in the bought files): counted as a whole day, its +6 was the first
+  preview's worst day. The repo now refuses a day missing more than an hour of trades.
+- **Not proven:** paper only, never run. **Next:** unchanged (a server, the paper of the three lists on its own tape, a
+  0.2 SOL landing test at 0.01, a 1 SOL day only with the owner's yes).
+
 ## 5 Dec, 10:20: four independent checks lower the 7-day copy list to about +15 to +29 SOL a day; five traders carry it
 
 - **Checked (docs/research/2026-12-05-copy-list-holdout.md, "What the checks changed").** Four helpers re-ran part 5e
