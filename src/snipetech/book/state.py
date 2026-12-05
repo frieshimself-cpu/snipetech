@@ -98,7 +98,8 @@ def record_run(store: Store, plan, dry: bool, now: float, **extra: Any) -> dict[
 
 def last_run_line(store: Store, now: float | None = None) -> str:
     """What the book saw on its last run, in one line for /book status: halted and why, no wallet above the bar (and
-    the best one it has), or how many wallets it copies and what it did."""
+    the best one it has), or how many wallets it copies and what it did. A copylist run (its record holds `list_day`)
+    has no bar: the line names the copy list's traders and the list's day, or says there was no list to trade."""
     import time as _time
 
     rec = store.coverage(LAST_RUN_KEY) or {}
@@ -113,7 +114,13 @@ def last_run_line(store: Store, now: float | None = None) -> str:
     stale = int(rec.get("stale") or 0)
     wait = f"; {stale} qualified by the old lab wait for a re-qualify" if stale else ""
     ranked = rec.get("ranked")
-    if ranked == 0:
+    n = ranked if ranked is not None else "?"
+    copylist = "list_day" in rec
+    if copylist:
+        whom = f"{n} trader(s) from the copy list of {rec['list_day']}" if rec["list_day"] else "no copy list to trade"
+    else:
+        whom = f"{n} wallet(s) above the bar"
+    if ranked == 0 and not copylist:
         best = rec.get("best") or {}
         tail = (
             f" (best {str(best.get('wallet'))[:6]}… at {float(best['score']):g})"
@@ -135,7 +142,6 @@ def last_run_line(store: Store, now: float | None = None) -> str:
                                         "sniper)" if wrap > 0.0005 else ")"))  # fmt: skip
         armed = rec.get("armed")
         none = "none armed" if not armed else f"{armed} armed, {waiting} not"
-        return (f"last run {when}: {ranked if ranked is not None else '?'} wallet(s) above the bar, {none}: the wallet "
-                f"cannot pay {size}, so no sniper is made until it can ({did}){wait}")  # fmt: skip
-    return (f"last run {when}: {ranked if ranked is not None else '?'} wallet(s) above the bar, "
-            f"{'dry' if rec.get('dry') else 'live'}: {did}{wait}")  # fmt: skip
+        return (f"last run {when}: {whom}, {none}: the wallet cannot pay {size}, so no sniper is made until it can "
+                f"({did}){wait}")  # fmt: skip
+    return f"last run {when}: {whom}, {'dry' if rec.get('dry') else 'live'}: {did}{wait}"

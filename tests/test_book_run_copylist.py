@@ -18,8 +18,9 @@ from tests.test_book_run import L1, L2, NOW, FakeSvc, _env
 
 TODAY, YESTERDAY = date(2026, 11, 6), date(2026, 11, 5)  # NOW is 10:00 UTC on 6 Nov
 DAY_START = 1_793_923_200  # 00:00 UTC on 6 Nov
-A1, A2 = addr("copyrun-a1"), addr("copyrun-a2")
+A1, A2, A3 = addr("copyrun-a1"), addr("copyrun-a2"), addr("copyrun-a3")
 TWO = ((A1, 30, 0.30, "T1"), (A2, 25, 0.20, "T2"))  # two traders, a wallet each
+THREE = (*TWO, (A3, 20, 0.12, "T3"))
 SPEC_END = ":book:0.95:hold10-stop35"  # the list's floor (copylist_min_leader_sol) and the copy list's exit
 
 
@@ -154,6 +155,7 @@ def test_run_with_no_list_wants_nobody(tmp_path):
     "text, why",
     [
         pytest.param("not json", "JSONDecodeError", id="not-json"),
+        pytest.param("null", "no list of wallets", id="null"),
         pytest.param('{"day": "2026-11-06", "listed": "no"}', "no list of wallets", id="no-list-of-wallets"),
         pytest.param(
             '{"day": "2026-11-06", "listed": [{"copies": 3, "mean": 0.1, "trader": "T1"}]}',
@@ -363,27 +365,109 @@ def test_the_lists_wallets_are_checked_for_non_coin_trades(tmp_path, monkeypatch
         st.close()
 
 
+# -- a banned wallet takes its whole trader out ----------------------------------------------------------------------
+
+
+def _ban(st, wallet):
+    """`wallet` banned as `book drop` bans it: the candidate status verdict mode reads too (run._qualified)."""
+    st.upsert_candidate(wallet, "owner", {}, NOW - 3600)
+    st.set_candidate_status(wallet, "banned")
+
+
+def _stop_line(wallet, sid, why):
+    return f"[book] stop {wallet[:6]} copylist ({sid}) — {why}"
+
+
+@pytest.mark.parametrize("case", ["no-sniper", "flat", "holding"])
+def test_a_banned_wallet_takes_its_whole_trader_out(tmp_path, case):
+    """Trader T lists A and B, and A is banned: no sniper is made for A, and none for B in its stead. Their running
+    snipers are stopped while the wallet holds nothing, each line saying why (A is banned; B is a wallet of the trader
+    A is), and kept while it holds a coin (a stopped sniper strands its coin). Trader U, with no banned wallet, gets
+    its sniper as it would alone."""
+    a, b, c = addr("ban-a"), addr("ban-b"), addr("ban-c")
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, (a, 40, 0.30, "T"), (b, 30, 0.25, "T"), (c, 20, 0.20, "U"))
+    _ban(st, a)
+    snipers = [] if case == "no-sniper" else [_sniper(a, "sa"), _sniper(b, "sb")]
+    coin = [{"mint": "M", "amount": 3.0, "value_sol": 0.1}] if case == "holding" else []
+    svc = FakeSvc(st, snipers=snipers, held=coin)
+    try:
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{c}{SPEC_END}",)]
+        stops = [x for x in svc.calls if x[0] == "stop"]
+        if case != "flat":
+            assert stops == []
+            return
+        assert stops == [("stop", "sa"), ("stop", "sb")]
+        notes = _notes(tmp_path)
+        assert _stop_line(a, "sa", "this wallet is banned") in notes
+        assert _stop_line(b, "sb", f"{a[:6]}, a wallet of this trader, is banned") in notes
+    finally:
+        st.close()
+
+
+@pytest.mark.parametrize("link", ["trader-id", "shared-wallet"])
+def test_a_banned_wallet_takes_out_a_mate_linked_through_yesterdays_list(tmp_path, link):
+    """The banned wallet A is on yesterday's list only, and today's B is one trader with it through that list alone: by
+    the trader id they shared, or through a wallet M listed beside A yesterday and beside B today. Neither B nor M gets
+    a sniper, B's running sniper is stopped while the wallet holds nothing with a line naming A, and trader U gets its
+    sniper."""
+    a, b, c, m = addr("banx-a"), addr("banx-b"), addr("banx-c"), addr("banx-m")
+    st, cfg = _copylist(tmp_path)
+    if link == "trader-id":
+        _list(cfg, YESTERDAY, (a, 30, 0.25, "T"))
+        _list(cfg, TODAY, (b, 40, 0.20, "T"), (c, 20, 0.20, "U"))
+    else:
+        _list(cfg, YESTERDAY, (a, 30, 0.25, "T1"), (m, 20, 0.22, "T1"))
+        _list(cfg, TODAY, (m, 10, 0.21, "T7"), (b, 40, 0.20, "T7"), (c, 20, 0.20, "U"))
+    _ban(st, a)
+    svc = FakeSvc(st, snipers=[_sniper(b, "sb")])
+    try:
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{c}{SPEC_END}",)] and ("stop", "sb") in svc.calls
+        assert _stop_line(b, "sb", f"{a[:6]}, a wallet of this trader, is banned") in _notes(tmp_path)
+    finally:
+        st.close()
+
+
+def test_a_wallet_the_list_does_not_name_is_not_on_the_copy_list(tmp_path):
+    """The stop of a sniper whose wallet the copy list does not name says so, not that it dropped out of a ranking."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *TWO)
+    gone = addr("copyrun-gone")
+    svc = FakeSvc(st, snipers=[_sniper(gone, "sg")])
+    try:
+        _run(svc, cfg, [])
+        assert ("stop", "sg") in svc.calls and _stop_line(gone, "sg", "not on the copy list") in _notes(tmp_path)
+    finally:
+        st.close()
+
+
 # -- the exit: the copy list's, or no sniper ---------------------------------------------------------------------
+
+
+NOT_MADE = "[book] the copy list's snipers are not made: "  # the run's one line when its exit cannot go out
 
 
 def test_a_copylist_exit_that_cannot_be_sent_skips_the_create_and_sends_no_other(tmp_path, monkeypatch):
     """The copy list's exit gets the full config's last check, as a wallet's own exit does. When it cannot be sent
-    (here the safety bound on a stop-loss tightened to 30 %) its create is skipped, with a note once a day: lab, or any
-    other exit, is never sent in its place."""
+    (here the safety bound on a stop-loss tightened to 30 %) every create is skipped: lab, or any other exit, is never
+    sent in its place. It is the same exit for every create, so three skipped creates make one line, once a day, in
+    the run's one message."""
     from snipetech import oktech
 
     monkeypatch.setattr(oktech, "EXIT_MAX_STOP_LOSS", 0.30)
     st, cfg = _copylist(tmp_path)
-    _list(cfg, TODAY, *TWO)
-    svc = FakeSvc(st)
+    _list(cfg, TODAY, *THREE)
+    svc, sent = FakeSvc(st), []
     try:
-        _run(svc, cfg, [])
+        _run(svc, cfg, sent)
         assert not [c for c in svc.calls if c[0] in ("create", "start")]
-        _run(FakeSvc(st), cfg, [], now=NOW + 300)
+        _run(FakeSvc(st), cfg, sent, now=NOW + 300)
         notes = _notes(tmp_path)
-        for w in (A1, A2):
-            assert notes.count(f"[book] create {w[:6]} skipped: hold10-stop35 cannot be sent: ") == 1
-        assert "wider than -30%" in notes and "no other exit is sent in its place" in notes
+        assert notes.count(f"{NOT_MADE}hold10-stop35 cannot be sent: ") == 1 and notes.count("not made") == 1
+        assert "wider than -30%" in notes and "no other exit is sent in its place (3 skipped)" in notes
+        assert len(sent) == 1 and sent[0].count("not made") == 1 and "\n" not in sent[0]
     finally:
         st.close()
 
@@ -400,7 +484,7 @@ def test_the_copy_lists_arm_goes_out_with_the_copy_lists_exit_or_not_at_all(tmp_
     try:
         _run(svc, cfg, [])
         assert not _creates(svc)
-        assert f"[book] create {A1[:6]} skipped" in _notes(tmp_path)
+        assert f"{NOT_MADE}the copy list's arm and its exit hold10-stop35 go out together" in _notes(tmp_path)
     finally:
         st.close()
 
@@ -453,5 +537,23 @@ def test_a_once_a_day_line_is_told_once_the_run_message_is_taken(tmp_path):
         assert len(sent) == 1 and sent[0].count("failed") == 2  # told now, both in one message
         _run(Full(st), cfg, sent, now=NOW + 600)
         assert len(sent) == 1  # and once
+    finally:
+        st.close()
+
+
+def test_the_last_run_line_names_the_copy_list_not_a_bar(tmp_path):
+    """/book status says what the last run saw. In copylist mode no bar applies: the line names the copy list's
+    traders and the list's day, or that there was no list to trade."""
+    from snipetech.book.state import last_run_line
+
+    st, cfg = _copylist(tmp_path)
+    try:
+        _run(FakeSvc(st), cfg, [])
+        line = last_run_line(st, NOW)
+        assert "no copy list to trade" in line and "bar" not in line
+        _list(cfg, TODAY, *TWO)
+        _run(FakeSvc(st), cfg, [], now=NOW + 300)
+        line = last_run_line(st, NOW + 300)
+        assert "2 trader(s) from the copy list of 2026-11-06, live: create 2" in line and "bar" not in line
     finally:
         st.close()

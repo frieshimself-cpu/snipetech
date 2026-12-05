@@ -94,6 +94,15 @@ def test_latest_listing_broken_newest_gives_none(tmp_path):
     assert latest_listing(folder, date(2026, 12, 5)) is None
 
 
+def test_latest_listing_a_file_holding_null_gives_none(tmp_path):
+    """A file that exists is the newest list whatever it holds: one that is not a listing gives None, JSON null among
+    them, so nothing is traded and yesterday's good list is never read past it."""
+    folder = tmp_path / "copylist"
+    _write(folder, "2026-12-04", json.dumps(_listing("2026-12-04")))
+    _write(folder, "2026-12-05", "null")
+    assert latest_listing(folder, date(2026, 12, 5)) is None
+
+
 def test_trader_links():
     listed = [
         {"wallet": "a", "copies": 30, "mean": 0.2, "trader": "T1"},

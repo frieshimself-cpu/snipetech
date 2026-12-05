@@ -197,6 +197,24 @@ def test_copylist_lines_say_why_a_sniper_is_no_longer_wanted():
     assert "copy list" not in next(a for a in verdict.actions if a.sniper_id == "sa").reason
 
 
+def test_a_stop_says_why_in_the_copy_lists_words():
+    """The owner reads each stop. In copylist mode a sniper whose wallet the copy list does not name is "not on the
+    copy list"; a listed wallet the trader cap leaves out keeps "dropped out of the ranking"; a listed wallet the run
+    left out of the rows (a banned wallet, a wallet of its trader) says why (it is on the list), in its stop and in the
+    keep of one kept for a coin. Verdict mode's stop keeps its words."""
+    left_out = {A: "this wallet is banned", B: f"{A[:6]}, a wallet of this trader, is banned"}
+    over = {"listed": frozenset({W1, W2, W3, A, B}), "left_out": left_out}
+    snipers = [_sniper(X, "sx"), _sniper(W3, "s3"), _sniper(A, "sa"), _sniper(B, "sb")]
+    flat = plan_book(_inp(snipers=snipers, **over), _cfg(copylist_max_traders=2))
+    stops = {a.sniper_id: a.reason for a in flat.actions if a.kind == "stop"}
+    assert stops == {"sx": "not on the copy list", "s3": "dropped out of the ranking", "sa": left_out[A],
+                     "sb": left_out[B]}  # fmt: skip
+    held = plan_book(_inp(snipers=snipers, holdings=HELD, **over), _cfg(copylist_max_traders=2))
+    assert {a.sniper_id: a.reason.split(", but ")[0] for a in held.actions if a.kind == "keep"} == stops
+    verdict = plan_book(_inp(snipers=[_sniper(X, "sx", arm="control")], **over), BookConfig())
+    assert [a.reason for a in verdict.actions if a.sniper_id == "sx"] == ["dropped out of the ranking"]
+
+
 def test_a_stopped_sniper_of_the_other_source_is_replaced_never_started_while_flat():
     """After the owner switches [book] source, a stopped sniper that has made no buy is never started again on the
     other source's arm while the wallet holds nothing: it is replaced (stopped and deleted, as a retire does) and made

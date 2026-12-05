@@ -188,6 +188,12 @@ class BookInputs:
     # by the fees of the snipers on record (measure/ours.owner_coins), and these have no fee on record here (run.py, as
     # /stop's operator/commands._unrecorded). Each is kept like a holder: never stopped, never retired
     may_hold: set[str] = field(default_factory=set)
+    # copylist mode (run._copylist_inputs): the wallets the copy list traded names (None: not known, or verdict mode).
+    # A sniper no longer wanted whose wallet it does not name is NOT_LISTED, never "dropped out of the ranking"
+    listed: frozenset[str] | None = None
+    # copylist mode: wallets the run left out of the rows, each with why in the owner's words (a banned wallet takes
+    # its whole trader out: copylist.banned_traders); their snipers' stops, and keeps for a coin, say it
+    left_out: dict[str, str] = field(default_factory=dict)
 
 
 GUARD_KILL = "wallet-wide guard"  # the kill reason while the owner's guard holds (its own line says why)
@@ -353,6 +359,7 @@ def usable_arms(cfg: BookConfig) -> dict[str, float]:
 
 
 NO_COPYLIST_FILL = "no copy list fill is set"  # [book] copylist_fill_sol is not a positive number: no sniper is made
+NOT_LISTED = "not on the copy list"  # in copylist mode, the stop of a sniper whose wallet the list does not name
 
 
 def copylist_arms(cfg: BookConfig) -> dict[str, float]:
@@ -531,9 +538,11 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                     plan.actions.append(Action("stop", s["w6"], s["arm"], None, s["id"], plan.kill_reason))
         return plan
     dropped: dict[str, str] = {}  # wallet[:6] -> why its sniper is no longer wanted, when it is more than the ranking
-    # copylist mode: wallet[:6] -> the copy list's own reason its sniper is no longer wanted (the fill unset, its trader
-    # booked through another wallet now), in the stop and in the keep of one kept for a coin
-    listed_why: dict[str, str] = {}
+    # copylist mode: wallet[:6] -> the copy list's own reason its sniper is no longer wanted (left out by the run, the
+    # fill unset, its trader booked through another wallet now), in the stop and in the keep of one kept for a coin
+    listed_why: dict[str, str] = {w[:6]: why for w, why in inp.left_out.items()} if copylist else {}
+    # copylist mode: the wallets the list names; a sniper no longer wanted whose wallet is not among them is NOT_LISTED
+    named = {w[:6] for w in inp.listed} if copylist and inp.listed is not None else None
     kept_paused: set[str] = set()
     # wallets refused for a non-coin whose sniper is still active: ranked like any other, so no other wallet moves up
     # into a place that sniper still fills (a refusal must never add a sniper), and never booked
@@ -696,6 +705,7 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                     plan.actions.append(Action("start", wallet, s["arm"], None, s["id"], "ranked and idle"))
                 seen_w6.add(w6)
         else:
+            gone = NOT_LISTED if named is not None and w6 not in named else "dropped out of the ranking"
             if status == "stopping":
                 plan.actions.append(Action("keep", w6, s["arm"], None, s["id"], "already stopping"))
             elif is_active(status):
@@ -707,11 +717,11 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                             s["arm"],
                             None,
                             s["id"],
-                            f"{listed_why.get(w6, 'dropped out of the ranking')}, but {a_coin}: never stop a holder",
+                            f"{listed_why.get(w6, gone)}, but {a_coin}: never stop a holder",
                         )
                     )
                 else:
-                    why = listed_why.get(w6) or dropped.get(w6, "dropped out of the ranking")
+                    why = listed_why.get(w6) or dropped.get(w6, gone)
                     plan.actions.append(Action("stop", w6, s["arm"], None, s["id"], why))
     plans = {r["wallet"]: r.get("copy_plan") for r in bookable}
     for w6, (wallet, arm) in wanted.items():

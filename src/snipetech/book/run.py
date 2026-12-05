@@ -10,7 +10,7 @@ import contextlib
 import fcntl
 import time
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,7 +25,7 @@ from ..operator.snapshot import rpc_balances
 from ..operator.tools import NoteSink
 from ..positions import SPENT_STATUSES, curve_plain_need, is_active
 from ..qualify.non_coin import NON_COIN_REASON, non_coin_traders
-from .copylist import COPYLIST_ARM, COPYLIST_SOURCE, book_rows, latest_listing, trader_links
+from .copylist import COPYLIST_ARM, COPYLIST_SOURCE, banned_traders, book_rows, latest_listing, list_file, trader_links
 from .policy import (
     BOOK_NAME_RE,
     BUYING_STATUSES,
@@ -48,9 +48,14 @@ from .switch import book_live, book_stops, effective_min_score
 from .watch import watch_pass, watched_within
 
 
+def _banned(store) -> set[str]:
+    """The banned wallets (`book drop`; discovery's platform wallets, flagged bots and exchanges): never copied."""
+    return {r["wallet"] for r in store.candidates(status="banned", limit=1_000_000)}
+
+
 def _qualified(store) -> list[dict]:
     """Qualified verdicts of wallets that are not banned (a wallet banned after it qualified keeps its verdict)."""
-    banned = {r["wallet"] for r in store.candidates(status="banned", limit=1_000_000)}
+    banned = _banned(store)
     return [v for v in store.latest_verdicts("qualified") if v.get("wallet") not in banned]
 
 
@@ -342,6 +347,7 @@ def _line(a) -> str:
 
 
 UNSENT = "unsent"  # the source of _sent_exit's marker: that create is skipped, and no other exit is sent in its place
+NOT_MADE = "[book] the copy list's snipers are not made"  # the run's one line for the creates skipped for their exit
 
 
 def _sent_exit(a, cfg: Config) -> ExitChoice | None:
@@ -461,30 +467,45 @@ def _why(exc: BaseException) -> str:
 
 
 def _no_list_words(folder: Path, today: date) -> tuple[str, str] | None:
-    """Why a run found no list to trade, as the note's (sig, text): the newest file that cannot be read and why, or no
-    file for today or yesterday. None when the newest file reads well now (written since: the next run trades it)."""
+    """Why a run found no list to trade, as the note's (sig, text): the newest file that cannot be read and why (JSON
+    null holds no list of wallets), or no file for today or yesterday. None when the newest file reads well now
+    (written since: the next run trades it)."""
     for day in (today, today - timedelta(days=1)):
         sig = f"[book] the copy list of {day.isoformat()} cannot be read"
         try:
+            if not list_file(folder, day).exists():
+                continue
             listing = copylist_store.read_json(folder, "list", day)
         except Exception as exc:  # noqa: BLE001 - a file that does not parse, or cannot be opened
             return sig, f"{sig}: {_why(exc)}; no trader is wanted"
-        if listing is None:
-            continue
         if not isinstance(listing, dict) or not isinstance(listing.get("listed"), list):
             return sig, f"{sig}: it holds no list of wallets; no trader is wanted"
         return None
     return NO_LIST, f"{NO_LIST}: no trader is wanted"
 
 
-def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: bool
-                     ) -> tuple[list[dict], dict[str, list[str]], str | None]:  # fmt: skip
+@dataclass
+class ListRead:
+    """What a copylist run read from the copy list (`_copylist_inputs`): its rows and ties, its day (None: no list is
+    traded), the wallets it names and those left out of the rows with why (BookInputs.listed and .left_out)."""
+
+    rows: list[dict] = field(default_factory=list)
+    actors: dict[str, list[str]] = field(default_factory=dict)
+    day: str | None = None
+    listed: frozenset[str] = frozenset()
+    left_out: dict[str, str] = field(default_factory=dict)
+
+
+def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: bool, banned: set[str]) -> ListRead:
     """Copylist mode's wallets, ties and list day: the rows of today's copy list (the UTC date of `now`), else
     yesterday's (copylist.latest_listing: never an older day's, never past a newer file that cannot be read), and its
     traders' links as the only ties (no qualify record joins two of its traders). When today's list is traded,
     yesterday's file adds links, never rows (a trader whose list names another wallet overnight keeps one sniper); one
-    that cannot be read adds none and says nothing. No list, or one that cannot be read: no wallet is wanted, so the
-    plan stops the snipers that hold nothing, and a note says why once a day."""
+    that cannot be read adds none and says nothing. A banned wallet (`_banned`, as verdict mode reads it) takes its
+    whole trader out: it and every wallet one trader with it by those links leave the rows before a trader's wallet is
+    chosen (copylist.banned_traders), and their snipers stop as any the list no longer wants, never one that holds a
+    coin. No list, or one that cannot be read: no wallet is wanted, so the plan stops the snipers that hold nothing,
+    and a note says why once a day."""
     folder = copylist_store.root(cfg)
     today = datetime.fromtimestamp(now, UTC).date()
     try:
@@ -495,20 +516,25 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
         words = _no_list_words(folder, today)
         if words is not None:
             _note_daily(notes, notifier, *words, now, page)
-        return [], {}, None
+        return ListRead()
     day, listing = found
+    floor = cfg.book.copylist_min_leader_sol
     try:  # a broken file is never used in part
-        bookable, actors = book_rows(listing, cfg.book.copylist_min_leader_sol), trader_links(listing)
+        rows, actors = book_rows(listing, floor), trader_links(listing)
     except Exception as exc:  # noqa: BLE001
         sig = f"[book] the copy list of {day.isoformat()} cannot be read"
         _note_daily(notes, notifier, sig, f"{sig}: {_why(exc)}; no trader is wanted", now, page)
-        return [], {}, None
+        return ListRead()
     if day == today:  # exactly yesterday's file, never an older one; one that cannot be read leaves today's links
         with contextlib.suppress(Exception):
             older = copylist_store.read_json(folder, "list", today - timedelta(days=1))
             if isinstance(older, dict) and isinstance(older.get("listed"), list):
                 actors = trader_links(listing, older)
-    return bookable, actors, day.isoformat()
+    listed = [str(e["wallet"]) for e in listing["listed"]]
+    left_out = banned_traders(banned, listed, actors)
+    if left_out:  # chosen again without them: no other wallet of a banned wallet's trader stands in for it
+        rows = book_rows(listing, floor, left_out)
+    return ListRead(rows, actors, day.isoformat(), frozenset(listed), left_out)
 
 
 async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None = None, dry: bool | None = None,
@@ -607,11 +633,12 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     live_rows = {r["wallet"]: r for r in store.wallet_live()
                  if not (r["wallet"] in fresh and float(r.get("updated_at") or 0) < fresh[r["wallet"]])}  # fmt: skip
     copylist = b.source == COPYLIST_SOURCE
-    list_day: str | None = None
+    read = ListRead()  # copylist mode's reading of the copy list (verdict mode reads none)
     twins: dict[str, list[str]] = {}
     actors: dict[str, list[str]] | None
     if copylist:  # the daily copy list in place of the verdicts: its rows, and its traders as the only ties
-        bookable, actors, list_day = _copylist_inputs(cfg, now, notes, notifier, page=live_mode)
+        read = _copylist_inputs(cfg, now, notes, notifier, live_mode, _banned(store))
+        bookable, actors = read.rows, read.actors
     else:
         bookable = _bookable(store)
         try:  # which wallets buy together, and which are twins: one sniper an actor (policy.actor_members)
@@ -640,7 +667,8 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
                      guard=guard is None or guard.tripped or not guard.known,
                      stops=book_stops(cfg, paths),  # the owner's /risk values where set, else [book]'s
                      native_sol=native, wsol=wsol, restart=_restarts(store, snipers),
-                     may_hold=unrecorded if owners else set())  # fmt: skip
+                     may_hold=unrecorded if owners else set(),
+                     listed=read.listed if copylist else None, left_out=read.left_out)  # fmt: skip
     # holders=None: while the wallet holds a coin of ours every book sniper is kept. A measured fill can name the wrong
     # leader (a co-buying leader, a failed leader attempt, an older closed position in the same coin), and stopping the
     # sniper that really holds a coin strands it; each kept sniper can add at most max_buys_per_sniper buys.
@@ -729,7 +757,7 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
             "best": {"wallet": best_q.get("wallet"), "score": best_q.get("score")} if best_q else None,
             "stale": 0 if copylist else len(_qualified(store)) - len(qualified)}  # fmt: skip
     if copylist:  # the copy list's day the run traded; None without a list (no verdict is read: none is stale)
-        seen["list_day"] = list_day
+        seen["list_day"] = read.day
     counts: dict[str, int] = {}
     for a in plan.actions:
         counts[a.kind] = counts.get(a.kind, 0) + 1
@@ -790,6 +818,7 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     from .switch import book_mcaps
 
     caps = book_mcaps(OperatorPaths(Path(cfg.storage.db_path).resolve().parent))
+    unsent: list[str] = []  # why each create skipped for its exit was (only the copy list's arm and exit go unsent)
     for a in plan.actions:
         if a.kind == "create" and a.wallet and a.arm:
             if a.wallet in not_replaced:
@@ -798,8 +827,7 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
             arm, floor = b.bid_arms.get(a.arm) or {}, _floor(b, a)
             ex = _sent_exit(a, cfg)
             if ex is not None and ex.source == UNSENT:  # no sniper rather than one with another exit
-                sig = f"[book] create {a.wallet[:6]} skipped"
-                _note_daily(notes, notifier, sig, f"{sig}: {ex.reason}; no other exit is sent in its place", now, True)
+                unsent.append(ex.reason)
                 continue
             # lab goes by name, exactly the call the book always made; a wallet's own exit and the copy list's are sent
             # as exit_params, under their names
@@ -837,6 +865,9 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
                     f"[book] create {a.wallet[:6]} failed: {type(exc).__name__}: {str(exc)[:120]}",
                     now,
                 )
+    if unsent:  # the copy list's one exit (and arm) for every create: one line for the run, once a day
+        _note_daily(notes, notifier, NOT_MADE, f"{NOT_MADE}: {unsent[0]}; no other exit is sent in its place "
+                    f"({len(unsent)} skipped)", now, True)  # fmt: skip
     for sid, a in new_ids:
         try:
             await svc.oktech_task("start", sid)
