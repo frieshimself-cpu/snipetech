@@ -992,13 +992,20 @@ It trades nothing: it reads the tape (or bought trade files) and writes files.
 
 **The modules.**
 - `frame`: reads a day's trades as columns, from the tape (`from_tape`) or from the vendor's hourly files
-  (`from_pumpfundata`, `amm_from_pumpfundata`), and finds the buys that complete a curve.
-- `curve`: replays each coin's bonding curve and prices a sale on it (the strict and the mixed value).
+  (`from_pumpfundata`, `amm_from_pumpfundata`). `completes` gives the slot of each coin's first bonding-complete row.
+- `curve`: puts each coin's curve rows in block order (`prep_curve`, `chain_blocks`) and indexes their transactions
+  (`tx_index`). `prep_amm` does the same for each pool's PumpSwap rows, with the pool's state after each row and its
+  fee rate. It prices nothing.
 - `companions`: counts which wallets buy right behind which (the habit rule) and keeps each day's counts.
-- `copies`: turns a day's trades into one row per copy and landing (C1, A1), with the nets at 0.2, 1 and 2 SOL.
-- `traders`: joins wallets that buy the same coin in the same slot into one trader.
-- `rule`: chooses the list (7 or 14 days, the copy count and the mean it must beat) and drops launch copies.
-- `paper`: what a list would have made the next day, each coin once, a race counted as a failed buy.
+- `copies`: turns a day's trades into one row per copy and landing (C1, A1), with the nets at 0.2, 1 and 2 SOL. It
+  prices each sale: the strict reading (the research's `pass2x`), the mixed value, and the PumpSwap sale of a coin that
+  completes its curve before the sale (`amm_reprice`). Graduated and mayhem coins get the strict reading only.
+- `traders`: joins two wallets into one trader when they share at least 10 distinct (coin, slot) buys, and at least
+  half of the smaller wallet's. A trader is a group of wallets connected that way.
+- `rule`: chooses the list (7 or 14 days, the copy count and the mean it must beat). It values a launch copy at its
+  A1 row for the choice.
+- `paper`: what a list would have made the next day, each coin once, a race counted as a failed buy. It leaves launch
+  copies out.
 - `store`: the files under `<data>/copylist/`, written whole or not at all.
 - `check`: compares the copies built from the two sources for one day.
 
@@ -1015,7 +1022,8 @@ list).
 
 **The unit.** `snipetech-copylist` runs with its timer at 05:47 UTC every day: build yesterday from the tape, list
 today, paper yesterday. It is not at 00:20, as first written. A day's build needs the trades up to 01:00 the next day,
-and the labs read the tape's hourly copy, taken every 3 hours, so a copy past 01:00 exists by 05:33. A build whose
+and the labs read the tape's copy (`<stem>.ro.db`). `snipetech-snapshot.timer` fires every hour, and a copy is taken
+when the last one began 3 hours ago, so a copy past 01:00 exists by 05:33. A build whose
 source ends earlier names that hour and writes nothing. The unit holds a lab slot and a deploy waits for it
 (`ops.HOLD_UNITS`); `copylist` is also in `ops.HOLDS_DEPLOY`, so a build started by hand holds a deploy too. Its
 output is in the journal (`snipetech remote logs snipetech-copylist`).
