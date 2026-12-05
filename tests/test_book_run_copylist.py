@@ -365,29 +365,33 @@ def test_the_lists_wallets_are_checked_for_non_coin_trades(tmp_path, monkeypatch
         st.close()
 
 
-# -- a banned wallet takes its whole trader out ----------------------------------------------------------------------
+# -- the owner's drop takes its whole trader out; discovery's own bans do not -------------------------------------
 
 
-def _ban(st, wallet):
-    """`wallet` banned as `book drop` bans it: the candidate status verdict mode reads too (run._qualified)."""
-    st.upsert_candidate(wallet, "owner", {}, NOW - 3600)
-    st.set_candidate_status(wallet, "banned")
+def _drop(st, wallet):
+    """`wallet` dropped by the owner: the record `book drop` writes beside its ban, the one copylist mode reads."""
+    from snipetech.book.state import record_owner_drop
+
+    record_owner_drop(st, wallet, NOW - 3600)
 
 
 def _stop_line(wallet, sid, why):
     return f"[book] stop {wallet[:6]} copylist ({sid}) — {why}"
 
 
+MATE = ", a wallet of this trader, was dropped by the owner"  # after the dropped wallet's first six characters
+
+
 @pytest.mark.parametrize("case", ["no-sniper", "flat", "holding"])
-def test_a_banned_wallet_takes_its_whole_trader_out(tmp_path, case):
-    """Trader T lists A and B, and A is banned: no sniper is made for A, and none for B in its stead. Their running
-    snipers are stopped while the wallet holds nothing, each line saying why (A is banned; B is a wallet of the trader
-    A is), and kept while it holds a coin (a stopped sniper strands its coin). Trader U, with no banned wallet, gets
-    its sniper as it would alone."""
+def test_an_owner_dropped_wallet_takes_its_whole_trader_out(tmp_path, case):
+    """Trader T lists A and B, and the owner dropped A: no sniper is made for A, and none for B in its stead. Their
+    running snipers are stopped while the wallet holds nothing, each line saying why (A was dropped by the owner; B is
+    a wallet of A's trader), and kept while it holds a coin (a stopped sniper strands its coin). Trader U, with no
+    dropped wallet, gets its sniper as it would alone."""
     a, b, c = addr("ban-a"), addr("ban-b"), addr("ban-c")
     st, cfg = _copylist(tmp_path)
     _list(cfg, TODAY, (a, 40, 0.30, "T"), (b, 30, 0.25, "T"), (c, 20, 0.20, "U"))
-    _ban(st, a)
+    _drop(st, a)
     snipers = [] if case == "no-sniper" else [_sniper(a, "sa"), _sniper(b, "sb")]
     coin = [{"mint": "M", "amount": 3.0, "value_sol": 0.1}] if case == "holding" else []
     svc = FakeSvc(st, snipers=snipers, held=coin)
@@ -400,18 +404,18 @@ def test_a_banned_wallet_takes_its_whole_trader_out(tmp_path, case):
             return
         assert stops == [("stop", "sa"), ("stop", "sb")]
         notes = _notes(tmp_path)
-        assert _stop_line(a, "sa", "this wallet is banned") in notes
-        assert _stop_line(b, "sb", f"{a[:6]}, a wallet of this trader, is banned") in notes
+        assert _stop_line(a, "sa", "dropped by the owner") in notes
+        assert _stop_line(b, "sb", f"{a[:6]}{MATE}") in notes
     finally:
         st.close()
 
 
 @pytest.mark.parametrize("link", ["trader-id", "shared-wallet"])
-def test_a_banned_wallet_takes_out_a_mate_linked_through_yesterdays_list(tmp_path, link):
-    """The banned wallet A is on yesterday's list only, and today's B is one trader with it through that list alone: by
-    the trader id they shared, or through a wallet M listed beside A yesterday and beside B today. Neither B nor M gets
-    a sniper, B's running sniper is stopped while the wallet holds nothing with a line naming A, and trader U gets its
-    sniper."""
+def test_an_owner_drop_takes_out_a_mate_linked_through_yesterdays_list(tmp_path, link):
+    """The owner dropped A, which is on yesterday's list only, and today's B is one trader with it through that list
+    alone: by the trader id they shared, or through a wallet M listed beside A yesterday and beside B today. Neither B
+    nor M gets a sniper, B's running sniper is stopped while the wallet holds nothing with a line naming A, and trader
+    U gets its sniper."""
     a, b, c, m = addr("banx-a"), addr("banx-b"), addr("banx-c"), addr("banx-m")
     st, cfg = _copylist(tmp_path)
     if link == "trader-id":
@@ -420,12 +424,57 @@ def test_a_banned_wallet_takes_out_a_mate_linked_through_yesterdays_list(tmp_pat
     else:
         _list(cfg, YESTERDAY, (a, 30, 0.25, "T1"), (m, 20, 0.22, "T1"))
         _list(cfg, TODAY, (m, 10, 0.21, "T7"), (b, 40, 0.20, "T7"), (c, 20, 0.20, "U"))
-    _ban(st, a)
+    _drop(st, a)
     svc = FakeSvc(st, snipers=[_sniper(b, "sb")])
     try:
         _run(svc, cfg, [])
         assert _specs(svc) == [(f"{c}{SPEC_END}",)] and ("stop", "sb") in svc.calls
-        assert _stop_line(b, "sb", f"{a[:6]}, a wallet of this trader, is banned") in _notes(tmp_path)
+        assert _stop_line(b, "sb", f"{a[:6]}{MATE}") in _notes(tmp_path)
+    finally:
+        st.close()
+
+
+def test_a_wallet_only_discovery_banned_is_still_copied(tmp_path):
+    """Discovery bans wallets by itself (platform wallets, labelled ones, wallets a source flags as a bot or an
+    exchange), and the copy list's paper scored the list with them in it. In copylist mode only the owner's drops count:
+    a listed wallet banned by discovery alone gets its sniper as the list says, and so does its trader."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *TWO)
+    st.upsert_candidate(A1, "solanatracker", {"is_bot": True}, NOW - 3600, status="banned")  # as discovery bans it
+    svc = FakeSvc(st)
+    try:
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{A1}{SPEC_END}",), (f"{A2}{SPEC_END}",)]
+    finally:
+        st.close()
+
+
+def test_book_drop_writes_the_ban_and_the_owners_drop(tmp_path, capsys):
+    """`snipetech book drop <wallet>` bans the wallet as always (verdict mode reads that) and adds it to the owner's own
+    drops with the time, beside those already there: the record copylist mode reads. The next copylist run makes no
+    sniper for the dropped wallet nor for its trader's other wallet."""
+    import time
+
+    from snipetech import cli
+    from snipetech.book.state import OWNER_DROPS_KEY, owner_drops
+    from snipetech.store import Store
+
+    b = addr("drop-b")
+    st, cfg = _copylist(tmp_path)
+    st.close()
+    db = cfg.storage.db_path
+    for w in (A1, A2):
+        assert cli.main(["--db", db, "book", "drop", w]) == 0
+        assert w[:6] in capsys.readouterr().out
+    st = Store(db)
+    try:
+        assert {c["wallet"] for c in st.candidates(status="banned")} == {A1, A2}
+        assert owner_drops(st) == {A1, A2}
+        assert all(abs(ts - time.time()) < 600 for ts in st.coverage(OWNER_DROPS_KEY).values())
+        _list(cfg, TODAY, (A1, 40, 0.30, "T1"), (b, 30, 0.25, "T1"), (A3, 20, 0.12, "T3"))
+        svc = FakeSvc(st)
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{A3}{SPEC_END}",)]
     finally:
         st.close()
 

@@ -17,6 +17,22 @@ LAST_RUN_KEY = "book:last_run"
 COPYING_KEY = "book:copying"
 # The book reads OKTech every 5 minutes; a reading older than this says nothing about now.
 COPYING_MAX_AGE_SECS = 3600
+# The wallets the owner dropped with `snipetech book drop`, and when: {wallet: ts}. The drop also bans the wallet, which
+# verdict mode reads; a ban can be discovery's own too (platform and labelled wallets, flagged bots and exchanges), so
+# copylist mode reads this record alone (book/run._copylist_inputs: the copy list's paper scored the list with those).
+OWNER_DROPS_KEY = "book:owner_drops"
+
+
+def record_owner_drop(store: Store, wallet: str, now: float) -> dict[str, int]:
+    """Add `wallet` to the owner's drops (OWNER_DROPS_KEY), beside those already there."""
+    rec = {**(store.coverage(OWNER_DROPS_KEY) or {}), str(wallet): int(now)}
+    store.set_coverage(OWNER_DROPS_KEY, rec)
+    return rec
+
+
+def owner_drops(store: Store) -> set[str]:
+    """The wallets the owner dropped (OWNER_DROPS_KEY)."""
+    return set(store.coverage(OWNER_DROPS_KEY) or {})
 
 
 def record_copying(store: Store, w6: Iterable[str], now: float) -> dict[str, Any]:

@@ -191,8 +191,8 @@ class BookInputs:
     # copylist mode (run._copylist_inputs): the wallets the copy list traded names (None: not known, or verdict mode).
     # A sniper no longer wanted whose wallet it does not name is NOT_LISTED, never "dropped out of the ranking"
     listed: frozenset[str] | None = None
-    # copylist mode: wallets the run left out of the rows, each with why in the owner's words (a banned wallet takes
-    # its whole trader out: copylist.banned_traders); their snipers' stops, and keeps for a coin, say it
+    # copylist mode: wallets the run left out of the rows, each with why in the owner's words (the owner's drop takes
+    # its whole trader out: copylist.dropped_traders); their snipers' stops, and keeps for a coin, say it
     left_out: dict[str, str] = field(default_factory=dict)
 
 

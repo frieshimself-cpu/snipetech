@@ -4500,6 +4500,7 @@ def _main(args) -> int:
         if args.action == "drop":
             if not args.value:
                 raise SystemExit("book drop: give the wallet")
+            from .book.state import record_owner_drop
             from .store import Store
 
             wallet, now = args.value.strip(), int(time.time())
@@ -4508,7 +4509,8 @@ def _main(args) -> int:
             try:
                 if not any(c["wallet"] == wallet for c in store.candidates(limit=1_000_000)):
                     store.upsert_candidate(wallet, "owner", {}, now)  # listed if it never was
-                store.set_candidate_status(wallet, "banned")
+                store.set_candidate_status(wallet, "banned")  # verdict mode reads the ban
+                record_owner_drop(store, wallet, now)  # copylist mode reads only the owner's drops
             finally:
                 store.close()
             print(f"{wallet[:6]}…: dropped. The book never copies it again, whatever its verdict says; its sniper is "

@@ -200,9 +200,9 @@ def test_copylist_lines_say_why_a_sniper_is_no_longer_wanted():
 def test_a_stop_says_why_in_the_copy_lists_words():
     """The owner reads each stop. In copylist mode a sniper whose wallet the copy list does not name is "not on the
     copy list"; a listed wallet the trader cap leaves out keeps "dropped out of the ranking"; a listed wallet the run
-    left out of the rows (a banned wallet, a wallet of its trader) says why (it is on the list), in its stop and in the
-    keep of one kept for a coin. Verdict mode's stop keeps its words."""
-    left_out = {A: "this wallet is banned", B: f"{A[:6]}, a wallet of this trader, is banned"}
+    left out of the rows (one the owner dropped, a wallet of its trader) says why (it is on the list), in its stop and
+    in the keep of one kept for a coin. Verdict mode's stop keeps its words."""
+    left_out = {A: "dropped by the owner", B: f"{A[:6]}, a wallet of this trader, was dropped by the owner"}
     over = {"listed": frozenset({W1, W2, W3, A, B}), "left_out": left_out}
     snipers = [_sniper(X, "sx"), _sniper(W3, "s3"), _sniper(A, "sa"), _sniper(B, "sb")]
     flat = plan_book(_inp(snipers=snipers, **over), _cfg(copylist_max_traders=2))

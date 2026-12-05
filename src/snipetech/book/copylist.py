@@ -16,7 +16,7 @@ COPYLIST_SOURCE = "copylist"  # [book] source value that makes the book trade th
 COPYLIST_ARM = "copylist"  # the bid arm of the copy list's snipers; never handed out by verdict mode
 COPYLIST_EXIT_NAME = "hold10-stop35"  # the exit the copy list's paper scored: sell all after 10 s, stop at -35 %
 COPYLIST_EXIT_PARAMS: dict = {"max_hold_secs": 10.0, "stop_loss": 0.35, "copy_exit": False}
-BANNED_SELF = "this wallet is banned"  # why a banned wallet the list names gets no sniper (banned_traders)
+DROPPED_SELF = "dropped by the owner"  # why a wallet the owner dropped gets no sniper (dropped_traders)
 
 
 def list_file(folder: Path, day: date) -> Path:
@@ -50,7 +50,7 @@ def _listing_day(listing: dict) -> date:
 
 def book_rows(listing: dict, min_leader_sol: float, leave_out: Collection[str] = ()) -> list[dict]:
     """The book's rows from a listing: the best wallet of each trader (most copies, then the smallest address), best
-    score first, chosen among the wallets not in `leave_out` (banned_traders). Raises ValueError on an entry that
+    score first, chosen among the wallets not in `leave_out` (dropped_traders). Raises ValueError on an entry that
     cannot be read, a left-out one included: a broken file is never used in part."""
     day = _listing_day(listing)
     plan = {"min_leader_sol": min_leader_sol, "lab_version": day.year * 10000 + day.month * 100 + day.day,
@@ -105,16 +105,16 @@ def trader_links(*listings: dict) -> dict[str, list[str]]:
     return {w: [o for o in ws if o != w] for ws in groups.values() if len(ws) > 1 for w in ws}
 
 
-def banned_traders(banned: Collection[str], listed: Iterable[str], actors: dict[str, list[str]]) -> dict[str, str]:
-    """The wallets a banned wallet takes out of the book, each with why in the owner's words: the banned wallet, when
-    the list traded names it (`listed`) or it is tied to a wallet there (`actors`: trader_links of the lists read), and
-    every wallet one trader with it, so no other wallet of its trader stands in for it."""
+def dropped_traders(dropped: Collection[str], listed: Iterable[str], actors: dict[str, list[str]]) -> dict[str, str]:
+    """The wallets the owner's drops (book/state.owner_drops) take out of the book, each with why in the owner's words:
+    a dropped wallet, when the list traded names it (`listed`) or it is tied to a wallet there (`actors`: trader_links
+    of the lists read), and every wallet one trader with it, so no other wallet of its trader stands in for it."""
     out: dict[str, str] = {}
     for w in dict.fromkeys([*listed, *actors]):
-        if w in banned:
-            out[w] = BANNED_SELF
+        if w in dropped:
+            out[w] = DROPPED_SELF
             for m in actors.get(w, []):
-                out.setdefault(m, f"{w[:6]}, a wallet of this trader, is banned")
+                out.setdefault(m, f"{w[:6]}, a wallet of this trader, was dropped by the owner")
     return out
 
 

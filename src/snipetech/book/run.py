@@ -25,7 +25,7 @@ from ..operator.snapshot import rpc_balances
 from ..operator.tools import NoteSink
 from ..positions import SPENT_STATUSES, curve_plain_need, is_active
 from ..qualify.non_coin import NON_COIN_REASON, non_coin_traders
-from .copylist import COPYLIST_ARM, COPYLIST_SOURCE, banned_traders, book_rows, latest_listing, list_file, trader_links
+from .copylist import COPYLIST_ARM, COPYLIST_SOURCE, book_rows, dropped_traders, latest_listing, list_file, trader_links
 from .policy import (
     BOOK_NAME_RE,
     BUYING_STATUSES,
@@ -43,19 +43,14 @@ from .policy import (
     pause_applies,
     plan_book,
 )
-from .state import day_accounting, record_copying, record_run
+from .state import day_accounting, owner_drops, record_copying, record_run
 from .switch import book_live, book_stops, effective_min_score
 from .watch import watch_pass, watched_within
 
 
-def _banned(store) -> set[str]:
-    """The banned wallets (`book drop`; discovery's platform wallets, flagged bots and exchanges): never copied."""
-    return {r["wallet"] for r in store.candidates(status="banned", limit=1_000_000)}
-
-
 def _qualified(store) -> list[dict]:
     """Qualified verdicts of wallets that are not banned (a wallet banned after it qualified keeps its verdict)."""
-    banned = _banned(store)
+    banned = {r["wallet"] for r in store.candidates(status="banned", limit=1_000_000)}
     return [v for v in store.latest_verdicts("qualified") if v.get("wallet") not in banned]
 
 
@@ -496,16 +491,17 @@ class ListRead:
     left_out: dict[str, str] = field(default_factory=dict)
 
 
-def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: bool, banned: set[str]) -> ListRead:
+def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: bool, dropped: set[str]) -> ListRead:
     """Copylist mode's wallets, ties and list day: the rows of today's copy list (the UTC date of `now`), else
     yesterday's (copylist.latest_listing: never an older day's, never past a newer file that cannot be read), and its
     traders' links as the only ties (no qualify record joins two of its traders). When today's list is traded,
     yesterday's file adds links, never rows (a trader whose list names another wallet overnight keeps one sniper); one
-    that cannot be read adds none and says nothing. A banned wallet (`_banned`, as verdict mode reads it) takes its
-    whole trader out: it and every wallet one trader with it by those links leave the rows before a trader's wallet is
-    chosen (copylist.banned_traders), and their snipers stop as any the list no longer wants, never one that holds a
-    coin. No list, or one that cannot be read: no wallet is wanted, so the plan stops the snipers that hold nothing,
-    and a note says why once a day."""
+    that cannot be read adds none and says nothing. A wallet the owner dropped (`dropped`: state.owner_drops; a ban
+    discovery made alone does not count, the list's paper scored the list with those in it) takes its whole trader
+    out: it and every wallet one trader with it by those links leave the rows before a trader's wallet is chosen
+    (copylist.dropped_traders), and their snipers stop as any the list no longer wants, never one that holds a coin.
+    No list, or one that cannot be read: no wallet is wanted, so the plan stops the snipers that hold nothing, and a
+    note says why once a day."""
     folder = copylist_store.root(cfg)
     today = datetime.fromtimestamp(now, UTC).date()
     try:
@@ -531,8 +527,8 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
             if isinstance(older, dict) and isinstance(older.get("listed"), list):
                 actors = trader_links(listing, older)
     listed = [str(e["wallet"]) for e in listing["listed"]]
-    left_out = banned_traders(banned, listed, actors)
-    if left_out:  # chosen again without them: no other wallet of a banned wallet's trader stands in for it
+    left_out = dropped_traders(dropped, listed, actors)
+    if left_out:  # chosen again without them: no other wallet of a dropped wallet's trader stands in for it
         rows = book_rows(listing, floor, left_out)
     return ListRead(rows, actors, day.isoformat(), frozenset(listed), left_out)
 
@@ -637,7 +633,7 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     twins: dict[str, list[str]] = {}
     actors: dict[str, list[str]] | None
     if copylist:  # the daily copy list in place of the verdicts: its rows, and its traders as the only ties
-        read = _copylist_inputs(cfg, now, notes, notifier, live_mode, _banned(store))
+        read = _copylist_inputs(cfg, now, notes, notifier, live_mode, owner_drops(store))
         bookable, actors = read.rows, read.actors
     else:
         bookable = _bookable(store)
