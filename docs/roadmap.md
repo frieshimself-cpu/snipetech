@@ -6,17 +6,18 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 5 Dec, 06:00: copying Cupseyy with a 10 s sale pays on paper if our buy lands among his first five trades; not proven
+## 5 Dec, 06:00: copying Cupseyy with a 10 s sale pays on paper if no more than five trades land between his buy and ours; not proven
 
 - **Study CT, parts 3, 4 and 6 (docs/research/2026-12-05-cupseyy-copy-judged.md).** The rule: copy every buy of
   Cupseyy's of at least 0.95 SOL, once while held, and sell 10 s after our buy, at 1 SOL and OKTech's minimum bid.
-  - Judged on 13 days, landing 3rd behind his buy: +0.081 SOL a copy, 9 of 13 days up, about +2.0 SOL a day.
-  - Landing 1st or 2nd pays much more; five trades back it loses.
+  - Judged on 13 days, three trades behind his buy: +0.081 SOL a copy, 9 of 13 days up, about +2.0 SOL a day.
+  - One or two trades behind pays much more; five behind across blocks it loses.
 - **Not proven, for two reasons.**
-  - On the only days nobody used (9-12 Nov), landing 3rd was flat (−0.002 a copy, 2 of 4 days up).
-  - Nobody knows yet where a cheap bid lands behind him. At a 0.05 bid, landing 3rd makes +0.034.
+  - On the only days nobody used (9-12 Nov), three trades behind was flat (−0.002 a copy, 2 of 4 days up).
+  - Nobody knows yet where a cheap bid lands behind him. At a 0.05 bid, three trades behind makes +0.034.
 - **What else it showed.** His first buy of a coin carries the profit; his repeats lose. At 0.2 SOL it is +0.016 a
-  copy landing 3rd. Gake Side drops out on the judged days (+0.037 landing 3rd, negative without its best 5 coins).
+  copy three trades behind. Gake Side drops out on the judged days (+0.037 three behind, negative without its best 5
+  coins).
 - **Next.**
   1. Where a 0.003, 0.01 and 0.05 bid land behind Cupseyy, from public-node blocks (no SOL).
   2. Once a server is back, a 0.2 SOL live test behind him, inside the standing yes.

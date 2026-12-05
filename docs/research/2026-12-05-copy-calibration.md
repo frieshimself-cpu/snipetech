@@ -61,14 +61,16 @@ after the buy.
 
 | Reading | Result (SOL per SOL of size) |
 |---|---|
-| Paper, 1st behind the run | +0.022 |
-| Paper, 3rd behind the run | −0.014 |
-| Paper, 5th behind the run | −0.025 |
+| Paper, one trade between the run and our buy | +0.022 |
+| Paper, three trades between | −0.014 |
+| Paper, five trades between | −0.025 |
 | Paper, first in the next block | −0.036 |
 | What really happened | −0.025 |
 
 - **The paper would have said "no" too** for the wallets those copies followed: Cented, Yugi and the small tests.
-- **At the 3rd place the paper is 0.011 too kind;** 0.006 of that is the sale's place.
+- **Three trades behind, the paper is 0.011 too kind;** 0.006 of that is the sale's place. (This table first said
+  "1st", "3rd" and "5th behind the run": the engine's places count the trades between, so they are the 2nd, 4th
+  and 6th. Corrected 5 Dec 06:10. The table of our real places above counts the other way: 1st is right behind.)
 - **This reading does not work for the 3.5 SOL copies.** Our own real buy stays in the recorded curve, so it makes
   an earlier counterfactual place look better than it was.
 
