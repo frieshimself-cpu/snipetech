@@ -1175,7 +1175,7 @@ def test_a_buy_stored_under_the_low_bid_at_another_bid_is_moved_by_the_next_ordi
     svc, st, cfg = _svc(tmp_path)
     try:
         cfg.measure.min_arm_fills = 4
-        assert set(cfg.book.bid_arms) == {"control", "paid"}  # as every settings file loads them
+        assert set(cfg.book.bid_arms) == {"control", "paid", "copylist"}  # as every settings file loads them
         sigs = _copy_world(st, coins=4)
         metas = {b: _meta(b) for b, _ in sigs[:3]} | {sigs[3][0]: _meta(sigs[3][0], priority=5_000_000, tip=30_000_000)}
         run = lambda t: asyncio.run(run_measure(svc, cfg, t, since_ts=NOW - 7200, ensure_meta=_ensure(st, metas),

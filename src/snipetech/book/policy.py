@@ -22,6 +22,7 @@ from ..fees import sent_bid
 from ..oktech import validate_exit
 from ..positions import SPENT_STATUSES, WRAP_TOPUP, curve_buy_beside_topup, curve_plain_need, is_active
 from ..qualify.non_coin import reason as non_coin_reason
+from .copylist import COPYLIST_ARM
 
 # the book creates its snipers through list_copy_sniper with label "book" and tag "arm:<arm>", so OKTech shows
 # "snipetech copy book <wallet6> arm:<arm>"; measure.arm_for reads the same tag
@@ -306,7 +307,9 @@ def arm_retired(arm: dict) -> bool:
 
 def usable_arms(cfg: BookConfig) -> dict[str, float]:
     return {
-        name: f for name, arm in cfg.bid_arms.items() if not arm_retired(arm) and (f := fill_for(arm, cfg)) is not None
+        name: f
+        for name, arm in cfg.bid_arms.items()
+        if name != COPYLIST_ARM and not arm_retired(arm) and (f := fill_for(arm, cfg)) is not None
     }
 
 
@@ -415,6 +418,8 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
     plan = BookPlan()
     usable = usable_arms(cfg)
     for name, arm in cfg.bid_arms.items():
+        if name == COPYLIST_ARM:  # the copy list's own arm: not the verdict mode's to hand out or to note
+            continue
         if arm_retired(arm):
             plan.notes.append(f"{name} arm retired: never assigned (kept only so old fills keep their arm)")
         elif name not in usable:

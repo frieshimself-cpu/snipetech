@@ -488,6 +488,7 @@ class BookConfig:
         default_factory=lambda: {
             "control": {"priority": 0.001, "tip": 0.002},
             "paid": {"priority": 0.02, "tip": 0.02, "retired": True},
+            "copylist": {"priority": 0.001, "tip": 0.009},  # the copy list's own bid (book/copylist.py), never explored
         }
     )
     send_count: int = 1
@@ -507,6 +508,12 @@ class BookConfig:
     # switches either (config.NEVER_TUNABLE_KEYS). verified_exits: the families each of whose rules has sold a live coin.
     exit_mode: str = "fixed"
     verified_exits: list[str] = field(default_factory=lambda: ["lab", "hold60"])
+    # Where the book's wallets come from. "verdicts": the qualify stage's verdicts, as always. "copylist": the daily
+    # copy list (book/copylist.py), one wallet per trader, at the copy list's own bid and exit. Only the owner's.
+    source: str = "verdicts"
+    copylist_fill_sol: float = 0.2  # SOL of each buy of a copy-list sniper
+    copylist_min_leader_sol: float = 0.95  # copy only a listed wallet's buys of at least this size (SOL)
+    copylist_max_traders: int = 80  # most traders (one wallet each) the copy list runs at once
 
 
 @dataclass
@@ -679,6 +686,7 @@ OVERLAY_FORBIDDEN_WORDS = ("enabled", "wallet", "key", "token", "secret", "url",
 NEVER_TUNABLE_KEYS = frozenset({
     "book.max_buys_per_sniper", "book.retire_after_buys", "book.daily_risk_sol", "book.day_stop_sol",
     "book.equity_floor_sol", "book.max_wallets", "book.exit_mode", "book.verified_exits", "book.keep_curve_buys",
+    "book.source", "book.copylist_fill_sol", "book.copylist_min_leader_sol", "book.copylist_max_traders",
 })  # fmt: skip
 
 
@@ -689,6 +697,8 @@ def never_tunable(key: str) -> str | None:
     k = key.lower()
     if key in NEVER_TUNABLE_KEYS:
         return "an owner-only limit"
+    if k == "book.bid_arms.copylist.tip":
+        return "the copy list's bid is the one its paper scored"
     if k.startswith("book.bid_arms.") and k.endswith(".priority"):
         return "the buy priority fee is charged again on every exit"
     if k.startswith("fees.bounds"):

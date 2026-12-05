@@ -1202,10 +1202,12 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
         store.put_wallet_live(row)
     store.prune_wallet_live([row["wallet"] for row in live])
     landing = None
+    from ..book.copylist import COPYLIST_ARM
     from ..book.policy import arm_retired
 
-    # an arm the book hands out: not a mix of other bids, not a retired arm, not a name the settings do not hold
-    given = {name for name, arm in (cfg.book.bid_arms or {}).items() if not arm_retired(arm)}
+    # an arm the book hands out: not a mix of other bids, not a retired arm, not a name the settings do not hold, and
+    # not the copy list's arm (its 0.01 bid must never set the verdict lab's landing)
+    given = {name for name, arm in (cfg.book.bid_arms or {}).items() if not arm_retired(arm) and name != COPYLIST_ARM}
     best = max((a for a in arms if a["arm"] in given), key=lambda a: a["n"], default=None)
     if best and best["n"] >= m.min_arm_fills:
         behind = sorted(int(b["trades_behind"]) for b in bot_buys if (b.get("bid_arm") or "control") == best["arm"]

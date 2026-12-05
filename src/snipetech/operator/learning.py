@@ -503,7 +503,8 @@ def _idea_flags(idea: dict[str, Any]) -> str:
 
 def book_line(book: Any) -> str:
     """The book's current settings in one line, so a turn never asks the owner for what is already so."""
-    arms = book.bid_arms or {}
+    # the copy list's arm is its own source's (book/copylist.py), not one of the verdict book's bid arms
+    arms = {a: v for a, v in (book.bid_arms or {}).items() if a != "copylist"}
     live = [a for a, v in arms.items() if not (isinstance(v, dict) and v.get("retired"))]
     gone = [a for a, v in arms.items() if isinstance(v, dict) and v.get("retired")]
     per_wallet = str(getattr(book, "exit_mode", "fixed")) == "per_wallet"
