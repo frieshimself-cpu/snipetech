@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
@@ -39,6 +40,8 @@ AMM_SQL = (
     "WHERE mint = ? AND slot >= ? AND slot <= ? AND venue = 'amm' AND ts >= ? AND ts < ?"
 )
 FLOATS = ("sol", "tok", "fee", "vs", "vt", "rs", "rt", "ts")
+# the PumpFunData columns a file must have to be read (with a transaction id: signature, or the slim files' sig8)
+NEEDED = ("lamports_mint", "event_type", "token_mint", "slot_number", "timestamp", "action", "user_wallet")
 SHARED = ("mints", "wallets", "pools")  # code tables, not columns
 SOURCE = {  # trades column -> PumpFunData column
     "sol": "lamports_amount",
@@ -137,11 +140,29 @@ def _sig_id(sig: str) -> int:
     return int.from_bytes(bytes(Signature.from_string(sig))[:8], "big", signed=True)
 
 
+def _unreadable(path: Path, exc: Exception) -> ValueError:
+    words = str(exc).strip().splitlines()
+    return ValueError(f"{path} cannot be read as a Parquet file: {words[0] if words else type(exc).__name__}")
+
+
 def _load(path: Path, extra: tuple[str, ...] = ()) -> tuple[pa.Table, set[str]]:
-    names = set(pq.read_schema(path).names)
-    want = ["lamports_mint", "event_type", "token_mint", "slot_number", "action", "user_wallet", "is_mayhem_mode"]
-    want += ["sig8", "row", "signature", *extra, *SOURCE.values()]
-    return pq.read_table(path, columns=[c for c in want if c in names]), names
+    """The file's columns the reader reads, and the names of all its columns. A file that cannot be read, or that
+    lacks a column the reader needs (NEEDED, `extra`, and a transaction id: `signature`, or the slim files' `sig8`), is
+    a ValueError naming it (and the columns); the amounts, the reserves, the fee and is_mayhem_mode may be absent."""
+    try:
+        names = set(pq.read_schema(path).names)
+    except (OSError, pa.ArrowException) as exc:
+        raise _unreadable(path, exc) from exc
+    missing = [c for c in (*NEEDED, *extra) if c not in names]
+    if not names & {"signature", "sig8"}:
+        missing.append("signature")
+    if missing:
+        raise ValueError(f"{path} lacks a column the reader needs: {', '.join(missing)}")
+    want = [*NEEDED, "is_mayhem_mode", "sig8", "row", "signature", *extra, *SOURCE.values()]
+    try:
+        return pq.read_table(path, columns=[c for c in dict.fromkeys(want) if c in names]), names
+    except (OSError, pa.ArrowException) as exc:
+        raise _unreadable(path, exc) from exc
 
 
 def _rows(tbl: pa.Table, at: np.ndarray, names: set[str], events: dict[str, int]) -> dict:
@@ -172,15 +193,20 @@ def _rows(tbl: pa.Table, at: np.ndarray, names: set[str], events: dict[str, int]
 
 def _read_one(path: Path) -> dict:
     tbl, names = _load(path)
-    keep = _mask(pc.and_(pc.equal(tbl["lamports_mint"], WSOL), pc.is_in(tbl["event_type"], pa.array(list(EVENTS)))))
+    keep = pc.and_(pc.equal(tbl["lamports_mint"], WSOL), pc.is_in(tbl["event_type"], pa.array(list(EVENTS))))
+    keep = _mask(pc.and_(keep, pc.is_valid(tbl["token_mint"])))  # a row with no mint belongs to no coin
     return _rows(tbl.filter(pa.array(keep)), np.flatnonzero(keep), names, EVENTS)
 
 
 def from_pumpfundata(paths: list[Path]) -> Trades:
     """Read PumpFunData files (vendor or slim) into one table, sorted by mint, slot, row.
 
-    Keeps the rows paid in WSOL whose event is create, swap or bonding_complete, as the research loader does.
+    Keeps the rows paid in WSOL whose event is create, swap or bonding_complete, as the research loader does, and drops
+    a row that names no coin (a null token_mint), which the research left without a coin code. No file, or one that
+    cannot be read or lacks a column the reader needs, is a ValueError (naming the file).
     """
+    if not paths:
+        raise ValueError("no PumpFunData curve file to read")
     parts = [_read_one(Path(p)) for p in paths]
     mints, m = _merge(parts, "mint")
     wallets, w = _merge(parts, "wallet")
@@ -246,17 +272,26 @@ def amm_from_pumpfundata(paths: list[Path], completes: dict[str, int]) -> AmmTra
     )
 
 
-def _tape(db_path: Path) -> sqlite3.Connection:
-    """The tape file, opened read-only and immutable (the hourly copy: nothing writes it while it is read)."""
+@contextmanager
+def _tape(db_path: Path) -> Iterator[sqlite3.Connection]:
+    """The tape file, opened read-only and immutable (the hourly copy: nothing writes it while it is read), closed
+    after. SQLite's refusal of the file while it is open (not a database, no such table, no such index) is a
+    ValueError naming the file; a mistake in the reader's own use of SQLite (ProgrammingError) keeps its traceback."""
     path = Path(db_path)
     if not path.is_file():
         raise FileNotFoundError(f"no tape file {path}")
-    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as con:
+            yield con
+    except sqlite3.ProgrammingError:
+        raise  # the reader's own mistake, not the file's
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"{path} cannot be read as a tape file: {exc}") from exc
 
 
 def tape_end(db_path: Path) -> int | None:
     """The time of the tape file's last trade, by the time index; None when it holds no trade."""
-    with closing(_tape(db_path)) as con:
+    with _tape(db_path) as con:
         (end,) = con.execute("SELECT MAX(ts) FROM trades").fetchone()
     return None if end is None else int(end)
 
@@ -264,7 +299,7 @@ def tape_end(db_path: Path) -> int | None:
 def tape_coverage(db_path: Path, key: str) -> dict:
     """One coverage record of the tape file as the recorder wrote it (JSON: `tape`, the recorder's gap-free spans;
     `tape:amm_recent`, its PumpSwap runs; `prune`); {} when the file has none under that key."""
-    with closing(_tape(db_path)) as con:
+    with _tape(db_path) as con:
         row = con.execute("SELECT data FROM coverage WHERE key = ?", (key,)).fetchone()
     record = json.loads(row[0]) if row else None
     return record if isinstance(record, dict) else {}
@@ -384,7 +419,7 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     block whose stored order breaks the coin reserve, and its log line counts those blocks.
     """
     t0, t1 = int(t0), int(t1)
-    with closing(_tape(db_path)) as con:
+    with _tape(db_path) as con:
         sql = CURVE_SQL.format(real="r_quote_after" if _has_real_sol(con) else "NULL")
         cur, parts = con.execute(sql, (t0, t1)), []
         while rows := cur.fetchmany(TAPE_CHUNK):
@@ -455,7 +490,7 @@ def amm_from_tape(db_path: Path, completes: dict[str, int], t0: int, t1: int) ->
     reads nothing before a pool's first slot), as the vendor's is. Nothing to read: an empty table.
     """
     t0, t1, parts = int(t0), int(t1), []
-    with closing(_tape(db_path)) as con:
+    with _tape(db_path) as con:
         for mint, cs in sorted(completes.items()):
             rows = con.execute(AMM_SQL, (mint, int(cs), int(cs) + POOL_SLOTS, t0, t1)).fetchall()
             if rows:

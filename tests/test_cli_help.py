@@ -31,3 +31,17 @@ def test_help_prints(name):
     # a command's help line is also its own description, which argparse does not format: an escaped "%%" there
     # prints as two signs. Write "percent".
     assert "%%" not in text
+
+
+def _words(name: str) -> str:
+    return " ".join(PARSERS[name].format_help().split())  # argparse wraps lines: compare the words
+
+
+def test_the_two_copylist_commands_name_each_other():
+    """`snipetech copylist` is read-only research; `snipetech oktech copylist` creates OKTech copy snipers. Each help
+    names the other, so "run copylist" cannot reach the one that trades unawares."""
+    research, oktech = _words("snipetech copylist"), _words("snipetech oktech")
+    assert "read-only research" in research
+    assert "not `oktech copylist`, which creates OKTech copy snipers" in research
+    assert "copylist: OKTech copy snipers" in oktech
+    assert "not `snipetech copylist`, the read-only research" in oktech

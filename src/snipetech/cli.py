@@ -938,7 +938,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = cmd("oktech", "drive OKTech snipers from snipetech's verdicts: status | plan | push (key in $OKS_KEY)")
     sp.add_argument("action", choices=["status", "plan", "push", "replica", "probe", "strategy", "copylist", "copyaudit", "guard", "cycle", "holdings", "show", "start",
-                                       "stop", "delete", "docs"])  # fmt: skip
+                                       "stop", "delete", "docs"],
+                    help="copylist: OKTech copy snipers of the --copy wallets, a dry run until --create makes them "
+                         "(not `snipetech copylist`, the read-only research that builds the daily copy list)")  # fmt: skip
     sp.add_argument(
         "--allow-uncapped", action="store_true", help="guard: also start snipers without a buy cap (not recommended)"
     )
@@ -1584,7 +1586,8 @@ def build_parser() -> argparse.ArgumentParser:
                     "of them followed in the same block")  # fmt: skip
     sp = cmd(
         "copylist",
-        "the daily copy list (copylist/): build = a day's copies and companion counts from the bought hourly files "
+        "the daily copy list (copylist/), read-only research: it trades nothing and is not `oktech copylist`, which "
+        "creates OKTech copy snipers. build = a day's copies and companion counts from the bought hourly files "
         "or the tape (holds a lab slot); list = who is listed on a day by a rule, from the copies of the days before "
         "it; paper = each rule's list papered on the day's own copies, kept by file and by trader; check = a day's "
         "copies from both sources compared, nothing written (holds a lab slot); daily = the hourly unit's run: each "
@@ -3729,15 +3732,20 @@ def _copylist_list_day(rule_name: str, day, folder) -> tuple[dict, list[str]]:
         for i in np.argsort(-sums, kind="stable")[:5]:
             share = float(sums[i] / total) if total > 0 else None
             top.append({"trader": str(ids[i]), "net1_sol": float(sums[i]), "share": share})
-    out = {
+    out = {  # plain int, float and str only: the store writes no other value (the live copier reads this file)
         "day": day.isoformat(),
-        "rule": {"name": rule_name, "window": rule.window, "nmin": rule.nmin, "mmin": rule.mmin},
+        "rule": {"name": rule_name, "window": int(rule.window), "nmin": int(rule.nmin), "mmin": float(rule.mmin)},
         "window_days": window,
         "listed": [
-            {"wallet": x.wallet, "copies": x.copies, "mean": x.mean, "trader": traders.get(x.wallet, x.wallet)}
+            {
+                "wallet": str(x.wallet),
+                "copies": int(x.copies),
+                "mean": float(x.mean),
+                "trader": str(traders.get(x.wallet, x.wallet)),
+            }
             for x in listed
         ],
-        "net1_sol_total": total,
+        "net1_sol_total": float(total),
         "top_traders": top,
     }
     cs.write_json(folder, "list", day, out)

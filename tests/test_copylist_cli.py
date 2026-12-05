@@ -197,6 +197,33 @@ def test_a_missing_hour_of_the_day_leaves_its_copies_out(env, capsys):
     assert not env["root"].exists()
 
 
+def refused(cap, *words):
+    """The copylist command's refusal: main returned 2 (no traceback) and printed one line naming each of words."""
+    lines = cap.err.strip().splitlines()
+    assert len(lines) == 1 and all(w in lines[0] for w in words), cap.err
+
+
+def test_an_unreadable_vendor_file_is_named(env, capsys):
+    """A file the build cannot read is a one-line refusal naming it (exit 2, nothing written): a curve or PumpSwap file
+    lacking a column the reader needs (the column named too), a file that is not Parquet, a folder in a file's place."""
+    pfd = Path(env["pfd"])
+    first, amm = pfd / "pump_fun" / f"pump_fun_{DAY}_00.parquet", pfd / "pump_amm" / f"pump_amm_{DAY}_00.parquet"
+    whole, whole_amm = pq.read_table(first), pq.read_table(amm)
+    pq.write_table(whole.drop_columns(["user_wallet"]), first)
+    refused(run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], ok=2), str(first), "user_wallet")
+    pq.write_table(whole, first)
+    pq.write_table(whole_amm.drop_columns(["pool_address"]), amm)
+    refused(run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], ok=2), str(amm), "pool_address")
+    pq.write_table(whole_amm, amm)
+    junk = pfd / "pump_fun" / f"pump_fun_{DAY}_03.parquet"
+    junk.write_bytes(b"not a parquet file " * 50)
+    refused(run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], ok=2), str(junk))
+    junk.unlink()
+    junk.mkdir()
+    refused(run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], ok=2), str(junk))
+    assert not env["root"].exists()
+
+
 def test_build_uses_28_days_of_pairs(env, capsys):
     """The companions are the pairs of the 28 days before D: a day 30 back is left out, D - 28 and D - 1 are used."""
     day = date.fromisoformat(DAY)
@@ -266,7 +293,7 @@ def test_store_roundtrip(tmp_path):
     back = store.read_counts(root, d)
     assert back.leader.tolist() == ["A", "B"] and back.follower.tolist() == ["B", "C"] and back.n.tolist() == [7, 3]
     assert back.coin_leader.tolist() == ["A", "B"] and back.coins.tolist() == [9, 4]
-    store.write_json(root, "paper", d, {"x": 1, "day": d})
+    store.write_json(root, "paper", d, {"x": 1, "day": d.isoformat()})
     assert store.read_json(root, "paper", d) == {"x": 1, "day": "2026-11-20"}
     assert (root / "paper_2026-11-20.json").exists() and (root / "pairs_2026-11-20.parquet").exists()
     store.write_copies(root, date(2026, 11, 18), table)
@@ -275,6 +302,40 @@ def test_store_roundtrip(tmp_path):
     assert (
         store.root(type("C", (), {"storage": type("S", (), {"db_path": str(tmp_path / "data" / "x.db")})()})()) == root
     )
+
+
+def test_stored_json_is_plain(tmp_path):
+    """A list or paper file holds plain JSON: a value json cannot write (a numpy number, a date) fails the write and
+    leaves no file, never a number written as a string for the live copier to misread."""
+    root, d = tmp_path / "copylist", date(2026, 11, 20)
+    for bad in (np.int64(5), d):
+        with pytest.raises(TypeError):
+            store.write_json(root, "list", d, {"copies": bad})
+    assert store.read_json(root, "list", d) is None and list(root.iterdir()) == []
+
+
+def plain(obj) -> bool:
+    """obj is made of dicts, lists, str, int, float, bool and None only (no numpy values)."""
+    if isinstance(obj, dict):
+        return all(type(k) is str and plain(v) for k, v in obj.items())
+    if isinstance(obj, list):
+        return all(plain(v) for v in obj)
+    return obj is None or type(obj) in (str, int, float, bool)
+
+
+def test_the_list_file_reads_back(env, capsys, monkeypatch):
+    """`copylist list` on the fixture writes a file json.load reads back as the dict the command built, of plain
+    values (the counts int, the means float)."""
+    build(env, capsys)
+    written = []
+    real = store.write_json
+    monkeypatch.setattr(store, "write_json", lambda *a: (written.append(a[3]), real(*a))[1])
+    out = json.loads(run(env, capsys, "list", "--day", "2026-11-21", "--rule", "1:1:-1", "--json").out)
+    with open(env["root"] / "list_2026-11-21.json") as f:
+        back = json.load(f)
+    assert back == out == written[0] and plain(written[0]) and back["listed"]
+    assert all(type(x["copies"]) is int and type(x["mean"]) is float for x in back["listed"])
+    assert (type(back["rule"]["window"]), type(back["rule"]["nmin"]), type(back["rule"]["mmin"])) == (int, int, float)
 
 
 def test_store_write_is_atomic(tmp_path, monkeypatch):

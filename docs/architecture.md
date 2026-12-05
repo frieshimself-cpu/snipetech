@@ -989,10 +989,14 @@ Built by the third round (f2948e2 to fc4aa80, bb1d8d3, 5462ae5; `tests/test_buy_
 The server builds a list of wallets worth copying every day, from the whole market, and judges it the next day on
 paper. The design is `docs/superpowers/specs/2026-12-05-copy-list-design.md`; the code is `src/snipetech/copylist/`.
 It trades nothing: it reads the tape (or bought trade files) and writes files.
+`snipetech copylist` is this read-only research, not `snipetech oktech copylist`, which creates OKTech copy snipers;
+each command's help names the other.
 
 **The modules.**
 - `frame`: reads a day's trades as columns, from the tape (`from_tape`) or from the vendor's hourly files
   (`from_pumpfundata`, `amm_from_pumpfundata`). `completes` gives the slot of each coin's first bonding-complete row.
+  A file it cannot read is a one-line refusal naming it: a vendor file that is not Parquet or lacks a column it needs,
+  a tape file that is not a database or lacks a table or an index its queries name.
 - `curve`: puts each coin's curve rows in block order (`prep_curve`, `chain_blocks`) and indexes their transactions
   (`tx_index`). `prep_amm` does the same for each pool's PumpSwap rows, with the pool's state after each row and its
   fee rate. It prices nothing.
@@ -1006,7 +1010,8 @@ It trades nothing: it reads the tape (or bought trade files) and writes files.
   A1 row for the choice.
 - `paper`: what a list would have made the next day, each coin once, a race counted as a failed buy. It leaves launch
   copies out.
-- `store`: the files under `<data>/copylist/`, written whole or not at all.
+- `store`: the files under `<data>/copylist/`, written whole or not at all. The JSON files hold plain values only: a
+  value JSON cannot hold (a numpy number) fails the write, never a number written as a string.
 - `check`: compares the copies built from the two sources for one day.
 - `coverage`: where a day's source holds every trade. Curve holes come from the tape's coverage record `tape`, or the
   vendor's missing hour files; PumpSwap gaps from `tape:amm_recent`, or the vendor's PumpSwap hour files. It leaves
@@ -1048,9 +1053,10 @@ is in the journal (`snipetech remote logs snipetech-copylist`).
 - `copylist check --day <a day>` against that day's vendor files: the copies both hold whole match, and the nets
   agree.
 
-**Two deviations from the research.**
+**Three deviations from the research.**
 - PumpSwap rows without a pool are dropped: a null pool cannot be sold into.
 - Between pools of equal size, the smaller pool code wins.
+- Curve rows without a mint are dropped: they name no coin (the research's loader left them without a coin code).
 
 **The tape's limits, and how the reader meets them.**
 - The recorder keeps the curve's real SOL (`trades.r_quote_after`, from 5 Dec; NULL means not recorded, a recorded 0

@@ -114,6 +114,23 @@ def test_daily_builds_a_refused_day_once_a_copy_covers_it(env, capsys, monkeypat
     assert store.read_json(root, "paper", DAY) is not None
 
 
+def test_a_copy_sqlite_cannot_read_refuses_each_day_in_one_line(env, capsys, monkeypatch):
+    """An hourly copy SQLite cannot read (a copy cut short, say): each day is refused naming the file, in one line of
+    the run's text, and the run goes on to write today's list (exit 0, as for any refused day)."""
+    env["ro"].write_bytes(b"not a database " * 100)
+    clock(monkeypatch, date(2026, 11, 21))
+    out = daily(env, capsys, "--catchup-days", "2")
+    assert out["built"] == [] and [r["day"] for r in out["refused"]] == ["2026-11-19", "2026-11-20"]
+    assert all(str(env["ro"]) in r["reason"] and "not a database" in r["reason"] for r in out["refused"])
+    assert out["listed"] == "2026-11-21" and out["papered"] == []
+    clock(monkeypatch, date(2026, 11, 21))
+    assert cli.main(["--db", env["db"], "copylist", "daily", "--catchup-days", "1"]) == 0
+    text = capsys.readouterr().out.strip().splitlines()
+    assert [line for line in text if "refused:" in line] == [
+        f"  2026-11-20 refused: {env['ro']} cannot be read as a tape file: file is not a database"
+    ]
+
+
 def test_daily_catches_up_oldest_first(env, capsys, monkeypatch):
     """D - 1 and D both missing and both covered: built oldest first, so D's companions include D - 1's pairs."""
     tape(env["ro"], LATER, trade(2, 472150000, 0, mint="Later", ts=NEED + 86400))  # covers 21 Nov up to 22 Nov 01:00

@@ -790,6 +790,54 @@ def test_check_leaves_out_what_either_side_left_out(env, capsys):
     assert (c["rows_a"], c["rows_b"], c["matched"], c["only_a"], c["only_b"]) == (618, 618, 618, 0, 0)
 
 
+def test_a_tape_file_sqlite_cannot_read_is_named(env, capsys):
+    """A --db file SQLite cannot read as a tape is a one-line refusal naming it (exit 2, nothing written), in build and
+    in check: not a database, no trades table, no coverage table, an index a query names missing (the curve's
+    trades_ts, the PumpSwap side's trades_mint)."""
+    folder = env["root"].parent
+    junk = folder / "junk.db"
+    junk.write_bytes(b"not a database " * 100)
+    no_trades = folder / "no_trades.db"
+    with contextlib.closing(sqlite3.connect(no_trades)) as con:
+        con.execute("CREATE TABLE coverage (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER)")
+
+    def changed(name, sql):
+        path = folder / name
+        shutil.copy(env["ro"], path)
+        with contextlib.closing(sqlite3.connect(path)) as con:
+            con.execute(sql)
+            con.commit()
+        return path
+
+    cases = [
+        (junk, "not a database"),
+        (no_trades, "trades"),
+        (changed("no_coverage.db", "DROP TABLE coverage"), "coverage"),
+        (changed("no_ts_index.db", "DROP INDEX trades_ts"), "trades_ts"),
+        (changed("no_mint_index.db", "DROP INDEX trades_mint"), "trades_mint"),
+    ]
+    for path, words in cases:
+        for argv in (("build", "--source", "tape"), ("check", "--pfd-dir", env["pfd"])):
+            cap = run(env, capsys, *argv, "--day", "2026-11-20", "--db", str(path), ok=2)
+            lines = cap.err.strip().splitlines()
+            assert len(lines) == 1 and str(path) in lines[0] and words in lines[0], cap.err
+    assert not env["root"].exists()
+
+
+def test_only_sqlites_refusal_of_the_file_is_a_refusal(tmp_path):
+    """The tape opener turns SQLite's refusal of the file into a ValueError naming it; a mistake in the reader's own
+    SQL (ProgrammingError) and any other error keep their own type, and their traceback."""
+    from snipetech.copylist.frame import _tape
+
+    path = write_tape(tmp_path / "tape.db")
+    with pytest.raises(ValueError, match=f"{path}.*no such table: absent"), _tape(path) as con:
+        con.execute("SELECT * FROM absent")
+    with pytest.raises(sqlite3.ProgrammingError), _tape(path) as con:
+        con.execute("SELECT ?", ())
+    with pytest.raises(KeyError), _tape(path):
+        raise KeyError("a bug elsewhere")
+
+
 def _copies(rows) -> pa.Table:
     w, m, s, land, n, g, y = zip(*rows)
     return pa.table(

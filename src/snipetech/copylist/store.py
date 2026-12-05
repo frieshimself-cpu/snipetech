@@ -68,12 +68,14 @@ def read_counts(folder: Path, day: date) -> DayCounts | None:
 
 
 def write_json(folder: Path, kind: str, day: date, obj: dict) -> None:
+    """The day's list or paper file, plain JSON written whole: a value json cannot write (a numpy number, a date) fails
+    the write (TypeError) and leaves no file, where it was once written as a string the live copier could misread."""
     if kind not in JSON_KINDS:
         raise ValueError(f"kind is one of {JSON_KINDS}, not {kind!r}")
 
     def dump(tmp: Path) -> None:
         with open(tmp, "w") as f:
-            json.dump(obj, f, indent=1, default=str)
+            json.dump(obj, f, indent=1)
 
     _atomic(_path(folder, kind, day, "json"), dump)
 

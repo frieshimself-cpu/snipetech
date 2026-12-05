@@ -1,9 +1,11 @@
+from dataclasses import fields
 from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+import pytest
 from solders.keypair import Keypair
 
 from snipetech.copylist.frame import WSOL, AmmTrades, Trades, amm_from_pumpfundata, completes, from_pumpfundata
@@ -98,6 +100,51 @@ def test_vendor_file_gets_slim_ids(tmp_path):
     assert list(t.may) == [False, True]
     assert list(t.tok) == [10.0, 0.0] and list(t.sol) == [20.0, 0.0]
     assert list(t.wallets[t.w]) == ["W1", ""]
+
+
+def test_a_null_mint_row_is_dropped(tmp_path):
+    """A vendor row with no token_mint belongs to no coin: the file reads as the same file without it (it once took the
+    first coin's code and joined that coin's chain)."""
+    sigs = [str(Keypair().sign_message(bytes([i]))) for i in range(3)]
+    cols = {
+        "lamports_mint": [WSOL] * 3,
+        "event_type": ["swap"] * 3,
+        "token_mint": ["MintA", None, "MintB"],
+        "slot_number": [5, 5, 6],
+        "timestamp": [1.0, 1.0, 2.0],
+        "action": ["buy", "buy", "sell"],
+        "token_amount": [10, 11, 12],
+        "lamports_amount": [20, 21, 22],
+        "user_wallet": ["W1", "W2", "W3"],
+        "is_mayhem_mode": [False] * 3,
+        "signature": sigs,
+    }
+    with_null, without = tmp_path / "with.parquet", tmp_path / "without.parquet"
+    pq.write_table(pa.table(cols), with_null)
+    pq.write_table(pa.table({k: [v[0], v[2]] for k, v in cols.items()}), without)
+    a, b = from_pumpfundata([with_null]), from_pumpfundata([without])
+    assert len(a) == len(b) == 2
+    for f in fields(Trades):
+        if f.name not in ("o", "cid"):
+            assert getattr(a, f.name).tolist() == getattr(b, f.name).tolist(), f.name
+    assert list(np.argsort(a.o)) == list(np.argsort(b.o))  # o is the place in the file: the same order
+
+
+def test_nothing_to_read_or_a_needed_column_missing_is_refused(tmp_path):
+    """No file to read, or a file lacking a column the reader needs (a transaction id: signature, or the slim files'
+    sig8), is a ValueError that says so and names the file."""
+    with pytest.raises(ValueError, match="no PumpFunData curve file"):
+        from_pumpfundata([])
+    with pytest.raises(ValueError, match="no PumpSwap file"):
+        amm_from_pumpfundata([], {})
+    cols = {"lamports_mint": [WSOL], "event_type": ["swap"], "token_mint": ["MintA"], "slot_number": [5],
+            "timestamp": [1.0], "action": ["buy"], "user_wallet": ["W1"]}  # fmt: skip
+    p = tmp_path / "no_id.parquet"
+    pq.write_table(pa.table(cols), p)
+    with pytest.raises(ValueError, match=f"{p}.*signature"):
+        from_pumpfundata([p])
+    pq.write_table(pa.table({**cols, "sig8": [7], "row": [0]}), p)  # a slim file: its own ids
+    assert list(from_pumpfundata([p]).sig) == [7]
 
 
 def test_completes_is_each_coins_first_complete_slot():

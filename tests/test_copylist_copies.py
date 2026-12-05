@@ -9,7 +9,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 
-from snipetech.copylist.copies import day_copies
+from snipetech.copylist.copies import _once_while_held, day_copies
 from snipetech.copylist.curve import prep_curve, tx_index
 from snipetech.copylist.frame import AmmTrades, Trades, amm_from_pumpfundata, completes, from_pumpfundata
 
@@ -263,6 +263,40 @@ def test_once_while_held():
     assert [got[("A", s, "C1")]["our"] for s in (110, 158)] == [110, 158]
     assert [got[("A", s, "A1")]["our"] for s in (110, 158)] == [111, 159]  # A1 of the buy at 157 would be at 158
     assert got[("A", 158, "C1")]["nbuy"] == 2 and got[("A", 120, "C1")]["wallet"] == "M"
+
+
+def _held_loop(w, c, land, our, hold) -> np.ndarray:
+    """The research's rule, a row at a time (ct5_market.py, ct5_place_size.py): on rows sorted by leader, coin,
+    landing and our slot, a group's first row is kept, then each row more than `hold` slots after the last kept one."""
+    keep = np.zeros(len(our), bool)
+    prev, until = None, -1
+    for i in range(len(our)):
+        g = (w[i], c[i], land[i])
+        if g != prev:
+            prev, until = g, -1
+        if our[i] > until:
+            keep[i] = True
+            until = our[i] + hold
+    return keep
+
+
+def test_once_while_held_is_the_research_loop():
+    """`_once_while_held`, the vectorized rule, keeps exactly the rows the research's loop keeps: 400 seeded cases of
+    up to 40 rows, few leaders, coins and landings (so groups repeat), slots that repeat, holds of 0 to 59 slots."""
+    rng = np.random.default_rng(20261205)
+    kept = dropped = 0
+    for case in range(400):
+        n = int(rng.integers(0, 41))
+        w, c, land = rng.integers(0, 3, n), rng.integers(0, 3, n), rng.integers(0, 2, n)
+        our = 471_950_000 + rng.integers(0, int(rng.integers(1, 200)), n)
+        srt = np.lexsort((rng.permutation(n), our, land, c, w))  # a tie in our slot: the leader's transaction order
+        w, c, land, our = w[srt], c[srt], land[srt], our[srt]
+        hold = int(rng.integers(0, 60))
+        opens = np.r_[True, (w[1:] != w[:-1]) | (c[1:] != c[:-1]) | (land[1:] != land[:-1])][:n]
+        want = _held_loop(w, c, land, our, hold)
+        assert _once_while_held(opens, our, hold).tolist() == want.tolist(), (case, n, hold)
+        kept, dropped = kept + int(want.sum()), dropped + int((~want).sum())
+    assert kept > 1000 and dropped > 1000  # both ways tested, many times
 
 
 def test_leader_floor():
