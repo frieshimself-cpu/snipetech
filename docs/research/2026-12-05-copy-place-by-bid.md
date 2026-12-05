@@ -4,21 +4,33 @@ Parts 3, 4 and 6 (docs/research/2026-12-05-cupseyy-copy-judged.md) found that co
 pays on paper when few trades land between his buy and ours. Part 2 asks the question that decides it: where does a
 real bid land behind him, and what does a copy make there? It was done in the session itself, from the public node.
 
-## The answer: thin at OKTech's bid, and a loss on the days nobody used
+**Corrected the same morning.** The first version (pushed at 06:25) said the copy "loses on 9-12 Nov in every
+reading". That came from the 15 sampled buys of those days, whose coins did worse than the days' average. With that
+luck taken out (section "The sample's luck taken out"), the copy is flat on 9-12 Nov, not a loss. On the judged days
+it makes about +0.09 a 1 SOL copy, not +0.06.
 
-**What a 1 SOL copy makes at OKTech's minimum bid (0.003 SOL).**
-- My best estimate is +0.057 SOL a copy on the 13 judged days. At about 25 copies a day, that is about +1.4 SOL a day.
-- It depends on how the fee auction treats us. The four readings below give between −0.056 and +0.118.
-- On the 4 days nobody used to pick the rule (9-12 Nov), it loses in every reading: −0.07 to −0.11 a copy. The
-  estimate is −0.09.
+## The answer: a cheap bid lands about where the paper assumed, so the paper's verdict stands
 
-**So it is not a rule to run at 1 SOL.** It fails the brief's bar: positive at the place the bid really gets, on days
-that chose nothing. The judged profit comes from 26 Nov - 4 Dec. Those days came after the system chose Cupseyy, but
-inside the period where run 9 found the lead.
+**Where OKTech's minimum bid (0.003 SOL) lands.**
+- A median 2 to 3 trades land between his buy and ours, inside his block.
+- The tail is long: about 1 in 5 of his buys have 6 or more.
+- On average that costs about as much as the paper's "three trades between".
 
-**His first buy of a coin carries all of it.** At OKTech's bid on the judged days:
-- his first buys: −0.010 to +0.218 a copy, depending on the reading (38 buys);
-- his later buys of the same coin: −0.17 to −0.20 in every reading (13 buys).
+**What a 1 SOL copy with a 10 s sale makes there, over all his copied buys:**
+- About +0.09 SOL a copy on the 13 judged days, about +2.2 SOL a day. It ranges from −0.05 to +0.15, depending on how
+  the fee auction treats us.
+- Nearly all of it is on 26 Nov - 4 Dec: +0.14 a copy. Those days came after the system chose Cupseyy, and run 9 found
+  the lead on data that includes them.
+- On 9-12 Nov, the only days nobody used, it is flat: +0.002 a copy, 90 % interval [−0.04, +0.04]. By reading it is
+  between −0.03 and +0.02.
+
+**So it is still not proven, and not a rule to run at 1 SOL without a live test.** The only days that chose nothing
+say zero.
+
+**His first buy of a coin is better; his repeats lose.** At OKTech's minimum bid:
+- First buys: +0.045 a copy on 9-12 Nov (91 copies; 90 % [−0.02, +0.10]; 0.00 to +0.08 by reading). On the judged
+  days: +0.17.
+- Repeats: −0.053 on 9-12 Nov (35 copies; 90 % [−0.10, −0.02]). On the judged days: −0.01.
 
 OKTech copies every buy above its floor. Only our own buyer (docs/own-buyer.md) could copy first buys alone.
 
@@ -56,13 +68,14 @@ Every transaction of the coin was read with its bid (priority fee plus tips), it
 So the fills support the model at the bid's place or one buy further back, with the copy in the leader's block about
 4 times in 5.
 
-## Behind Cupseyy
+## Behind Cupseyy: the 103 sampled buys as they are
 
 **Where the minimum bid lands.** Inside his block, at 0.003, a median 2 to 3 trades land between his buy and ours. The
 tail is long: about 1 in 5 of his buys had 6 or more trades between at that bid.
 
-**What a 1 SOL copy makes, by reading.** The first four columns are the judged days (51 of the 103 sampled buys). Any
-bid above OKTech's minimum is counted as a cost.
+**What a 1 SOL copy makes on the sampled buys, by reading.** The first four columns are the judged days (51 of the 103
+sampled buys). Any bid above OKTech's minimum is counted as a cost. These are the sample's raw numbers; the next
+section takes out the luck of which coins were sampled.
 
 | Reading | Bid 0.0011 | 0.003 (OKTech's minimum) | 0.01 | 0.05 | 0.003 on 9-12 Nov alone (15 buys) |
 |---|---|---|---|---|---|
@@ -81,27 +94,64 @@ bid above OKTech's minimum is counted as a cost.
   - These weights come mostly from copies behind other wallets. Behind Cupseyy our two fills were both 6th. The model
     at our bid had put one of them 2nd (bid 0.05, a block later) and the other 6th (bid 0.001).
 - **On the same 51 buys, the engine's fixed places give:** +0.251 one trade behind, +0.097 two, +0.043 three, +0.003
-  first in the next block.
+  first in the next block. Over all 326 judged copies the engine gives +0.081 three trades behind: the sampled coins
+  did worse than average.
 - **At 0.2 SOL every reading at 0.003 is about zero:** −0.013 to +0.024 a copy.
 - **Coins that left the curve during the 10 s hold** (8 of the 103 buys) are priced from the engine's sale on
   PumpSwap at the nearest place. They win: +0.26 a copy at three trades behind. Three of them fall on judged days and
   none on 9-12 Nov. Leaving them out would lower the judged numbers by 0.01 to 0.02.
 - **This pricing matches the engine** where both price the same place: 157 cases, mean difference +0.0002.
-- **The interval for one reading.** Judged at 0.003, one buy further back in his block, the 90 % interval is
-  [−0.055, +0.130]. On 51 buys every interval is wide.
+
+## The sample's luck taken out
+
+**The sample is small, and its coins were unlucky.**
+- It holds 15 of the 126 copied buys of 9-12 Nov, and 51 of the 326 of the judged days.
+- Three trades between, the engine gives the 15 −0.088 a copy, against −0.002 for all 126.
+- It gives the 51 +0.043, against +0.081 for all 326.
+
+**So each sampled buy is read as the cost of its place.**
+- The cost is what the copy makes at the block's place, less what the engine gives the same buy three trades between.
+  The coin's luck cancels; the place stays.
+- The mean cost is added to the engine's mean over all copies of the same days.
+- Each buy is weighted by its day's copies, since the sample took 4 a day.
+- The intervals resample the days for the engine's mean and the buys for the cost.
+
+**1 SOL at OKTech's minimum bid (0.003), over all copied buys:**
+
+| Reading | 9-12 Nov (126 copies) | 26 Nov - 4 Dec (200) | Judged (326) |
+|---|---|---|---|
+| The repo's model | +0.021 | −0.000 | +0.008 |
+| The same, one buy further back | −0.029 | −0.058 | −0.046 |
+| In his block, at the bid's place | +0.024 | +0.230 | +0.151 |
+| In his block, one buy further back | −0.016 | +0.142 | +0.081 |
+| **Weighted** | **+0.002** [−0.037, +0.040] | **+0.143** [+0.005, +0.299] | **+0.089** [−0.002, +0.195] |
+
+- **Other bids, weighted:** at 0.01, +0.017 on 9-12 Nov and +0.110 judged; at 0.05, −0.021 and +0.143.
+- **0.2 SOL at 0.003, weighted:** −0.000 on 9-12 Nov, +0.018 judged (90 % [−0.002, +0.041]).
+- **First buys and repeats, 1 SOL at 0.003:**
+  - First buys: on 9-12 Nov +0.045 weighted [−0.022, +0.101], 0.000 to +0.080 by reading (91 copies). Judged +0.168
+    [+0.036, +0.319] (235).
+  - Repeats: on 9-12 Nov −0.053 [−0.103, −0.018] (35). Judged −0.014 [−0.073, +0.038] (91).
+- **What the place costs against the paper's three trades between:**
+  - On 9-12 Nov: −0.03 to +0.03 a copy by reading.
+  - On 26 Nov - 4 Dec: −0.19 to +0.10. The readings disagree more there.
+
+**This rests on one assumption:** which coins were sampled does not change what the place costs. The sample was drawn
+at random, 4 buys a day.
 
 ## What it changes
 
-- **The Cupseyy copy does not pass at OKTech's bid.** The never-used days say no in every reading. The rest is thin:
-  about +0.06 a 1 SOL copy, with an interval that crosses zero.
-- **A higher bid does not rescue it.** The weighted estimate rises with the bid (+0.12 at 0.05). But on 9-12 Nov every
-  bid loses, and on our live fills behind Cupseyy a 0.05 bid still landed 6th.
-- **What is left is his first buy of a coin.** It needs our own buyer, which is built but has never sent live (its
-  first send waits on the owner's yes), and a server. It also rests on 38 judged buys from the blocks (235 from the
-  engine's fixed places).
-- **A 0.2 SOL live test behind Cupseyy would settle where we really land, and would cost about nothing in
-  expectation.** It is worth running on a server's first day as a calibration of the landing model behind a crowded
-  wallet, inside the standing yes. It is not a way to make money.
+- **A cheap OKTech bid lands about where the paper assumed.** So the judged doc's verdict stands:
+  - about +0.09 a 1 SOL copy on the judged days, nearly all of it after the lead was chosen;
+  - flat on the never-used days.
+- **A higher bid does not rescue the never-used days.** At 0.05 they give −0.02 weighted.
+- **His first buy of a coin is the better rule.**
+  - It is not negative in any reading on the never-used days (0.00 to +0.08), and his repeats lose there.
+  - It needs our own buyer, which is built but has never sent live (its first send waits on the owner's yes), and a
+    server.
+- **A 0.2 SOL live test behind Cupseyy would show where we really land, at about zero cost in expectation.**
+  - It is worth running on a server's first day, inside the standing yes.
+  - At 0.2 SOL it is not a way to make money.
 
 ## Files
 
@@ -111,4 +161,5 @@ All are in the scratchpad folder `dune/tracks/CT0/`:
 - `ct2_analyze.py` checks the model and prices each place. It writes `out/ct2_live.csv` and `out/ct2_cupseyy.csv`; its
   output is in `ct2_analyze.out`.
 - `ct2_summary.py` gives the readings by bid and period, and first buys against repeats (`out/ct2_summary.txt`).
+- `ct2_adjust.py` takes out the sample's luck (`out/ct2_adjust.csv`, `ct2_adjust.out`).
 - `calib.py` now also writes each copy's signatures and the leader's slot.

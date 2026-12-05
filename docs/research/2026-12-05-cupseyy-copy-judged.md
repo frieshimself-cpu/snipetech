@@ -6,11 +6,13 @@ rule OKTech can run today that makes money after every cost, on days that chose 
 runs it (part 3), the exit (part 4) and the judging (part 6) for the lead's four wallets: Cupseyy, Gake Side, Schoen
 and Cooker. It was done in the session itself.
 
-**Update, 5 Dec 06:30: part 2 is done** (docs/research/2026-12-05-copy-place-by-bid.md).
+**Update, 5 Dec: part 2 is done** (docs/research/2026-12-05-copy-place-by-bid.md).
 - It read where a real bid lands behind Cupseyy off 265 blocks. At OKTech's minimum bid a median 2 to 3 trades land
   between his buy and ours, and about 1 in 5 of his buys have 6 or more.
-- Priced at those places, a 1 SOL copy makes about +0.06 SOL on the judged days, between −0.06 and +0.12 by reading.
-- On 9-12 Nov it loses in every reading. So the rule below is not one to run at 1 SOL.
+- On average that costs about as much as "three trades between", so the numbers below stand. Over all his copied
+  buys, a 1 SOL copy makes about +0.09 on the judged days (−0.05 to +0.15 by reading), and +0.002 on 9-12 Nov.
+- Its first version said "a loss on 9-12 Nov in every reading": that was the luck of 15 sampled coins, corrected the
+  same morning.
 
 ## The answer: a lead worth a small live test, not yet a proven rule
 
@@ -183,8 +185,8 @@ Cupseyy, 1 SOL, three trades behind; the cells give the result a copy and the da
   1. **CT part 2 from public-node blocks.** Where a 0.003, a 0.01 and a 0.05 bid land behind Cupseyy:
      - first on the blocks of our 49 live copies, to check the landing model against the real places;
      - then on up to 300 of his buy blocks.
-     - Done on 5 Dec on 265 blocks (docs/research/2026-12-05-copy-place-by-bid.md): about +0.06 a 1 SOL copy at
-       OKTech's minimum bid on the judged days, a loss on 9-12 Nov in every reading.
+     - Done on 5 Dec on 265 blocks (docs/research/2026-12-05-copy-place-by-bid.md): a cheap bid lands about three
+       trades between on average; about +0.09 a 1 SOL copy on the judged days, flat on 9-12 Nov.
   2. **A live test at 0.2 SOL behind Cupseyy, once a server is back.**
      - Settings: his buys of at least 0.95 SOL, OKTech's minimum bid, the 10 s sale, the bait stop.
      - It is inside the owner's standing yes for small tests (0.2 SOL a buy, 2 SOL lost a day), and is written into
