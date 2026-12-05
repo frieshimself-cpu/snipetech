@@ -6,6 +6,25 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 5 Dec, 06:30: at the places a cheap bid really gets, the Cupseyy copy is thin and loses on the never-used days
+
+- **Study CT, part 2 (docs/research/2026-12-05-copy-place-by-bid.md).** 265 blocks read from the public node: the
+  blocks of our 49 live copies, and 103 of Cupseyy's buys with the block after each.
+  - The landing model is right or one buy too kind on 46 of our 49 live copies.
+  - At OKTech's minimum bid (0.003), a median 2 to 3 trades land between his buy and ours; about 1 in 5 of his buys
+    have 6 or more.
+  - Priced there, a 1 SOL copy makes about +0.06 SOL on the judged days (about +1.4 SOL a day), between −0.06 and
+    +0.12 depending on how the fee auction treats us.
+  - On 9-12 Nov, the only days nobody used, it loses in every reading (about −0.09 a copy). A higher bid does not
+    change that.
+- **So the Cupseyy copy is not a rule to run at 1 SOL.** His first buy of a coin is still positive in his block one
+  buy back (+0.10 a copy, 38 buys), though not in the most cautious reading (−0.01). His repeats lose in every
+  reading. Only our own buyer could copy first buys alone.
+- **Next.**
+  1. A 0.2 SOL live test behind him on a server's first day, inside the standing yes: it costs about nothing in
+     expectation and shows where we really land behind a crowded wallet.
+  2. First-buys-only through our own buyer, once a server is back and the owner says yes to its first send.
+
 ## 5 Dec, 06:00: copying Cupseyy with a 10 s sale pays on paper if no more than five trades land between his buy and ours; not proven
 
 - **Study CT, parts 3, 4 and 6 (docs/research/2026-12-05-cupseyy-copy-judged.md).** The rule: copy every buy of

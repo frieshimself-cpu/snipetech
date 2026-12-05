@@ -4,7 +4,13 @@ Part 1 (docs/research/2026-12-05-copy-calibration.md) showed that the paper engi
 result to within 1 % of their size. This part asks the brief's question (scratchpad `dune/BRIEF_CT.md`): is there a
 rule OKTech can run today that makes money after every cost, on days that chose nothing? It covers the rule as OKTech
 runs it (part 3), the exit (part 4) and the judging (part 6) for the lead's four wallets: Cupseyy, Gake Side, Schoen
-and Cooker. The place a real bid gets (part 2) is not done yet. It was done in the session itself.
+and Cooker. It was done in the session itself.
+
+**Update, 5 Dec 06:30: part 2 is done** (docs/research/2026-12-05-copy-place-by-bid.md).
+- It read where a real bid lands behind Cupseyy off 265 blocks. At OKTech's minimum bid a median 2 to 3 trades land
+  between his buy and ours, and about 1 in 5 of his buys have 6 or more.
+- Priced at those places, a 1 SOL copy makes about +0.06 SOL on the judged days, between −0.06 and +0.12 by reading.
+- On 9-12 Nov it loses in every reading. So the rule below is not one to run at 1 SOL.
 
 ## The answer: a lead worth a small live test, not yet a proven rule
 
@@ -15,7 +21,7 @@ a day:
 - 9 of 13 days up;
 - +0.052 without the best 5 coins;
 - 90 % interval [+0.035, +0.130] by day, [+0.044, +0.122] by coin;
-- 326 copies, about 23 a day.
+- 326 copies, about 25 a day.
 
 **Where our buy lands decides it.**
 
@@ -177,7 +183,8 @@ Cupseyy, 1 SOL, three trades behind; the cells give the result a copy and the da
   1. **CT part 2 from public-node blocks.** Where a 0.003, a 0.01 and a 0.05 bid land behind Cupseyy:
      - first on the blocks of our 49 live copies, to check the landing model against the real places;
      - then on up to 300 of his buy blocks.
-     - The script is ready (scratchpad `dune/tracks/CT0/ct_blocks.py`; one request every 3 s).
+     - Done on 5 Dec on 265 blocks (docs/research/2026-12-05-copy-place-by-bid.md): about +0.06 a 1 SOL copy at
+       OKTech's minimum bid on the judged days, a loss on 9-12 Nov in every reading.
   2. **A live test at 0.2 SOL behind Cupseyy, once a server is back.**
      - Settings: his buys of at least 0.95 SOL, OKTech's minimum bid, the 10 s sale, the bait stop.
      - It is inside the owner's standing yes for small tests (0.2 SOL a buy, 2 SOL lost a day), and is written into
@@ -194,4 +201,4 @@ All are in the scratchpad folder `dune/tracks/CT0/`:
 - `judge_lead.py <exit>` uses the corrected costs and writes `out/judge_lead_<exit>.csv`; every table above is from it.
 - `rules_lead.py` compares the floors and first buys, with the old costs (`out/rules_lead.csv`).
 - `bait_files.py` writes `out/bait_candidates.parquet`: the bots that follow Cupseyy, and the buys near creates.
-- `ct_blocks.py` is the part 2 block reader (not run yet).
+- `ct_blocks.py` is the part 2 block reader (run on 5 Dec; see the part 2 doc).
