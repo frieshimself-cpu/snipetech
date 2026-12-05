@@ -103,6 +103,22 @@ def test_copylist_zero_fill_creates_nothing(fill):
     assert skips == {W1: "no copy list fill is set", W2: "no copy list fill is set", W3: "no copy list fill is set"}
 
 
+def test_an_unset_fill_stops_a_flat_copylist_sniper_and_says_why():
+    """With the copy list's fill unset a listed wallet's running sniper is stopped as in verdict mode, only while the
+    wallet holds nothing, and its stop says why: the fill, not a fall out of the ranking. Verdict mode's own stop for a
+    wallet no arm can pay for keeps its words."""
+    running = [_sniper(W1, "s1")]
+    flat = plan_book(_inp(snipers=running), _cfg(copylist_fill_sol=0))
+    stop = next(a for a in flat.actions if a.sniper_id == "s1")
+    assert stop.kind == "stop" and "no copy list fill is set" in stop.reason
+    held = plan_book(_inp(snipers=running, holdings=HELD), _cfg(copylist_fill_sol=0))
+    assert next(a for a in held.actions if a.sniper_id == "s1").kind == "keep"
+    no_arm = BookConfig(fill_max_sol=0.05, copylist_fill_sol=0)  # verdict mode: control's fee needs a 0.2 SOL fill
+    verdict = plan_book(_inp(snipers=[_sniper(W1, "s1", arm="control")]), no_arm)
+    vstop = next(a for a in verdict.actions if a.sniper_id == "s1")
+    assert vstop.kind == "stop" and "copy list" not in vstop.reason
+
+
 def test_same_trader_waits_for_its_running_sniper():
     """A trader's chosen wallet changes from one day's list to the next (A yesterday; B today, with more copies) while
     yesterday's sniper of A still runs. The trader keeps one sniper: B gets none while A's runs, A's is stopped only

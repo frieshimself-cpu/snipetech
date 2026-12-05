@@ -556,6 +556,8 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
             bookable.append(r)
     if copylist:  # every wanted wallet on the copy list's arm, none while its fill is not set
         arms = {r["wallet"]: COPYLIST_ARM for r in bookable} if usable else {}
+        if not usable:  # then a sniper of one is stopped below (never one that holds a coin), and the stop says why
+            dropped |= {r["wallet"][:6]: NO_COPYLIST_FILL for r in bookable}
     else:
         arms = assign_arms(bookable, inp.bid_model, cfg)
     wanted = {r["wallet"][:6]: (r["wallet"], arms.get(r["wallet"])) for r in bookable}
