@@ -6,6 +6,31 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 5 Dec, 07:15: a copy list from the whole market makes nothing at OKTech's cheapest bid; at 0.01 a thin lead
+
+- **Study CT, part 5c (docs/research/2026-12-05-market-copy-list.md).** Every buy of 0.95 SOL or more by any wallet
+  on the curve, 9 Nov - 4 Dec, was copied on paper (1 SOL, 10 s sale). A list chosen each day from the 7 days before
+  was judged on the next day, 19 days.
+  - The rule set before any result (5 copies, positive) is about zero right behind the leader and loses everywhere
+    else.
+  - Stricter lists (20 copies, mean > +0.05) first looked good "three trades behind" (+0.057). That count stopped at
+    the block's end (1.2 trades between on average), priced launch snipes as first in the next block (42 % of the
+    copies) and rested on ten wallets.
+  - Counted fairly, the strict list pays only right behind the leader: +0.115 a copy at 0 trades between, +0.065
+    at 1, +0.026 at 2, −0.010 at 3.
+  - From 190 real blocks behind 95 of its copies: at 0.003 a median 2 trades between, about −0.003 a copy. At 0.01,
+    1 between, about +0.032 a copy (90 % [+0.005, +0.058], 16 of 19 days up). At 0.2 SOL about zero at any bid.
+- **A thin lead, not proven.** About +0.02 a copy if each coin is bought once (about 12 SOL a day on paper), +0.03 if
+  every listed wallet is copied. It is the best cell of about 120 rules and places and 4 bids, and lives in the 20 or
+  so best wallets. One more trade between costs about 0.04 a copy.
+- **Corrected the same morning:** the "three trades between" of the Cupseyy notes below stops at the end of his block
+  (69 % had three, 2.4 on average). Part 2's estimates stand; they compare each buy with the same engine number.
+- **Next (rule frozen in the study, judged forward without changes).**
+  1. The rule on paper over a new server's first days of tape.
+  2. A 0.2 SOL landing test behind the list's best wallets, inside the standing yes. It measures the place and cannot
+     show a profit.
+  3. A 1 SOL day only with the owner's yes and a daily stop.
+
 ## 5 Dec, 06:30: a cheap OKTech bid lands where the paper assumed; Cupseyy copy pays later on, flat on never-used days
 
 - **Study CT, part 2 (docs/research/2026-12-05-copy-place-by-bid.md).** 265 blocks read from the public node: the

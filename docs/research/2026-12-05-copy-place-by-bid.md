@@ -9,6 +9,11 @@ reading". That came from the 15 sampled buys of those days, whose coins did wors
 luck taken out (section "The sample's luck taken out"), the copy is flat on 9-12 Nov, not a loss. On the judged days
 it makes about +0.09 a 1 SOL copy, not +0.06.
 
+**Correction, 5 Dec ~07:15 (part 5c, docs/research/2026-12-05-market-copy-list.md).** The paper's "three trades
+between" (the engine's L3) stops at the end of his block: behind Cupseyy 69 % of copies had three, the rest fewer,
+2.4 on average. The estimates here stand: each compares a buy's real place with the same engine number. Where this
+document says "three trades between", read "up to three, 2.4 on average".
+
 ## The answer: a cheap bid lands about where the paper assumed, so the paper's verdict stands
 
 **Where OKTech's minimum bid (0.003 SOL) lands.**

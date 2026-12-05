@@ -14,6 +14,12 @@ and Cooker. It was done in the session itself.
 - Its first version said "a loss on 9-12 Nov in every reading": that was the luck of 15 sampled coins, corrected the
   same morning.
 
+**Correction, 5 Dec ~07:15 (part 5c, docs/research/2026-12-05-market-copy-list.md).** "Three trades between" below is
+the engine's L3, and it stops at the end of his block. Behind Cupseyy, 69 % of copies had three trades between, the
+rest fewer: 2.4 on average. Counted across the block's end, his copies make +0.032 a 1 SOL copy over all days, not
++0.093. Part 2's estimates (above) stand, because they compare each buy's real place with the same L3 number. Read
+"three trades between" here as "up to three, 2.4 on average".
+
 ## The answer: a lead worth a small live test, not yet a proven rule
 
 **On paper it pays.** The rule: copy every buy of at least 0.95 SOL by Cupseyy (6DQAGJT7…), once while we hold the
