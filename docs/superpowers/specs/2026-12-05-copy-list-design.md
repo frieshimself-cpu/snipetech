@@ -1,0 +1,123 @@
+# The daily copy list on the server: design
+
+5 Dec 2026. Study CT part 5e (docs/research/2026-12-05-copy-list-holdout.md) found a daily copy list that pays on paper:
+every wallet with at least 20 copies in the 7 days before, averaging more than +0.10 SOL a strict 1 SOL copy, copied
+the next day one trade behind its buys of 0.95 SOL or more, each coin once, sold 10 s after our buy. Four independent
+checks put it at about +15 to +29 SOL a day at 1 SOL. It was computed in a session's scratch folder, from PumpFunData
+files, with scripts that are not in the repo. This design moves it into the repo so that the server computes the list
+and papers it by itself every day, and it sets out the live copier the list will feed.
+
+The owner's standing rule ("Figure it all out urself", 10 Nov) is why no design approval is asked for. The owner's yes
+is still needed before any live step beyond the standing yes for small tests (CLAUDE.md, rule 1).
+
+## Goal
+
+1. `snipetech copylist` builds each day's copies from the server's tape (or from PumpFunData files), chooses the next
+   day's list, and papers the lists, with the same numbers as the research scripts on the same trades.
+2. A timer runs it every day after midnight UTC, so the list never depends on a session.
+3. The live copier's route is designed here; it is built in a second plan, after the first landing test.
+
+## Decisions
+
+**Port the research engine, do not adapt the lab.** The lab (`analysis/lab.py`, `lab.collect`) lands, prices and
+charges costs differently, and it is too slow for the whole market (one narrow rule took 17 minutes). The research
+engine was checked four times and runs the whole market in minutes a day. The port covers exactly what produced the
+checked numbers:
+- `engine_lead.py`: `prep_curve` and `tx_index`, the order of each coin's trades and their transactions;
+- `ct5_market.py`: loading, companions (the habit rule), the PumpSwap sale of coins that leave the curve;
+- `ct5_place_size.py` and `ct5_place_mixed.py`: the places C1 and A1, sizes, strict and mixed pricing, costs, once
+  while held;
+- `ct5_place_list.py`: the list rule and each coin once.
+
+The scripts live in the scratchpad (`dune/tracks/CT0/`); the first task copies them, unchanged, to
+`docs/research/code/ct5/` so the port has a fixed reference in the repo.
+
+**numpy and pyarrow only.** The package depends on numpy and pyarrow, not pandas or duckdb. The scripts use pandas and
+duckdb for loading and frames; the port does the same work with `pyarrow.parquet`, `pyarrow.compute` and numpy sorts.
+
+**One frame, two readers.** The engine takes one table of curve trades in block order:
+
+| Column | Meaning |
+|---|---|
+| `m` | mint |
+| `s` | slot |
+| `o` | order inside the slot (tape: `pos`, then `ev`; PumpFunData: the reserves chain, as the scripts order it) |
+| `sig` | transaction id (groups trades into transactions) |
+| `w` | wallet |
+| `et` | 0 create, 1 swap, 2 curve complete (the scripts' codes) |
+| `buy` | bool |
+| `sol`, `tok`, `fee` | lamports, raw coins and fee lamports of the trade |
+| `vs`, `vt` | virtual SOL and coin reserves after the trade |
+| `rs`, `rt` | real SOL and coin reserves after the trade |
+| `may` | the coin was created in mayhem mode |
+| `ts` | unix seconds |
+
+- `copylist.frame.from_pumpfundata(paths)` reads the hourly files under `<data>/history/pumpfundata/` (the research's
+  source; also used to start a new server's first week). It reads both the vendor's files (with `signature`) and the
+  research's slim files (with `sig8` and `row`), and gives both the same transaction ids.
+- `copylist.frame.from_tape(db_path, t0, t1)` reads `trades`, `launches` and the completions table. The tape does not
+  store the real SOL reserve: `rs = vs − 30 SOL` holds on standard curves, and mayhem coins are valued strictly anyway.
+- `snipetech copylist check --day D` compares the two readers' copies for a day both hold, before the tape is trusted.
+
+**Companions from earlier days only.** The scripts counted companion pairs over all 26 days, so a copy on 16 Nov used
+habits seen in December (the look-ahead check, L2). The port keeps each day's pair counts and gives day D the pairs
+counted on days before D. On the 7-day list this cost about 1 SOL a day.
+
+**Per-day files, not the database.** Under `<data>/copylist/`:
+- `copies_<day>.parquet`: one row per copy and landing (C1, A1), the scripts' columns: strict and mixed nets at 0.2,
+  1 and 2 SOL, `between`, `n_after`, `n_next`, `grad`, `may`, `race`, `launch`;
+- `pairs_<day>.parquet`: that day's companion counts;
+- `list_<day>.json`: the rule, the listed wallets with copies and means in the window, their traders;
+- `paper_<day>.json`: the day's paper for each list.
+
+A day of copies is about 115,000 rows; Parquet keeps them small and fast, and the live database stays as it is.
+
+**Races are flagged, and the paper counts them as failed.** At the real place 4 of 5 sampled race buys landed at or
+after the transaction that completes the curve. The list's choice keeps the scripts' value (so the lists match the
+research); the paper prices a race with no transaction between our C1 place and the one that completes the curve
+(`race_gap0`, the reproduce review's gap 0) as a failed buy that costs only the bid and a transaction fee.
+
+**The paper judges three lists, two ways.** The lists: 7 days and +0.10 (first choice), 14 days and +0.10, and the
+07:15 rule (7 days and +0.05). Each coin once, 1 SOL, a 0.01 bid, mixed pricing, the checked penalty at 0.01
+(−0.056) taken off and named. Two ways of keeping one copy of a coin:
+- the files' order, as the research did;
+- one wallet per trader (the trader's wallet with the most copies in the window), the planned live setup.
+
+**Traders.** Wallets that buy the same coin in the same slot on half or more of the smaller one's copies, at least 10
+times in the window, are one trader (the robustness review's rule). The list and the paper report the five largest
+traders' share every day.
+
+**Wiring.** `copylist` joins `ops.ALLOWED`. A build takes a lab slot (`analysis/lab_lock.py`): a day of whole-market
+trades is held in memory. A unit `snipetech-copylist` with its timer (00:20 UTC) builds yesterday from the tape, lists
+today and papers yesterday; it joins `ops.UNITS` and `ops.HOLD_UNITS`, so a deploy waits for it.
+
+## The live copier (second plan)
+
+- **Route: OKTech snipers through the book.** OKTech lands in the leader's block. Our own buyer reacts to a landed buy
+  and lands about 30 places behind in a crowded block (docs/own-buyer.md), far behind the place the list was priced at.
+- **One sniper per trader, not per wallet.** 84 % of the list's same-slot groups are one trader's wallets; one sniper
+  each would buy one coin several times in a slot.
+- **Settings:**
+  - leader floor 0.95 SOL; a 0.01 bid;
+  - a 10 s timed exit: `holdN` exists, but `validate_exit` demands a stop-loss, so it needs a 35 % stop or a reviewed
+    exception;
+  - 0.2 SOL a buy in the landing test (the standing yes); 1 SOL only with the owner's yes.
+- **The book's wanted set** comes from `list_<day>.json` for an arm `copylist` (the book keeps 6 wallets today; OKTech
+  allows 200 snipers a key).
+- **Open, for OKTech:** can one sniper follow many wallets, or skip a coin the wallet already holds (playbook questions
+  7 and 20)? Either would give each coin once across traders.
+
+## Testing
+
+- **Synthetic markets** for each rule: the place one trade behind across the block's end, a companion inside the
+  leader's run, a launch copy, once while held, a race, a mayhem coin, the costs. Each has a value worked out by hand.
+- **A real-data regression.** A slice of the research's PumpFunData files (a few hours, a few dozen coins with
+  leaders' buys), with the research scripts' own output for that slice, generated once in the scratchpad and stored
+  under `tests/fixtures/copylist/`. The port must match it column by column.
+- **The tape reader** against the tape fixtures already in `tests/fixtures/`.
+- `.venv/bin/pytest -q -n 4` green before every push.
+
+## Not in this design
+
+The SOL reading; landings other than C1 and A1; the block readings (the paper takes the checked penalty; reading the
+place from the tape's `pos` and fees comes later); the live copier's code.
