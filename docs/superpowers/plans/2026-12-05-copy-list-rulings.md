@@ -3,8 +3,9 @@
 The copy list (`snipetech copylist`; plan `2026-12-05-copy-list.md` in this folder, spec
 `docs/superpowers/specs/2026-12-05-copy-list-design.md`) was built task by task by helpers. Each task was reviewed, then
 the whole branch once, then one round of fixes. Where the plan, the spec or the research left something open, or was
-wrong, the session that ran the build decided and wrote it down. This page lists all of those decisions, in the order
-they were made, each with what it costs if it is wrong. The code and its tests carry them; this page says why.
+wrong, the session that ran the build decided and wrote it down. This page lists all of those decisions, grouped by
+task and in the order they were made within each, each with what it costs if it is wrong. The code and its tests
+carry them; this page says why.
 
 ## Before the first task (conflicts between the plan's tasks)
 
