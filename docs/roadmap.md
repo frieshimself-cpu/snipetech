@@ -6,7 +6,30 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 5 Dec, 08:28: a stricter copy list holds when its days are split in two: about +31 SOL a day on paper at 1 SOL
+## 5 Dec, 09:30: priced on three times the sampled buys, the 7-day copy list leads: about +28 SOL a day on paper
+
+- **Correction of 08:28 below (docs/research/2026-12-05-copy-list-holdout.md, corrected).** A second sample of 95
+  buys, drawn from the 14-day list's own copies and read off the real blocks, puts the cost of the real place higher.
+  The 14-day list makes about +0.09 a 1 SOL copy at 0.01 and +23.5 SOL a day; 08:28 said +0.114 and +31, and its
+  worst day was +2.5, not +8.7. One new buy first read +1.84 SOL because the block reading mispriced a mayhem coin
+  (a non-standard curve); such coins are now valued strictly, as the engine already did.
+- **The first choice: at least 20 copies in the 7 days before, averaging more than +0.10 a copy.** About 65 wallets a
+  day, 47 of them copied. At 0.01, with its own places' penalty (101 sampled buys): +0.111 a 1 SOL copy (90 %
+  [+0.079, +0.142]), up on all 19 days; about +28 SOL a day buying each coin once; the worst day made +11.7.
+  - Priced strictly it still makes +0.090 at 1 SOL and +0.108 at 2 SOL.
+  - At 2 SOL with a 0.05 bid: +0.200 a copy, about +50 SOL a day; the 2 SOL daily stop ended one day in 19 early.
+  - At OKTech's cheapest bid it makes about +0.064 and +13 SOL a day.
+- **Sell 5 to 15 s after the buy;** at 30 s it keeps +0.090 a copy, but fewer days are up. 10 s stays.
+- **The 07:15 list, priced with both samples:** +0.049 a copy and about +23 SOL a day at 1 SOL (07:44: +0.055, +27).
+- **Still not proven:** 101 sampled buys; the best 20 wallets give 83 % of the money; never run.
+- **Next, in the same order:**
+  1. A server; paper over its fresh tape: the 7-day +0.10 list (about +0.09 a copy, each coin once, 0.01), the 14-day
+     list (+0.07) and the frozen rule of 07:15 (+0.04), side by side.
+  2. A 0.2 SOL landing test at 0.01 behind the 7-day list's wallets.
+  3. A 1 SOL day only with the owner's yes, with the 2 SOL daily stop.
+  - To build there: feed the daily list (about 65 wallets that change every day) to the book, one sniper per wallet.
+
+## 5 Dec, 08:28 (corrected at 09:30, above): a stricter copy list holds when its days are split in two
 
 - **Study CT, part 5e (docs/research/2026-12-05-copy-list-holdout.md).** 90 versions of the daily list rule were
   chosen on 16-25 Nov and judged on 26 Nov - 4 Dec. They rank the same way in both halves (rank correlation +0.97 a

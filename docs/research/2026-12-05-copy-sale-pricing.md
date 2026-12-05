@@ -93,7 +93,8 @@ after the buy, each sale time with its own penalty. A 1 SOL copy at a 0.01 bid, 
   sale stays.
 - At 2 SOL a sooner sale helps more: our bigger push on the price leaks away faster.
 - Re-chosen with the 5 s sale, the list makes +0.068 at 0.01 and +0.033 at 0.003: a variant picked after the fact.
-- Not yet priced for part 5e's stricter list (docs/research/2026-12-05-copy-list-holdout.md).
+- Part 5e's stricter lists keep more of their edge at 30 s, but their days turn down after 15 s too
+  (docs/research/2026-12-05-copy-list-holdout.md, "Sell 5 to 15 s after the buy").
 
 ## The error
 
@@ -133,10 +134,12 @@ The list's coins are busier, with more selling inside the 10 s, so the mixed pri
 
 ## What it changes
 
-- **Part 5e (added at 08:28, docs/research/2026-12-05-copy-list-holdout.md):** chosen on 16-25 Nov and judged on
-  26 Nov - 4 Dec, the list rule holds, and a stricter list (14 days, 20 copies, more than +0.10 a copy) is the new
-  lead: about +0.11 a 1 SOL copy at 0.01, about +31 SOL a day buying each coin once, positive at 2 SOL under every
-  pricing.
+- **Part 5e (added at 08:28, corrected at 09:30; docs/research/2026-12-05-copy-list-holdout.md):** chosen on
+  16-25 Nov and judged on 26 Nov - 4 Dec, the list rule holds. With the places read on a second sample of 95 buys, the
+  first choice is a stricter list (7 days, 20 copies, more than +0.10 a copy): about +0.11 a 1 SOL copy at 0.01, about
+  +28 SOL a day buying each coin once, positive at 2 SOL under every pricing. The 14-day list that 08:28 named the lead
+  makes about +0.09 and +23.5 (08:28 said +0.11 and +31). This page's list (7 days, more than +0.05), priced with both
+  samples, makes +0.049 a copy and about +23 SOL a day at 1 SOL (above: +0.055 and +27, from the first sample alone).
 - **Roadmap, 07:15:** "nothing at OKTech's cheapest bid; at 0.01 a thin lead" becomes "about +0.02 at 0.003, not
   proven; about +0.04 to +0.055 a copy at 0.01 on paper, every day up".
 - **The frozen rule of part 5c stands as written:** its wallets are chosen with the old pricing. Judge it with the
