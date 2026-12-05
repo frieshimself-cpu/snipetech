@@ -66,7 +66,8 @@ UNITS = (
     "snipetech-discover.timer", "snipetech-qualify", "snipetech-qualify.timer", "snipetech-measure",
     "snipetech-measure.timer", "snipetech-book", "snipetech-book.timer", "snipetech-events",
     "snipetech-snapshot", "snipetech-snapshot.timer", "snipetech-strategist", "snipetech-strategist.timer",
-    "snipetech-commands", "snipetech-commands.timer", "snipetech-netwatch", "snipetech-netwatch.timer",
+    "snipetech-commands", "snipetech-commands.timer", "snipetech-copylist", "snipetech-copylist.timer",
+    "snipetech-netwatch", "snipetech-netwatch.timer",
 )  # fmt: skip
 SYSTEMCTL = "/usr/bin/systemctl"
 # `logs` of the machine itself: the kernel's messages, systemd's own lines about every unit (started, failed, what
@@ -196,16 +197,16 @@ def _signal_group(proc: subprocess.Popen, sig: int) -> None:
 HOLDS_DEPLOY = frozenset({
     "lab", "qualify", "paper", "rescore", "events", "study", "copy", "copy-rank", "follow",
     "discover-wallets", "early-leaders", "dip-buys", "fomo-wallets", "stopped-wallets", "winners", "leaders-of",
-    "copy-context", "playbook", "launch-tools", "place-bids", "tips", "sends", "route", "forward-tally",
+    "copy-context", "playbook", "launch-tools", "place-bids", "tips", "sends", "route", "forward-tally", "copylist",
 })  # fmt: skip
 # The units a timer starts and that end by themselves. One that is mid-run keeps the modules it has loaded and reads
 # the rest from the new files (a command imports its module when it gets there), so an update waits for it too: the
-# agents' round, the book run that decides live snipers, the qualify lab, the nightly job. The services that never end
-# are restarted by the update (the recorder, this endpoint) or keep their code. The copy's unit holds nothing back,
-# as its command does not (HOLDS_DEPLOY, 20 Nov).
+# agents' round, the book run that decides live snipers, the qualify lab, the nightly job, the daily copy list. The
+# services that never end are restarted by the update (the recorder, this endpoint) or keep their code. The copy's
+# unit holds nothing back, as its command does not (HOLDS_DEPLOY, 20 Nov).
 HOLD_UNITS = (
     "snipetech-operator", "snipetech-book", "snipetech-qualify", "snipetech-measure", "snipetech-daily",
-    "snipetech-discover", "snipetech-strategist", "snipetech-commands",
+    "snipetech-discover", "snipetech-strategist", "snipetech-commands", "snipetech-copylist",
 )  # fmt: skip
 UNIT_RUNS = frozenset({"activating", "active", "reloading", "deactivating"})  # `systemctl is-active` of a unit mid-run
 # A deploy that was asked for and refused leaves this mark in the data directory, kept fresh by the client asking

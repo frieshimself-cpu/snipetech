@@ -1384,3 +1384,9 @@ def test_a_tail_read_that_starts_inside_a_line_drops_that_line(env, monkeypatch,
     tail = len("key-abcdefgh\nthe next line\n")  # the cut falls inside the secret
     got = ops.scrub(ops.op_read("jobs/cut.log", tail=tail))["content"]
     assert "abcdefgh" not in got and got == "the next line\n"
+
+
+def test_deploy_waits_for_copylist():
+    """The daily copy list (a lab slot, a day of numbers) holds a deploy as its command does; its timer holds nothing."""
+    assert "snipetech-copylist" in O.HOLD_UNITS and "snipetech-copylist.timer" not in O.HOLD_UNITS
+    assert O.holds_deploy(["copylist", "build", "--day", "yesterday", "--source", "tape"]) is True

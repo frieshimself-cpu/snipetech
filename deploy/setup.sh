@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bring up snipetech on a Linux server (Ubuntu/Debian): venv, data dir, env file, systemd services.
 #   sudo bash deploy/setup.sh            # from a checkout of the repo (deploy/bootstrap.sh runs this for you)
-# Then put your keys in /etc/snipetech/env and: sudo systemctl enable --now snipetech-tape snipetech-daily.timer snipetech-operator.timer snipetech-discover.timer snipetech-qualify.timer snipetech-measure.timer snipetech-book.timer snipetech-events snipetech-snapshot.timer snipetech-strategist.timer snipetech-commands.timer
+# Then put your keys in /etc/snipetech/env and: sudo systemctl enable --now snipetech-tape snipetech-daily.timer snipetech-operator.timer snipetech-discover.timer snipetech-qualify.timer snipetech-copylist.timer snipetech-measure.timer snipetech-book.timer snipetech-events snipetech-snapshot.timer snipetech-strategist.timer snipetech-commands.timer
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 USER_NAME="${SNIPETECH_USER:-snipetech}"
@@ -106,7 +106,7 @@ install -m 755 "$REPO/deploy/netwatch.sh" /usr/local/sbin/snipetech-netwatch
 systemctl daemon-reload
 systemctl enable --now snipetech-netwatch.timer >/dev/null 2>&1 || true
 if [ -n "$first_install" ]; then
-  echo "Installed. Fill /etc/snipetech/env, then: systemctl enable --now snipetech-tape snipetech-ops snipetech-daily.timer snipetech-operator.timer snipetech-discover.timer snipetech-qualify.timer snipetech-measure.timer snipetech-book.timer snipetech-events snipetech-snapshot.timer snipetech-strategist.timer snipetech-commands.timer"
+  echo "Installed. Fill /etc/snipetech/env, then: systemctl enable --now snipetech-tape snipetech-ops snipetech-daily.timer snipetech-operator.timer snipetech-discover.timer snipetech-qualify.timer snipetech-copylist.timer snipetech-measure.timer snipetech-book.timer snipetech-events snipetech-snapshot.timer snipetech-strategist.timer snipetech-commands.timer"
 else
   echo "Done: the services, the protections against Ubuntu's update job and the network watch are in place. Nothing else to do."
 fi

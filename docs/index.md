@@ -39,6 +39,9 @@
 | `jev.md` | TypeSafe's Jev: what it is, why it is not used yet, the measured-first plan | Claude |
 | `superpowers/specs/` | Designs approved before building (operator agent). `2026-11-12-specialised-agents-design.md`: the analyst's research split into a wallet scout, a strategy tester, a fee and place analyst and an OKTech features analyst; built on 12 Nov and switched off (`[operator] role_agents`), its last section says what the code does differently; `architecture.md` has the summary. `2026-11-12-size-honesty-design.md`: what a paper result at 10, 30 or 60 SOL may be read for (the buy that ends a curve, the moments left out for size, both ends of a result), with the pools the big-wallet rule met | Claude, owner approves |
 | `superpowers/plans/` | Task-by-task implementation plans with their tests | Claude |
+| `superpowers/specs/2026-12-05-copy-list-design.md` | The daily copy list (5 Dec): a list of wallets chosen every day from the whole market, the paper that judges it the next day, and the files and unit that keep it. Built as `src/snipetech/copylist/` | Claude |
+| `superpowers/plans/2026-12-05-copy-list.md` | The ten tasks that built the copy list, each with its tests | Claude |
+| `architecture.md` section "The daily copy list (copylist/)" | The modules, the files, the commands, the 05:47 UTC unit, the two deviations from the research and the tape's limits | Claude |
 | `inbox/` | The owner's raw notes and screenshots, read-only for Claude | Owner |
 | `../README.md` | How to install and run everything, server included | Claude |
 | `../CLAUDE.md` | Rules and map for any Claude session in this repo | Claude |

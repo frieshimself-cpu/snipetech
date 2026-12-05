@@ -982,3 +982,62 @@ Built by the third round (f2948e2 to fc4aa80, bb1d8d3, 5462ae5; `tests/test_buy_
   the measure stage has not read yet, and pages the owner ("check OKTech sells and the send count") only for the
   failures none of these explains. Before, a ceiling sniper's refusals (20 of the smoke test's failed sends on 23
   Nov) would have paged once a day for nothing.
+
+
+## The daily copy list (copylist/)
+
+The server builds a list of wallets worth copying every day, from the whole market, and judges it the next day on
+paper. The design is `docs/superpowers/specs/2026-12-05-copy-list-design.md`; the code is `src/snipetech/copylist/`.
+It trades nothing: it reads the tape (or bought trade files) and writes files.
+
+**The modules.**
+- `frame`: reads a day's trades as columns, from the tape (`from_tape`) or from the vendor's hourly files
+  (`from_pumpfundata`, `amm_from_pumpfundata`), and finds the buys that complete a curve.
+- `curve`: replays each coin's bonding curve and prices a sale on it (the strict and the mixed value).
+- `companions`: counts which wallets buy right behind which (the habit rule) and keeps each day's counts.
+- `copies`: turns a day's trades into one row per copy and landing (C1, A1), with the nets at 0.2, 1 and 2 SOL.
+- `traders`: joins wallets that buy the same coin in the same slot into one trader.
+- `rule`: chooses the list (7 or 14 days, the copy count and the mean it must beat) and drops launch copies.
+- `paper`: what a list would have made the next day, each coin once, a race counted as a failed buy.
+- `store`: the files under `<data>/copylist/`, written whole or not at all.
+- `check`: compares the copies built from the two sources for one day.
+
+**The files** under `<data>/copylist/`: `copies_<day>.parquet` (the day's copies), `pairs_<day>.parquet` (the day's
+companion counts), `list_<day>.json` (the listed wallets and their traders) and `paper_<day>.json` (the paper of each
+list).
+
+**The commands.**
+- `snipetech copylist build --day D --source tape` writes the day's copies and pair counts. It takes a lab slot, as a
+  day of whole-market trades is held in memory. The companions are the pairs of the 28 days before D.
+- `copylist list --day D` chooses the list for D from the copies of the days before it.
+- `copylist paper --day D` judges the lists the earlier days chose on D's copies.
+- `copylist check --day D` reads D from the vendor's files and from the tape, with the same companions, and compares.
+
+**The unit.** `snipetech-copylist` runs with its timer at 05:47 UTC every day: build yesterday from the tape, list
+today, paper yesterday. It is not at 00:20, as first written. A day's build needs the trades up to 01:00 the next day,
+and the labs read the tape's hourly copy, taken every 3 hours, so a copy past 01:00 exists by 05:33. A build whose
+source ends earlier names that hour and writes nothing. The unit holds a lab slot and a deploy waits for it
+(`ops.HOLD_UNITS`); `copylist` is also in `ops.HOLDS_DEPLOY`, so a build started by hand holds a deploy too. Its
+output is in the journal (`snipetech remote logs snipetech-copylist`).
+
+**Two deviations from the research.**
+- PumpSwap rows without a pool are dropped: a null pool cannot be sold into.
+- Between pools of equal size, the smaller pool code wins.
+
+**The tape's limits, and how the reader meets them.**
+- The recorder keeps the curve's real SOL (`trades.r_quote_after`, from 5 Dec; NULL means not recorded, a recorded 0
+  is an emptied curve). On rows recorded before it, `rs = vs - 30 SOL` holds on standard curves only, and mayhem
+  copies go unpriced (check reports them apart). A pre-change mayhem coin whose rows are all NULL and whose launch is
+  not on the tape reads as standard. That is the one gap left, on old tapes only.
+- A mayhem swap is priced by constant product on the virtual reserves before it, then the virtual SOL is re-set. So
+  `vs - rs` wanders on mayhem coins, and only the recorded real SOL caps their sale.
+- Each PumpSwap pool gets an opening row at its migration's slot (no migration on the tape, or one after the first
+  trade: the first trade's slot). The block-order repair keeps it first in its slot (`chain_blocks`' `lead`). A sale
+  due before the pool's first slot is priced after that slot's last row, as the research does, so it gets the opening
+  state only when the opening row has a slot of its own.
+- On the tape made from the vendor's rows of 20 Nov, check finds 1 of 1,702 graduated copies different: a pool whose
+  vendor file lists a swap before the create row. The vendor's order is kept, as the research had it.
+- A day that starts before the tape's prune cutoff is refused: the day is thinned, not empty.
+- `pos` is the block index from LaserStream or the RPC, but an arrival counter in the logs fallback and the backfill.
+- A few dozen rows at each hour's edge differ between the vendor's files and the tape, because the vendor's hourly
+  files start a few seconds early.

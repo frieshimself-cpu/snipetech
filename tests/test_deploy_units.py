@@ -219,3 +219,23 @@ def test_ubuntus_updater_never_restarts_a_snipetech_service():
         setup.index("if [ -d /etc/needrestart/conf.d ]") : setup.index("/etc/needrestart/conf.d/snipetech.conf")
     ]
     assert "<<'EOF'" in setup[setup.index("/etc/needrestart/conf.d/snipetech.conf") :][:60] and block
+
+
+def test_copylist_units_known():
+    service = (UNITS / "snipetech-copylist.service").read_text()
+    timer = (UNITS / "snipetech-copylist.timer").read_text()
+    assert "User=@USER@" in service and "EnvironmentFile=/etc/snipetech/env" in service and "Type=oneshot" in service
+    assert "Slice=snipetech.slice" in service and "TimeoutStartSec=" in service and "KillMode=process" in service
+    exec_lines = [ln for ln in service.splitlines() if ln.startswith("ExecStart=")]
+    assert len(exec_lines) == 1 and "oktech" not in exec_lines[0]
+    steps = [x.strip() for x in exec_lines[0].split("&&")]
+    assert len(steps) == 3
+    for step, want in zip(
+        steps,
+        ("copylist build --day yesterday --source tape", "copylist list --day today", "copylist paper --day yesterday"),
+    ):
+        assert want in step
+    assert "OnCalendar=*-*-* 05:47:00 UTC" in timer and "Persistent=true" in timer
+    assert {"snipetech-copylist", "snipetech-copylist.timer"} <= set(O.UNITS)
+    setup = (Path(__file__).resolve().parents[1] / "deploy" / "setup.sh").read_text()
+    assert "snipetech-copylist.timer" in setup
