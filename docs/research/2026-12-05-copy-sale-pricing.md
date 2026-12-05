@@ -76,6 +76,25 @@ The intervals were resampled again (the 1 SOL one moved by 0.001). 22 of the 19,
 - So the first day at size is 1 SOL, as the owner's ladder has it, and 2 SOL comes only after a 1 SOL day has made
   about what the paper says. Starting straight at 2 SOL (asked on 20 Nov) gets a no from the paper.
 
+## Sale time: 5 to 30 s (added at 08:28)
+
+The same list (chosen with the 10 s sale), every copy and the 190 blocks priced again with the sale 5, 15, 20 and 30 s
+after the buy, each sale time with its own penalty. A 1 SOL copy at a 0.01 bid, mixed pricing:
+
+| Sale after | A copy (90 %) | Days up | Each coin once, SOL a day | At 2 SOL | At 0.003 |
+|---|---|---|---|---|---|
+| 5 s | +0.059 [+0.029, +0.086] | 18 of 19 | +28.5 | +0.100 | +0.024 |
+| 10 s (used everywhere) | +0.055 [+0.027, +0.081] | 19 of 19 | +26.9 | +0.083 | +0.020 |
+| 15 s | +0.053 [+0.026, +0.080] | 18 of 19 | +26.7 | +0.073 | +0.019 |
+| 20 s | +0.042 [+0.014, +0.071] | 18 of 19 | +21.9 | +0.048 | +0.006 |
+| 30 s | +0.031 [−0.001, +0.062] | 13 of 19 | +13.4 | +0.019 | −0.005 |
+
+- 5 to 15 s are the same within the noise; after 15 s the edge fades, and by 30 s half of it is gone. The 10 s timed
+  sale stays.
+- At 2 SOL a sooner sale helps more: our bigger push on the price leaks away faster.
+- Re-chosen with the 5 s sale, the list makes +0.068 at 0.01 and +0.033 at 0.003: a variant picked after the fact.
+- Not yet priced for part 5e's stricter list (docs/research/2026-12-05-copy-list-holdout.md).
+
 ## The error
 
 The engine's strict sale is `min(S × T / (V + T), real SOL) × (1 − 1.25 %)`. S and V are the curve's recorded SOL
@@ -114,6 +133,10 @@ The list's coins are busier, with more selling inside the 10 s, so the mixed pri
 
 ## What it changes
 
+- **Part 5e (added at 08:28, docs/research/2026-12-05-copy-list-holdout.md):** chosen on 16-25 Nov and judged on
+  26 Nov - 4 Dec, the list rule holds, and a stricter list (14 days, 20 copies, more than +0.10 a copy) is the new
+  lead: about +0.11 a 1 SOL copy at 0.01, about +31 SOL a day buying each coin once, positive at 2 SOL under every
+  pricing.
 - **Roadmap, 07:15:** "nothing at OKTech's cheapest bid; at 0.01 a thin lead" becomes "about +0.02 at 0.003, not
   proven; about +0.04 to +0.055 a copy at 0.01 on paper, every day up".
 - **The frozen rule of part 5c stands as written:** its wallets are chosen with the old pricing. Judge it with the
@@ -121,7 +144,10 @@ The list's coins are busier, with more selling inside the 10 s, so the mixed pri
 - **Size matters more than it looked.** A 1 SOL copy pays where a 0.2 SOL copy does not. A 2 SOL copy makes more on
   the primary pricing and nothing on the strict one ("Size" above).
 - **The next steps keep their order:**
-  1. A server, then paper over its first days of fresh tape.
+  1. A server, then paper over its first days of fresh tape. The repository's own lab prices our buy right and can
+     score the list's wallets on that tape: `lab --each` with a wallet rule naming them (`"only"`), `--exit hold10s
+     --no-copy-exit --buy 1`; the qualify stage's size score takes the place and the bid (`[qualify] size_sol`,
+     `size_bid_sol`, `size_position`, `size_exit`). Its places count buys after the leader's; C1 counts any trade.
   2. A landing test at 0.01 behind the list's wallets (0.2 SOL, inside the standing yes). It measures the place; it
      cannot show profit.
   3. A 1 SOL day only with the owner's yes and a daily stop.
@@ -146,3 +172,6 @@ Scratchpad `dune/tracks/CT0/`:
 - `ct5_place_size.py` (out/ct5e/: C1 and A1 at 0.2, 0.5, 1 and 2 SOL, all three readings; its 1 and 0.2 SOL values
   equal out/ct5d's on all 2,995,656 C1 rows), `ct5_blk_size.py` (the blocks at the four sizes),
   `ct5_size_estimate.py` (`ct5_size_estimate.out`) and `ct5_size_models.py` (`ct5_size_models.out`).
+- Sale times: the same three scripts with `CT5_SALE_S=5`, `15`, `20` or `30` (out/ct5e_5s/ and so on,
+  `ct5_size_estimate_5s.out` and so on), and `ct5_horizon_estimate.py` (`ct5_horizon_estimate.out`,
+  `out/ct5e/horizon_estimate.csv`).

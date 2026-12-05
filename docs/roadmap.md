@@ -6,7 +6,27 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 5 Dec, 08:01: a 2 SOL copy makes more on paper, but only if the traders behind us act as the model says
+## 5 Dec, 08:28: a stricter copy list holds when its days are split in two: about +31 SOL a day on paper at 1 SOL
+
+- **Study CT, part 5e (docs/research/2026-12-05-copy-list-holdout.md).** 90 versions of the daily list rule were
+  chosen on 16-25 Nov and judged on 26 Nov - 4 Dec. They rank the same way in both halves (rank correlation +0.97 a
+  copy), and 82 of 89 make money in the second half at a 0.01 bid's place.
+- **The new lead: a wallet goes on the day's list after at least 20 copies in the 14 days before, averaging more than
+  +0.10 a copy.** About 90 wallets a day, 55 of them copied. At 0.01, with its own places' penalty: +0.114 a 1 SOL copy
+  (90 % [+0.067, +0.161]), up on all 19 days; about +31 SOL a day buying each coin once; the worst day made +8.7.
+  - Priced strictly it still makes +0.094 at 1 SOL and +0.114 at 2 SOL.
+  - The owner's 2 SOL daily stop would never have ended a 1 SOL day early.
+  - At OKTech's cheapest bid it makes about +0.05: a cheap bid lands behind the crowd these wallets draw.
+- **Sale time (part 5d):** selling 5 to 15 s after the buy is the same; by 30 s half the edge is gone. 10 s stays.
+- **Still not proven:** its penalty rests on 43 sampled buys; the best 20 wallets give 81 % of the money; never run.
+- **Next, in the same order:**
+  1. A server; paper over its fresh tape, the lead judged against about +0.09 a copy (each coin once, 0.01), beside
+     the frozen rule of 07:15.
+  2. A 0.2 SOL landing test at 0.01 behind the lead's wallets.
+  3. A 1 SOL day only with the owner's yes, with the 2 SOL daily stop.
+  - To build there: feed the daily list (50 to 90 wallets that change every day) to the book, one sniper per wallet.
+
+## 5 Dec, 08:01 (the 07:15 list): a 2 SOL copy makes more on paper, but only if the traders behind us act as modelled
 
 - **Sizes (part 5d, docs/research/2026-12-05-copy-sale-pricing.md, "Size").** The same list and blocks priced at 0.5
   and 2 SOL a copy. At a 0.01 bid, after every cost: 0.5 SOL +0.026 a copy (18 of 19 days up), 1 SOL +0.055 (19 of
