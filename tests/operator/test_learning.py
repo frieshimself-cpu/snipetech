@@ -654,6 +654,30 @@ def test_every_turn_sees_what_the_book_already_does(paths):
     assert not L.context(paths).startswith("What the book does now")  # without the config: as before
 
 
+def test_the_turns_book_line_names_the_copy_list_in_copylist_mode():
+    """With [book] source "copylist" a turn reads that the daily copy list's traders are booked, one wallet per trader,
+    on the copy list's own 0.01 SOL bid, its fill and the hold10-stop35 exit; the verdicts' bid arms, lab and exits are
+    not named. In verdict mode the line is word for word what it was."""
+    from snipetech.config import Config
+
+    book = Config().book
+    assert L.book_line(book) == (
+        "What the book does now (do not propose what is already so): bid arms used: control (paid arm retired); a "
+        "wallet is paused after 5 losing live copies (and stays paused); each sniper is relied on for its first buy, "
+        "then replaced once the wallet holds nothing; one sniper per leader; each wallet copied only on buys of its "
+        "own floor; only verdicts of the fixed lab are booked; exits: lab for every wallet (exit_mode fixed)."
+    )
+    book.source, book.copylist_fill_sol = "copylist", 0.5
+    line = L.book_line(book)
+    assert line.startswith("What the book does now (do not propose what is already so): bid arms used: copylist ")
+    assert "the daily copy list's traders are booked, one wallet per trader" in line
+    assert "the copy list's own 0.01 SOL bid" in line and "0.5 SOL a buy" in line and "0.95 SOL or more" in line
+    assert "hold10-stop35" in line and "sold 10 s after the buy, 35 % stop" in line
+    assert "relied on for its first buy" in line and "paused after 5 losing" in line
+    for verdict_words in ("control", "paid", "verdicts of the fixed lab", "exits: lab", "own floor"):
+        assert verdict_words not in line, verdict_words
+
+
 # -- the research record: the cloud session's research rounds (docs/research/), shown to every turn ------------------
 
 

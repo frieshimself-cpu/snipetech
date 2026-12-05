@@ -253,6 +253,21 @@ def test_a_pause_record_counts_only_in_the_source_that_wrote_it(source, rec, row
     assert any(a.kind == "create" and a.wallet == W1 for a in plan.actions) == (not paused)
 
 
+@pytest.mark.parametrize(
+    "source, rec, rows, lifts",
+    [
+        pytest.param("copylist", COPYLIST_PAUSE, _on_list("2026-12-05"), "the next day's list lifts it", id="copylist"),
+        pytest.param("verdicts", VERDICT_PAUSE, _by_lab(2), "a newer lab's verdict lifts it", id="verdicts"),
+    ],
+)
+def test_a_remembered_pause_says_what_lifts_it_in_the_books_source(source, rec, rows, lifts):
+    """The line of a remembered pause says what lifts it: in copylist mode the next day's list (no lab verdict is read
+    there), in verdict mode a newer lab's verdict, as before."""
+    plan = plan_book(_inp(qualified=rows, actors={}, paused={W1: rec}), BookConfig(source=source))
+    skips = [a.reason for a in plan.actions if a.kind == "skip" and a.wallet == W1]
+    assert skips == [f"paused since 04 Dec: live paused; {lifts}"]
+
+
 @pytest.mark.parametrize("source", ["verdicts", "Copylist", "copy list", ""])
 def test_verdict_mode_never_uses_the_copylist_arm(source):
     """Any [book] source but "copylist" is verdict mode: the copy list's arm is never handed out, even when its fills

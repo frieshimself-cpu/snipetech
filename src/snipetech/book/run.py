@@ -11,10 +11,12 @@ import fcntl
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from ..config import Config
+from ..copylist import store as copylist_store
 from ..oktech import validate_exit
 from ..operator import risk_guard
 from ..operator.notify import Notifier, from_env
@@ -23,11 +25,12 @@ from ..operator.snapshot import rpc_balances
 from ..operator.tools import NoteSink
 from ..positions import SPENT_STATUSES, curve_plain_need, is_active
 from ..qualify.non_coin import NON_COIN_REASON, non_coin_traders
-from .copylist import COPYLIST_SOURCE
+from .copylist import COPYLIST_ARM, COPYLIST_SOURCE, book_rows, latest_listing, trader_links
 from .policy import (
     BOOK_NAME_RE,
     BUYING_STATUSES,
     CANNOT_PAY,
+    COPYLIST_EXIT,
     GUARD_KILL,
     ONE_SNIPER,
     WAITS_FOR_MONEY,
@@ -338,31 +341,174 @@ def _line(a) -> str:
     return " ".join(b for b in bits if b) + f" — {a.reason}"
 
 
+UNSENT = "unsent"  # the source of _sent_exit's marker: that create is skipped, and no other exit is sent in its place
+
+
 def _sent_exit(a, cfg: Config) -> ExitChoice | None:
     """The exit a create sends: the plan's choice, after the full config's last check of a wallet's own exit (its copy
-    exit must still be the one snipers send); lab, sent by name as always, when that check finds a problem."""
+    exit must still be the one snipers send); lab, sent by name as always, when that check finds a problem. The copy
+    list's exit gets the same check, and the copy list's arm and exit go out together or not at all: on a problem, or
+    on that arm with another exit (or that exit on another arm), a marker (source UNSENT) and the create is skipped."""
     e = getattr(a, "exit", None)
-    if e is None or e.source != "wallet":
+    on_list = e is not None and e.source == COPYLIST_EXIT.source
+    if on_list != (getattr(a, "arm", None) == COPYLIST_ARM):
+        why = (f"the copy list's arm and its exit {COPYLIST_EXIT.name} go out together, not the "
+               f"{getattr(a, 'arm', None)} arm with exit {e.name if e is not None else 'none'}")  # fmt: skip
+        return ExitChoice(COPYLIST_EXIT.name, None, UNSENT, why)
+    if e is None or e.source not in ("wallet", COPYLIST_EXIT.source):
         return e
     problems = validate_exit(e.params, cfg)
-    return ExitChoice("lab", None, "lab", f"{e.name} cannot be sent: {'; '.join(problems)}") if problems else e
+    if not problems:
+        return e
+    why = f"{e.name} cannot be sent: {'; '.join(problems)}"
+    return ExitChoice(e.name, None, UNSENT, why) if on_list else ExitChoice("lab", None, "lab", why)
 
 
 def _exit_words(e: ExitChoice | None) -> str:
     """The exit in the owner's line: plain lab in fixed mode; in per_wallet mode, why this exit."""
     if e is None or e.source == "fixed":
         return "exit lab"
+    if e.source == UNSENT:
+        return f"no exit can be sent ({e.reason}), so no sniper is made"
     return f"exit {e.name} ({e.reason})"
+
+
+RUN_MESSAGE_MAX = 3500  # characters of a copylist run's one message (a Telegram message holds 4,096)
+
+
+class RunMessage:
+    """The notifier of a copylist run: every line the run sends, pages included, is kept, and `flush` sends them as one
+    message when the run ends, cut at RUN_MESSAGE_MAX characters on a whole line with how many more lines the notes
+    hold (forty traders would otherwise be about 80 messages in a first run). A line told once a day
+    (`_tell_once_a_day`) counts as told only once Telegram has taken the message that holds it."""
+
+    def __init__(self, inner: Notifier):
+        self.inner = inner
+        self._lines: list[tuple[str, Callable[[], None] | None]] = []
+
+    def send(self, text: str, taken: Callable[[], None] | None = None) -> bool:
+        """Keeps the line for the run's message (False: nothing is sent yet); `taken` runs once Telegram takes it."""
+        self._lines.append((str(text), taken))
+        return False
+
+    def flush(self) -> bool:
+        """The kept lines as one message, and forgets them; nothing kept, nothing sent. True when Telegram took it."""
+        lines, self._lines = self._lines, []
+        if not lines:
+            return False
+        k = _lines_that_fit([t for t, _ in lines], RUN_MESSAGE_MAX)
+        tail = f"\n… ({len(lines) - k} more lines in the notes)" if k < len(lines) else ""
+        head = "\n".join(t for t, _ in lines[:k])
+        if len(head) + len(tail) > RUN_MESSAGE_MAX:  # a first line longer than a message is itself cut
+            head = head[: RUN_MESSAGE_MAX - len(tail) - 1] + "…"
+        if not self.inner.send(head + tail):
+            return False
+        for _, taken in lines[:k]:
+            if taken is not None:
+                with contextlib.suppress(Exception):
+                    taken()
+        return True
+
+
+def _lines_that_fit(texts: list[str], limit: int) -> int:
+    """How many of `texts`, from the first, go in one message of `limit` characters beside the line that counts the
+    rest; at least one."""
+    best, size = 1, -1
+    for k, text in enumerate(texts, 1):
+        size += len(text) + 1
+        if size > limit:
+            break
+        rest = len(texts) - k
+        if size + (len(f"\n… ({rest} more lines in the notes)") if rest else 0) <= limit:
+            best = k
+    return best
 
 
 async def run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None = None, dry: bool | None = None,
                    balances: Callable | None = None, notes: NoteSink | None = None) -> dict[str, Any]:  # fmt: skip
-    """One book run under the book lock; a run that finds another in progress does nothing."""
+    """One book run under the book lock; a run that finds another in progress does nothing. In copylist mode the owner
+    gets the run's lines as one message when it ends (RunMessage); verdict mode sends each line as it goes."""
     try:
         with book_lock(Path(cfg.storage.db_path).resolve().parent):
-            return await _run_book(svc, cfg, now, notifier=notifier, dry=dry, balances=balances, notes=notes)
+            if cfg.book.source != COPYLIST_SOURCE:
+                return await _run_book(svc, cfg, now, notifier=notifier, dry=dry, balances=balances, notes=notes)
+            message = RunMessage(
+                notifier or from_env(OperatorPaths(Path(cfg.storage.db_path).resolve().parent).ensure())
+            )
+            try:
+                return await _run_book(svc, cfg, now, notifier=message, dry=dry, balances=balances, notes=notes)
+            finally:
+                message.flush()
     except BookBusy as exc:
         return {"dry": True, "skipped": str(exc), "actions": {}, "ranked": 0}
+
+
+NO_LIST = "[book] no copy list for today or yesterday"
+
+
+def _note_daily(notes: NoteSink, notifier, sig: str, text: str, now: float, page: bool) -> None:
+    """`text` (it starts with `sig`) once a day: sent to the owner as a decision line while `page` (the book is live),
+    else only noted; a day noted while the book was off is still sent once it is live."""
+    if notes.has_today(f"[decision] {sig}", now) or (not page and notes.has_today(sig, now)):
+        return
+    line = notes.write(text, "decision" if page else "info")
+    if page:
+        notifier.send(line)
+
+
+def _why(exc: BaseException) -> str:
+    return (str(exc) if type(exc) is ValueError else f"{type(exc).__name__}: {exc}")[:160]
+
+
+def _no_list_words(folder: Path, today: date) -> tuple[str, str] | None:
+    """Why a run found no list to trade, as the note's (sig, text): the newest file that cannot be read and why, or no
+    file for today or yesterday. None when the newest file reads well now (written since: the next run trades it)."""
+    for day in (today, today - timedelta(days=1)):
+        sig = f"[book] the copy list of {day.isoformat()} cannot be read"
+        try:
+            listing = copylist_store.read_json(folder, "list", day)
+        except Exception as exc:  # noqa: BLE001 - a file that does not parse, or cannot be opened
+            return sig, f"{sig}: {_why(exc)}; no trader is wanted"
+        if listing is None:
+            continue
+        if not isinstance(listing, dict) or not isinstance(listing.get("listed"), list):
+            return sig, f"{sig}: it holds no list of wallets; no trader is wanted"
+        return None
+    return NO_LIST, f"{NO_LIST}: no trader is wanted"
+
+
+def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: bool
+                     ) -> tuple[list[dict], dict[str, list[str]], str | None]:  # fmt: skip
+    """Copylist mode's wallets, ties and list day: the rows of today's copy list (the UTC date of `now`), else
+    yesterday's (copylist.latest_listing: never an older day's, never past a newer file that cannot be read), and its
+    traders' links as the only ties (no qualify record joins two of its traders). When today's list is traded,
+    yesterday's file adds links, never rows (a trader whose list names another wallet overnight keeps one sniper); one
+    that cannot be read adds none and says nothing. No list, or one that cannot be read: no wallet is wanted, so the
+    plan stops the snipers that hold nothing, and a note says why once a day."""
+    folder = copylist_store.root(cfg)
+    today = datetime.fromtimestamp(now, UTC).date()
+    try:
+        found = latest_listing(folder, today)
+    except Exception:  # noqa: BLE001 - read as no list; the note below says which file and why
+        found = None
+    if found is None:
+        words = _no_list_words(folder, today)
+        if words is not None:
+            _note_daily(notes, notifier, *words, now, page)
+        return [], {}, None
+    day, listing = found
+    try:  # a broken file is never used in part
+        bookable, actors = book_rows(listing, cfg.book.copylist_min_leader_sol), trader_links(listing)
+    except Exception as exc:  # noqa: BLE001
+        sig = f"[book] the copy list of {day.isoformat()} cannot be read"
+        _note_daily(notes, notifier, sig, f"{sig}: {_why(exc)}; no trader is wanted", now, page)
+        return [], {}, None
+    if day == today:  # exactly yesterday's file, never an older one; one that cannot be read leaves today's links
+        with contextlib.suppress(Exception):
+            older = copylist_store.read_json(folder, "list", today - timedelta(days=1))
+            if isinstance(older, dict) and isinstance(older.get("listed"), list):
+                actors = trader_links(listing, older)
+    return bookable, actors, day.isoformat()
 
 
 async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None = None, dry: bool | None = None,
@@ -460,16 +606,22 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     # a live row computed before a wallet's fresh start still holds its old trips: not read until measure recomputes it
     live_rows = {r["wallet"]: r for r in store.wallet_live()
                  if not (r["wallet"] in fresh and float(r.get("updated_at") or 0) < fresh[r["wallet"]])}  # fmt: skip
-    bookable = _bookable(store)
+    copylist = b.source == COPYLIST_SOURCE
+    list_day: str | None = None
     twins: dict[str, list[str]] = {}
-    try:  # which wallets buy together, and which are twins: one sniper an actor (policy.actor_members)
-        actors: dict[str, list[str]] | None = _actor_links(store, bookable, snipers, now=now)
-        twins = _actor_links(store, bookable, snipers, twins=True, now=now)
-    except Exception as exc:  # noqa: BLE001 - not known this run: nothing new is added below
-        actors = None
-        sig = "[book] could not read which wallets buy together"
-        if not notes.has_today(sig, now):
-            notes.write(f"{sig} ({type(exc).__name__}): no new sniper, start or replacement in such a run", "info")
+    actors: dict[str, list[str]] | None
+    if copylist:  # the daily copy list in place of the verdicts: its rows, and its traders as the only ties
+        bookable, actors, list_day = _copylist_inputs(cfg, now, notes, notifier, page=live_mode)
+    else:
+        bookable = _bookable(store)
+        try:  # which wallets buy together, and which are twins: one sniper an actor (policy.actor_members)
+            actors = _actor_links(store, bookable, snipers, now=now)
+            twins = _actor_links(store, bookable, snipers, twins=True, now=now)
+        except Exception as exc:  # noqa: BLE001 - not known this run: nothing new is added below
+            actors = None
+            sig = "[book] could not read which wallets buy together"
+            if not notes.has_today(sig, now):
+                notes.write(f"{sig} ({type(exc).__name__}): no new sniper, start or replacement in such a run", "info")
     non_coin: dict[str, str] | None = {}
     try:  # which of them swap into a dollar coin or wrapped SOL: a copy sniper follows them there (qualify/non_coin.py)
         non_coin = non_coin_traders(store, [str(v["wallet"]) for v in bookable if v.get("wallet")], now)
@@ -514,7 +666,6 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
         rec = dict(store.coverage(PAUSED_KEY) or {})
         versions = {v.get("wallet"): (v.get("copy_plan") or {}).get("lab_version") if isinstance(v.get("copy_plan"), dict)
                     else None for v in inp.qualified}  # fmt: skip
-        copylist = b.source == COPYLIST_SOURCE
         for w, why in plan.paused.items():  # a record of this source is kept; one of the other never counts here
             if not pause_applies(rec.get(w), copylist):
                 rec[w] = {"reason": why, "ts": int(now), "lab_version": versions.get(w), "source": b.source}
@@ -576,7 +727,9 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     best_q = max(qualified, key=lambda v: float(v.get("score") or 0), default=None)
     seen = {"ranked": len(plan.ranked),
             "best": {"wallet": best_q.get("wallet"), "score": best_q.get("score")} if best_q else None,
-            "stale": len(_qualified(store)) - len(qualified)}  # fmt: skip
+            "stale": 0 if copylist else len(_qualified(store)) - len(qualified)}  # fmt: skip
+    if copylist:  # the copy list's day the run traded; None without a list (no verdict is read: none is stale)
+        seen["list_day"] = list_day
     counts: dict[str, int] = {}
     for a in plan.actions:
         counts[a.kind] = counts.get(a.kind, 0) + 1
@@ -644,8 +797,13 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
                 continue
             arm, floor = b.bid_arms.get(a.arm) or {}, _floor(b, a)
             ex = _sent_exit(a, cfg)
-            # lab goes by name, exactly the call the book always made; only a wallet's own exit is sent as exit_params
-            own = ex is not None and ex.source == "wallet"
+            if ex is not None and ex.source == UNSENT:  # no sniper rather than one with another exit
+                sig = f"[book] create {a.wallet[:6]} skipped"
+                _note_daily(notes, notifier, sig, f"{sig}: {ex.reason}; no other exit is sent in its place", now, True)
+                continue
+            # lab goes by name, exactly the call the book always made; a wallet's own exit and the copy list's are sent
+            # as exit_params, under their names
+            own = ex is not None and ex.source in ("wallet", COPYLIST_EXIT.source)
             name, extra = (ex.name, {"exit_params": dict(ex.params)}) if own else ("lab", {})
             if caps.get(a.wallet):
                 extra["max_mcap_sol"] = caps[a.wallet]  # the owner's cap: a ceiling on our own fill (maxMcapUsd)
@@ -654,11 +812,16 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
                 # is the floor of the buy bid, sent with the bid in the tip and the priority at OKTech's minimum
                 # (policy.arm_bid: OKTech charges the buy priority again on every sell): the fee policy (fees.py) may
                 # raise the tip for this leader on evidence inside the owner's [fees] bounds, and prices the sells
-                # (sell tip + near-zero sell priority)
+                # (sell tip + near-zero sell priority). The copy list's arm is sent as its bid exactly, never a floor
+                # the policy may raise: its paper priced that bid
+                if a.arm == COPYLIST_ARM:
+                    exact = arm_bid(b.bid_arms[COPYLIST_ARM])
+                    bid: dict[str, Any] = {"priority_fee": exact["buy_priority"], "tip": exact["buy_tip"]}
+                else:
+                    bid = {"fee_floor": arm_bid(arm)}
                 rep = await svc.oktech_copylist([f"{a.wallet}:book:{floor:g}:{name}"], cfg.oktech.wallet or "SNIPER", create=True,
                                                 buy_sol=a.fill_sol or b.fill_min_sol, max_buys=b.max_buys_per_sniper, exit_name=name,
-                                                fee_floor=arm_bid(arm),
-                                                send_count=b.send_count, tag=f"arm:{a.arm}",
+                                                send_count=b.send_count, tag=f"arm:{a.arm}", **bid,
                                                 compute_units=arm.get("cu"), salt=f"g{int(now)}", **extra)  # fmt: skip
                 for s in rep.get("snipers", []):
                     if s.get("oktech_id"):
@@ -938,9 +1101,21 @@ def _tell_once_a_day(store, notifier: Notifier, notes: NoteSink, line: str, now:
     text = None if notes.has_today(line, now) else notes.write(line, "decision")
     if line in told:
         return
+    if isinstance(notifier, RunMessage):  # a copylist run: told once Telegram takes the run's one message
+        notifier.send(text or line, taken=lambda: _mark_told(store, day, line))
+        return
     if notifier.send(text or line):
         with contextlib.suppress(Exception):
             store.set_coverage(TOLD_KEY, {"day": day, "lines": sorted(told | {line})[-100:]})
+
+
+def _mark_told(store, day: str, line: str) -> None:
+    """`line` told on `day` (TOLD_KEY), beside the lines told before it: read again here, since a run's one message
+    marks its lines one after another."""
+    with contextlib.suppress(Exception):
+        rec = store.coverage(TOLD_KEY) or {}
+        told = set(rec.get("lines") or []) if rec.get("day") == day else set()
+        store.set_coverage(TOLD_KEY, {"day": day, "lines": sorted(told | {line})[-100:]})
 
 
 # 19 Nov: 191 of the key's 200 snipers were the book's own and ended (OKTech: "finished"), and nothing ever deleted

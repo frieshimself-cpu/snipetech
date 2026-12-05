@@ -557,7 +557,8 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
         if w and not why and still_paused(q, inp.paused.get(w), copylist):
             rec = inp.paused[w]
             since = time.strftime("%d %b", time.gmtime(float(rec.get("ts") or inp.now)))
-            why = f"paused since {since}: {rec.get('reason') or 'live losses'}; a newer lab's verdict lifts it"
+            lifts = "the next day's list lifts it" if copylist else "a newer lab's verdict lifts it"
+            why = f"paused since {since}: {rec.get('reason') or 'live losses'}; {lifts}"
             plan.actions.append(Action("skip", w, None, None, None, why))
             dropped[w[:6]] = why
             kept_paused.add(w)

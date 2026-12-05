@@ -171,6 +171,39 @@ def test_latest_listing_unreadable_file_gives_none(tmp_path):
 def test_trader_links_refuses_an_entry_without_a_wallet():
     with pytest.raises(ValueError):
         trader_links(_listing(listed=[{"copies": 3, "mean": 0.1, "trader": "T"}]))
+    with pytest.raises(ValueError):  # in any of several listings
+        trader_links(_listing(), _listing(listed=[{"copies": 3, "mean": 0.1, "trader": "T"}]))
+
+
+def _entry(wallet, trader):
+    return {"wallet": wallet, "copies": 30, "mean": 0.2, "trader": trader}
+
+
+def test_trader_links_one_listing_is_as_before():
+    """One listing given alone, or given twice: the same links as the one-listing call always gave."""
+    assert trader_links(_listing()) == {"a": ["b"], "b": ["a"]}
+    assert trader_links(_listing(), _listing()) == {"a": ["b"], "b": ["a"]}
+    assert trader_links(_listing(listed=[_entry("a", "T1"), _entry("c", "T2")])) == {}
+
+
+def test_trader_links_the_same_trader_on_two_days_links_its_wallets():
+    """Yesterday's list chose a for trader T, today's chooses b: a and b are one trader, so a's sniper and b's are
+    never two snipers on one trader's signal."""
+    yesterday = _listing("2026-12-04", [_entry("a", "T"), _entry("c", "U")])
+    today = _listing("2026-12-05", [_entry("b", "T"), _entry("d", "V")])
+    assert trader_links(today, yesterday) == {"b": ["a"], "a": ["b"]}
+
+
+def test_trader_links_a_wallet_on_both_days_under_two_ids_joins_the_groups():
+    """The list's trader ids are only the grouping of their own day: a wallet listed on both days under two ids joins
+    the two days' groups into one trader, and every wallet of it maps to all the others (in the order first listed)."""
+    yesterday = _listing("2026-12-04", [_entry("a", "T1"), _entry("b", "T1"), _entry("z", "T9")])
+    today = _listing("2026-12-05", [_entry("b", "T7"), _entry("c", "T7"), _entry("y", "T8")])
+    assert trader_links(today, yesterday) == {"b": ["c", "a"], "c": ["b", "a"], "a": ["b", "c"]}
+    # the same trader id on two days is one trader even with no wallet in common, and joins through a shared wallet
+    third = _listing("2026-12-03", [_entry("x", "T8")])
+    assert trader_links(today, yesterday, third) == {"b": ["c", "a"], "c": ["b", "a"], "a": ["b", "c"],
+                                                    "y": ["x"], "x": ["y"]}  # fmt: skip
 
 
 def test_bid_at_minimum_ignores_the_copylist_arm_in_verdict_mode():

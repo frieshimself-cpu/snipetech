@@ -11,7 +11,8 @@ import time
 from ..config import Config
 from ..operator import risk_guard
 from ..operator.paths import OperatorPaths
-from .policy import BookStops, relied_buys
+from .copylist import COPYLIST_ARM, COPYLIST_EXIT_PARAMS, COPYLIST_SOURCE
+from .policy import NO_COPYLIST_FILL, BookStops, arm_fee_sol, copylist_arms, relied_buys
 
 
 def book_flag(paths: OperatorPaths):
@@ -202,13 +203,26 @@ def _count(n: int, noun: str) -> str:
 
 
 def book_line(cfg: Config, paths: OperatorPaths | None = None) -> str:
-    """What the book does, with the stops that apply: the owner's /risk values where set, else the config's."""
+    """What the book does, with the stops that apply: the owner's /risk values where set, else the config's. In
+    copylist mode, the copy list's terms in place of the verdicts' gates, bar and fills."""
     b = cfg.book
-    bar = effective_min_score(cfg, paths) if paths is not None else b.min_score
     relied = relied_buys(b)
     spares = max(0, int(b.max_buys_per_sniper) - relied)
     risk, stops = _stops_words(book_stops(cfg, paths))
-    return (f"it copies only wallets that clear every gate and score at least {bar:g} SOL a trade, {b.fill_min_sol:g}-{b.fill_max_sol:g} SOL a fill, "
+    fill = copylist_arms(b).get(COPYLIST_ARM)
+    if b.source == COPYLIST_SOURCE and not fill:
+        what = f"it trades the daily copy list, but {NO_COPYLIST_FILL}, so it makes no sniper"
+    elif b.source == COPYLIST_SOURCE:
+        bid = arm_fee_sol(b.bid_arms.get(COPYLIST_ARM) or {})
+        hold, stop = COPYLIST_EXIT_PARAMS["max_hold_secs"], COPYLIST_EXIT_PARAMS["stop_loss"]
+        what = (f"it trades the daily copy list: one sniper per listed trader, on the trader's buys of "
+                f"{b.copylist_min_leader_sol:g} SOL or more, {fill:g} SOL a buy at a {bid:g} SOL bid, sold {hold:g} s "
+                f"after the buy with a {stop * 100:g} % stop behind the timer")  # fmt: skip
+    else:
+        bar = effective_min_score(cfg, paths) if paths is not None else b.min_score
+        what = (f"it copies only wallets that clear every gate and score at least {bar:g} SOL a trade, "
+                f"{b.fill_min_sol:g}-{b.fill_max_sol:g} SOL a fill")  # fmt: skip
+    return (f"{what}, "
             f"{risk}{stops}. "
             f"Each sniper is relied on for {_count(relied, 'buy')}, keeps {_count(spares, 'spare')}, and is replaced once the wallet holds nothing. "
             f"A stop never strands a coin: while the wallet holds one, every book sniper keeps running until it is sold, and each can make up to "

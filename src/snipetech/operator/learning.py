@@ -496,6 +496,14 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _g(*values: Any) -> str:
+    """Numbers from the config, added up and written as the owner writes them; "?" when one is not a number."""
+    try:
+        return f"{sum(float(v or 0.0) for v in values):g}"
+    except (TypeError, ValueError):
+        return "?"
+
+
 def _idea_flags(idea: dict[str, Any]) -> str:
     flags = ["being tested"] if idea.get("status") == "testing" else []
     return ", ".join(flags + (["needs your yes"] if idea.get("owner_needed") else []))
@@ -503,8 +511,28 @@ def _idea_flags(idea: dict[str, Any]) -> str:
 
 def book_line(book: Any) -> str:
     """The book's current settings in one line, so a turn never asks the owner for what is already so."""
+    from ..book.copylist import COPYLIST_ARM, COPYLIST_EXIT_NAME, COPYLIST_EXIT_PARAMS, COPYLIST_SOURCE
+
+    if getattr(book, "source", None) == COPYLIST_SOURCE:  # the daily copy list, on its own arm, fill and exit
+        arm = (book.bid_arms or {}).get(COPYLIST_ARM)
+        arm = arm if isinstance(arm, dict) else {}
+        hold, stop = COPYLIST_EXIT_PARAMS["max_hold_secs"], COPYLIST_EXIT_PARAMS["stop_loss"]
+        parts = [
+            f"bid arms used: {COPYLIST_ARM} (the copy list's own {_g(arm.get('priority'), arm.get('tip'))} SOL bid)",
+            (
+                f"a wallet is paused after {getattr(book, 'live_kill_n', 5)} losing live copies (and stays paused "
+                "until the next day's list)"
+            ),
+            "each sniper is relied on for its first buy, then replaced once the wallet holds nothing",
+            (
+                "the daily copy list's traders are booked, one wallet per trader, each copied on its buys of "
+                f"{_g(book.copylist_min_leader_sol)} SOL or more at {_g(book.copylist_fill_sol)} SOL a buy"
+            ),
+            f"exit: {COPYLIST_EXIT_NAME} for every sniper (sold {hold:g} s after the buy, {stop * 100:g} % stop)",
+        ]
+        return "What the book does now (do not propose what is already so): " + "; ".join(parts) + "."
     # the copy list's arm is its own source's (book/copylist.py), not one of the verdict book's bid arms
-    arms = {a: v for a, v in (book.bid_arms or {}).items() if a != "copylist"}
+    arms = {a: v for a, v in (book.bid_arms or {}).items() if a != COPYLIST_ARM}
     live = [a for a, v in arms.items() if not (isinstance(v, dict) and v.get("retired"))]
     gone = [a for a, v in arms.items() if isinstance(v, dict) and v.get("retired")]
     per_wallet = str(getattr(book, "exit_mode", "fixed")) == "per_wallet"

@@ -63,18 +63,35 @@ def book_rows(listing: dict, min_leader_sol: float) -> list[dict]:
     return sorted((v[2] for v in best.values()), key=lambda r: (-r["score"], r["wallet"]))
 
 
-def trader_links(listing: dict) -> dict[str, list[str]]:
-    """Each wallet of a trader with two or more listed wallets, mapped to that trader's other listed wallets (the
-    `actors` input of BookInputs: no copy lands between one operator's own wallets)."""
-    by_trader: dict[str, list[str]] = {}
-    for entry in listing["listed"]:
-        wallet = entry.get("wallet") if isinstance(entry, dict) else None
-        if not wallet or not isinstance(wallet, str):
-            raise ValueError(f"a listed entry has no wallet: {entry!r}")
-        wallets = by_trader.setdefault(str(entry.get("trader") or wallet), [])
-        if wallet not in wallets:
-            wallets.append(wallet)
-    return {w: [o for o in ws if o != w] for ws in by_trader.values() if len(ws) > 1 for w in ws}
+def trader_links(*listings: dict) -> dict[str, list[str]]:
+    """Each wallet of a trader with two or more listed wallets, mapped to that trader's other listed wallets, in the
+    order first listed (the `actors` input of BookInputs: no copy lands between one operator's own wallets). Given
+    several listings (the traded list and yesterday's), two wallets are one trader when they share a trader id in any
+    of them, or are joined through a wallet listed in more than one: a trader whose list names another wallet overnight
+    keeps one sniper. Raises ValueError on an entry without a wallet, in any listing."""
+    root: dict[tuple[str, str], tuple[str, str]] = {}  # a wallet ("w", address) or a trader id ("t", id) -> its group
+
+    def find(node: tuple[str, str]) -> tuple[str, str]:
+        root.setdefault(node, node)
+        while root[node] != node:
+            node = root[node]
+        return node
+
+    wallets: list[str] = []
+    for listing in listings:
+        for entry in listing["listed"]:
+            wallet = entry.get("wallet") if isinstance(entry, dict) else None
+            if not wallet or not isinstance(wallet, str):
+                raise ValueError(f"a listed entry has no wallet: {entry!r}")
+            if ("w", wallet) not in root:
+                wallets.append(wallet)
+            a, b = find(("w", wallet)), find(("t", str(entry.get("trader") or wallet)))
+            if a != b:
+                root[a] = b
+    groups: dict[tuple[str, str], list[str]] = {}
+    for w in wallets:
+        groups.setdefault(find(("w", w)), []).append(w)
+    return {w: [o for o in ws if o != w] for ws in groups.values() if len(ws) > 1 for w in ws}
 
 
 def measured_arms(book: BookConfig) -> dict[str, dict]:
