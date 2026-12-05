@@ -55,13 +55,16 @@ duckdb for loading and frames; the port does the same work with `pyarrow.parquet
 - `copylist.frame.from_pumpfundata(paths)` reads the hourly files under `<data>/history/pumpfundata/` (the research's
   source; also used to start a new server's first week). It reads both the vendor's files (with `signature`) and the
   research's slim files (with `sig8` and `row`), and gives both the same transaction ids.
-- `copylist.frame.from_tape(db_path, t0, t1)` reads `trades`, `launches` and the completions table. The tape does not
-  store the real SOL reserve: `rs = vs − 30 SOL` holds on standard curves, and mayhem coins are valued strictly anyway.
+- `copylist.frame.from_tape(db_path, t0, t1)` reads `trades`, `launches` and the completions table. The recorder keeps
+  the curve's real SOL reserve (`trades.r_quote_after`, from 5 Dec; NULL means not recorded). On rows recorded before
+  it, `rs = vs - 30 SOL` holds on standard curves only, and mayhem copies go unpriced (check reports them apart). The
+  strict sale is capped by `rs`, so valuing a mayhem coin strictly did not avoid the gap.
 - `snipetech copylist check --day D` compares the two readers' copies for a day both hold, before the tape is trusted.
 
 **Companions from earlier days only.** The scripts counted companion pairs over all 26 days, so a copy on 16 Nov used
 habits seen in December (the look-ahead check, L2). The port keeps each day's pair counts and gives day D the pairs
-counted on days before D. On the 7-day list this cost about 1 SOL a day.
+counted on the 28 days before D (D - 28 days up to D - 1). On the 7-day list this cost about 1 SOL a day. The research
+used at most 26 days, and a server's memory stays bounded: 3.6 GB at 24 days of pairs, and growing.
 
 **Per-day files, not the database.** Under `<data>/copylist/`:
 - `copies_<day>.parquet`: one row per copy and landing (C1, A1), the scripts' columns: strict and mixed nets at 0.2,
@@ -79,7 +82,9 @@ research); the paper prices a race with no transaction between our C1 place and 
 
 **The paper judges three lists, two ways.** The lists: 7 days and +0.10 (first choice), 14 days and +0.10, and the
 07:15 rule (7 days and +0.05). Each coin once, 1 SOL, a 0.01 bid, mixed pricing, the checked penalty at 0.01
-(−0.056) taken off and named. Two ways of keeping one copy of a coin:
+(−0.0503) taken off and named. That is the checked penalty without the completion races: the research's −0.056
+already contains them, and the paper prices each gap-0 race itself as a failed buy, so −0.056 counted them twice.
+Two ways of keeping one copy of a coin:
 - the files' order, as the research did;
 - one wallet per trader (the trader's wallet with the most copies in the window), the planned live setup.
 

@@ -254,7 +254,9 @@ def test_a_mayhem_coin_without_its_real_sol_is_left_out(tmp_path):
     assert sorted(rows["mint"].to_pylist()) == ["X", "X"]
     paper = paper_day(copies, [Listed("L", 1, 0.1), Listed("P", 1, 0.1)], {})
     assert paper["copies"] == 2
-    assert paper["sol_all"] == pytest.approx(got[("X", 110, "C1")]["net1m"] + got[("X", 120, "C1")]["net1m"] - 0.112)
+    assert paper["sol_all"] == pytest.approx(
+        got[("X", 110, "C1")]["net1m"] + got[("X", 120, "C1")]["net1m"] - 2 * 0.0503
+    )
 
 
 def test_an_emptied_mayhem_curve_is_priced(tmp_path):

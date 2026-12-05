@@ -47,11 +47,13 @@ def paper_day(
     traders: dict[str, str],
     *,
     keep: str = "file",
-    penalty: float = -0.056,
+    penalty: float = -0.0503,
     bid: float = 0.01,
 ) -> dict:
     """One day's paper for a list. `keep="trader"` keeps only each trader's listed wallet with the most window copies
-    (ties: the smallest address); a wallet missing from `traders` is its own trader."""
+    (ties: the smallest address); a wallet missing from `traders` is its own trader. The default penalty, -0.0503, is the
+    checked one without the completion races: the paper prices each race itself as a failed buy, so the research's
+    -0.056, which contains them, would count them twice."""
     if keep not in ("file", "trader"):
         raise ValueError(f"keep is 'file' or 'trader', not {keep!r}")
     names = [x.wallet for x in listed]

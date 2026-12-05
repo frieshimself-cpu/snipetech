@@ -125,6 +125,15 @@ def test_missing_days_are_named(env, capsys):
     assert "pump_fun" in cap.err and not (env["root"] / "copies_2026-11-22.parquet").exists()
 
 
+def test_build_uses_28_days_of_pairs(env, capsys):
+    """The companions are the pairs of the 28 days before D: a day 30 back is left out, D - 28 and D - 1 are used."""
+    day = date.fromisoformat(DAY)
+    for back in (30, 28, 1):
+        store.write_counts(env["root"], day - timedelta(days=back), small_counts())
+    out = build(env, capsys)
+    assert out["companion_days"] == [(day - timedelta(days=28)).isoformat(), (day - timedelta(days=1)).isoformat()]
+
+
 def test_day_words(env, capsys):
     yesterday = json.loads(run(env, capsys, "list", "--day", "yesterday", "--json").out)["day"]
     today = json.loads(run(env, capsys, "list", "--day", "today", "--json").out)["day"]

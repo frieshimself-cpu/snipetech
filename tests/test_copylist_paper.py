@@ -86,8 +86,8 @@ def test_race_counts_as_failed():
 def test_penalty_is_named_and_applied():
     t = table([c1("a", 0.5, mint="M", slot=10, net1m=0.25), c1("a", 0.5, mint="N", slot=10, net1m=0.125)])
     default = paper_day(t, listed(("a", 2)), {})
-    assert default["penalty"] == -0.056 and default["bid"] == 0.01 and default["keep"] == "file"
-    assert default["sol_all"] == pytest.approx(0.25 + 0.125 - 2 * 0.056)
+    assert default["penalty"] == -0.0503 and default["bid"] == 0.01 and default["keep"] == "file"
+    assert default["sol_all"] == pytest.approx(0.25 + 0.125 - 2 * 0.0503)
     none = paper_day(t, listed(("a", 2)), {}, penalty=0.0)
     assert none["sol_once"] == pytest.approx(0.375) and none["penalty"] == 0.0
     # the value is the mixed net, not the strict one (net1 is 0.5)

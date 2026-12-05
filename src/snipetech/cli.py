@@ -3450,6 +3450,19 @@ def _copylist_source(args, cfg: Config, day) -> dict:
     return _copylist_tape(args, cfg, day) if args.source == "tape" else _copylist_pfd(args, cfg, day)
 
 
+COPYLIST_COMPANION_DAYS = 28  # the research used at most 26 days; a server's memory stays bounded
+
+
+def _copylist_prior_days(folder, day) -> list:
+    """The stored pairs days the companions of `day` come from: D - 28 days <= d < D (build and check share it)."""
+    from datetime import timedelta
+
+    from .copylist import store as cs
+
+    first = day - timedelta(days=COPYLIST_COMPANION_DAYS)
+    return [d for d in cs.stored_days(folder, "pairs") if first <= d < day]
+
+
 def _copylist_build(args, cfg: Config, day, folder) -> int:
     """A day's copies and companion counts from the bought files or the tape (_copylist_pfd, _copylist_tape), holding
     a lab slot while it reads and computes."""
@@ -3459,7 +3472,7 @@ def _copylist_build(args, cfg: Config, day, folder) -> int:
 
     data = Path(cfg.storage.db_path).resolve().parent
     src = _copylist_source(args, cfg, day)
-    prior = [d for d in cs.stored_days(folder, "pairs") if d < day]
+    prior = _copylist_prior_days(folder, day)
     with lab_lock(data):
         comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
         res = _copylist_compute(src, comp, day)
@@ -3501,7 +3514,7 @@ def _copylist_check(args, cfg: Config, day, folder) -> int:
 
     data = Path(cfg.storage.db_path).resolve().parent
     srcs = (_copylist_pfd(args, cfg, day), _copylist_tape(args, cfg, day))
-    prior = [d for d in cs.stored_days(folder, "pairs") if d < day]
+    prior = _copylist_prior_days(folder, day)
     with lab_lock(data):
         comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
         res = [_copylist_compute(src, comp, day) for src in srcs]
