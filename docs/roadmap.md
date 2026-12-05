@@ -6,6 +6,22 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 5 Dec, 06:00: copying Cupseyy with a 10 s sale pays on paper if our buy lands among his first five trades; not proven
+
+- **Study CT, parts 3, 4 and 6 (docs/research/2026-12-05-cupseyy-copy-judged.md).** The rule: copy every buy of
+  Cupseyy's of at least 0.95 SOL, once while held, and sell 10 s after our buy, at 1 SOL and OKTech's minimum bid.
+  - Judged on 13 days, landing 3rd behind his buy: +0.081 SOL a copy, 9 of 13 days up, about +2.0 SOL a day.
+  - Landing 1st or 2nd pays much more; five trades back it loses.
+- **Not proven, for two reasons.**
+  - On the only days nobody used (9-12 Nov), landing 3rd was flat (−0.002 a copy, 2 of 4 days up).
+  - Nobody knows yet where a cheap bid lands behind him. At a 0.05 bid, landing 3rd makes +0.034.
+- **What else it showed.** His first buy of a coin carries the profit; his repeats lose. At 0.2 SOL it is +0.016 a
+  copy landing 3rd. Gake Side drops out on the judged days (+0.037 landing 3rd, negative without its best 5 coins).
+- **Next.**
+  1. Where a 0.003, 0.01 and 0.05 bid land behind Cupseyy, from public-node blocks (no SOL).
+  2. Once a server is back, a 0.2 SOL live test behind him, inside the standing yes.
+  3. 1 SOL only with the owner's yes and a daily stop.
+
 ## 5 Dec, 05:35: the paper engine reproduces our real copies; what is left of the copy lead is the place a real bid gets
 
 - **Study CT, part 1 (docs/research/2026-12-05-copy-calibration.md).** The engine behind run 9's copy lead gives our
