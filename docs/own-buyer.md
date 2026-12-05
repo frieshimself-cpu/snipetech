@@ -162,6 +162,22 @@ thousands of blocks; the trade files carry no fees, and the public node gives th
 most 0.5 SOL at risk, and the owner's yes first. Nor whether the bid the followers paid would buy the place for us:
 they may also see the trigger earlier than we do, or send from closer to the leader.
 
+**How the day is judged besides the verdict (study FB, 5 Dec; docs/research/2026-12-05-fast-bot-study.md).** A go
+says the big buy reached us while its block was open. It does not say we would have been first behind it: the
+winner of that place lands about 16 ms after the big buy, and the trip from the big buy to us and back takes 30-50 ms
+even for a leader near Frankfurt. So each line is also read for the place our buy would have taken: where in the
+block it would have arrived (the trigger's `index` and `block_txs`, the slot's length and our trips), and how many of
+the ten named followers (`first_behind`, the leader's own wallets apart) stood ahead of it. Those places are priced
+with rule C's values at 1 SOL and a 0.003 round trip: +0.075 right behind the leader's run, +0.027 one later, +0.010
+two later, +0.003 three later, -0.007 first in the next block. Go on to SOL only if the places won are worth money
+at 1 SOL. At 0.2 SOL nothing pays at a place a bot can count on, so the case needs 1 SOL a buy, which is the owner's
+call. If the places do not pay, the road left is a bought seat (`--behind`, below). Study LC (5 Dec) measures from
+about 2,000 public-node blocks how the place falls with each ms of delay, so the day's lines can be read against it.
+The first live test after a go, inside the standing yes: about 100 buys of 0.02 SOL from the sniper wallet behind
+rule C's triggers, sold at 3 s, stopped at 100 fills or 0.5 SOL lost, each fill recording our real place, the bid,
+failed sends and who stood ahead. It measures the place, not profit (fees alone cost about 0.2-0.35 SOL), and it
+needs a fast sender and the owner's yes for this buyer's first send.
+
 **Its limits.**
 - It reads the processed stream: a transaction comes after the leader's block has run it, not when its shreds arrive.
   The stream's protocol also has a shred-level subscription (`SubscribeDeshred`), which would come earlier; whether
