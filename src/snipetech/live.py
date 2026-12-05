@@ -145,6 +145,8 @@ AMM_SEEN_MAX = 50_000  # signatures recorded on the PumpSwap side, so a replay o
 # day across restarts), and after each step the loop gets PRUNE_REST times the step's own time, so the prune never
 # takes more than a quarter of it. The record keeps when the last prune ran as well (`pruned`): held in memory alone,
 # every new process pruned at its first tick, while its replay caught up (22 Nov: a 5.1 s hold of the loop there).
+# And where the prunes have cut the tape (`cutoff`, unix seconds, 5 Dec): the copy list's tape build refuses a day that
+# starts before it (copylist/frame.tape_cutoff).
 PRUNE_KEY = "prune"
 PRUNE_WALK_SECS = 86_400.0
 PRUNE_REST = 3.0
@@ -183,6 +185,16 @@ ACTIONS = {
 def _refused(exc: sqlite3.OperationalError) -> bool:
     """The database turned a write away because another writer has it (waited out next tick), nothing else."""
     return "locked" in str(exc) or "busy" in str(exc)
+
+
+def _cut_at(record: Any, cutoff: int) -> dict[str, Any]:
+    """The prune record (`PRUNE_KEY`) with its `cutoff` at `cutoff`, or left where it stands when that is later (what
+    a prune deleted stays deleted); its other keys kept."""
+    rec = dict(record) if isinstance(record, dict) else {}
+    held = rec.get("cutoff")
+    if isinstance(held, int | float) and not isinstance(held, bool) and held > cutoff:
+        cutoff = int(held)
+    return {**rec, "cutoff": int(cutoff)}
 
 
 def fit_slot_secs(heads: Iterable[tuple[int, int]]) -> tuple[float, float] | None:
@@ -1806,6 +1818,10 @@ class LiveWatcher:
                     return
                 log.warning("tape: the days to keep could not be worked out (%s); keeping %.1f", exc, self.retain_days)
             cutoff = int(now - self.retain_days * 86400)
+            # where the tape is cut, in the record before anything is deleted (a prune stopped half way has cut there
+            # already): a reader of the file, or of a copy of it, knows the days it no longer holds whole (the copy
+            # list's tape build refuses them). Never taken back: a prune keeping more days brings back nothing.
+            self.store.rewrite_coverages([PRUNE_KEY], lambda have: {PRUNE_KEY: _cut_at(have.get(PRUNE_KEY), cutoff)})
             steps = self.store.prune_steps(cutoff, walks=walks)
             while True:
                 t0 = time.perf_counter()
@@ -1818,8 +1834,10 @@ class LiveWatcher:
                 # the loop's turn: with one turn between steps the streams were served once a step for as long as the
                 # prune ran (11 Nov: 47-50 s an hour, PumpSwap dropped with "client could not keep up")
                 await asyncio.sleep(max(PRUNE_REST_MIN_SECS, PRUNE_REST * (time.perf_counter() - t0)))
-            # the day of the last walk and when this prune ran, for the next process too (`_last_prune`)
-            self.store.set_coverage(PRUNE_KEY, {"walked": int(now if walks else walked), "pruned": int(now)})
+            # the day of the last walk and when this prune ran, for the next process too (`_last_prune`), beside the
+            # record's other keys (its cutoff)
+            done = {"walked": int(now if walks else walked), "pruned": int(now)}
+            self.store.rewrite_coverages([PRUNE_KEY], lambda have: {PRUNE_KEY: {**have.get(PRUNE_KEY, {}), **done}})
         except Exception as exc:  # noqa: BLE001 - the tape goes on; the next hour's prune tries again
             log.warning("tape: the hourly prune failed (%s); the next one goes on from there", exc)
         if self.pay_dests is not None and self.retain_known:

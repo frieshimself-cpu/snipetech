@@ -192,6 +192,7 @@ def _curve_trade_from(tx: TxEvents, ev: RawEvent, pos: int, quote: int, q_after:
         b_after=int(f["virtual_token_reserves"]),
         r_base_after=int(f.get("real_token_reserves") or 0),
         ix=f.get("ix_name") or ev.ix_name,
+        r_quote_after=int(f.get("real_sol_reserves") or 0),  # absent from the events before the field: not recorded
     )
 
 
@@ -200,6 +201,7 @@ def _foreign_curve_trade(tx: TxEvents, ev: RawEvent, pos: int) -> Trade:
     f = ev.fields
     t = _curve_trade_from(tx, ev, pos, int(f.get("quote_amount") or 0), int(f.get("virtual_quote_reserves") or 0))
     t.quote_mint = f["quote_mint"]
+    t.r_quote_after = 0  # its real reserve is in the quote token's units: no real SOL to keep
     return t
 
 

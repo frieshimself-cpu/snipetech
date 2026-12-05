@@ -253,6 +253,13 @@ _ADDED_COLUMNS = (
     # `SELECT side, limit_mcap_sol, fill_mcap_sol FROM fills WHERE wallet=? AND limit_mcap_sol IS NOT NULL`
     ("fills", "limit_mcap_sol", "REAL"),
     ("fills", "fill_mcap_sol", "REAL"),
+    # the real SOL left on a pump.fun curve after a trade, in lamports (5 Dec 2026; Trade.r_quote_after: the event's
+    # real_sol_reserves, which on a mayhem curve is not q_after less 30 SOL). 0: not recorded (a row written before,
+    # another venue, a curve quoted in another token). Here and not in the CREATE TABLE, so that it is the table's last
+    # column in a new file as in one made before (the fee record's columns above come after the CREATE TABLE's), and
+    # no reader that builds a Trade from a row (`_TRADE_COLS`) moves. Written by `add_trades`; the copy list's tape
+    # reader alone reads it (copylist/frame.from_tape).
+    ("trades", "r_quote_after", "INTEGER NOT NULL DEFAULT 0"),
 )
 # indexes on columns of _ADDED_COLUMNS: created after those are added
 _ADDED_INDEXES = ("CREATE INDEX IF NOT EXISTS pay_dests_applied ON pay_dests(applied, address, applied_since)",)
@@ -262,7 +269,9 @@ OPTIONAL_COLUMNS = frozenset(
     {("trades", "payer"), ("trades", "priority"), ("trades", "tip"), ("trades", "tip_learned"),
      # a fill's price limit (23 Nov): the measure stage writes and reads it in the live file; of the fills a lab asks
      # the copy only whose wallets are ours (bid_landing.own_wallets)
-     ("fills", "limit_mcap_sol"), ("fills", "fill_mcap_sol")}
+     ("fills", "limit_mcap_sol"), ("fills", "fill_mcap_sol"),
+     # the curve's real SOL (5 Dec): the copy list's tape reader reads a copy without it as not recorded
+     ("trades", "r_quote_after")}
 )  # fmt: skip
 # Tables a reader of the tape does not need either: the destinations the recorder learned to be tip accounts
 # (14 Nov; solana/pay_dests.py). The recorder writes it and `tips --accounts` reads it from the live database; on a
@@ -739,12 +748,12 @@ class Store:
 
     def add_trades(self, trades: Iterable[Trade]) -> None:
         self._many(
-            f"INSERT OR IGNORE INTO trades ({_TRADE_COLS}, payer, priority, tip, tip_learned) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            f"INSERT OR IGNORE INTO trades ({_TRADE_COLS}, payer, priority, tip, tip_learned, r_quote_after) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 (t.sig, t.ev, t.slot, t.pos, t.ts, t.mint, t.venue, t.user, int(t.is_buy), t.quote, t.base, t.fee,
                  t.fee_bps, t.q_after, t.b_after, t.r_base_after, t.ix, t.payer or None, t.priority, t.tip,
-                 t.tip_learned)
+                 t.tip_learned, t.r_quote_after)
                 for t in trades
             ],
         )  # fmt: skip

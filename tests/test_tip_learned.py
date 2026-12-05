@@ -86,7 +86,7 @@ def test_every_trade_of_the_transaction_carries_it():
 
 
 def test_the_table_keeps_it_and_the_documented_part_is_one_subtraction():
-    assert table_columns()["trades"][-4:] == ("payer", "priority", "tip", "tip_learned")
+    assert table_columns()["trades"][-5:] == ("payer", "priority", "tip", "tip_learned", "r_quote_after")
     st = Store(":memory:")
     try:
         both = normalize(extract_from_transaction(load("market_2PBYiLE7TU6W"), "BOTH", {KNOWN_FEE: 1}), 0, {}).trades

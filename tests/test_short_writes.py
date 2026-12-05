@@ -524,11 +524,13 @@ def test_a_restart_within_the_hour_of_the_last_prune_does_not_prune_again(tmp_pa
     before.cfg.storage.retain_days = 1.0
     now = time.time()
     asyncio.run(before._prune(now))  # the hourly prune of the process before the restart (its first: it walks too)
-    assert st.coverage(L.PRUNE_KEY) == {"walked": int(now), "pruned": int(now)}
+    cut = int(now - before.retain_days * 86400)  # where it cut the tape (test_prune_records_its_cutoff)
+    assert st.coverage(L.PRUNE_KEY) == {"walked": int(now), "pruned": int(now), "cutoff": cut}
     assert _prunes_started(watcher(store=st), monkeypatch) == []  # a new process, minutes later: was one prune
     # a prune that walks nothing keeps the day of the last walk
     asyncio.run(before._prune(now + 3700))
-    assert st.coverage(L.PRUNE_KEY) == {"walked": int(now), "pruned": int(now + 3700)}
+    later = int(now + 3700 - before.retain_days * 86400)
+    assert st.coverage(L.PRUNE_KEY) == {"walked": int(now), "pruned": int(now + 3700), "cutoff": later}
     # the last prune more than an hour back (the recorder was down for longer): the new process prunes at once
     st.set_coverage(L.PRUNE_KEY, {"walked": int(now), "pruned": int(now - 3700)})
     assert len(_prunes_started(watcher(store=st), monkeypatch)) == 1
@@ -556,6 +558,52 @@ def test_a_prune_record_that_cannot_be_read_prunes_at_once_as_before(tmp_path, m
     w = watcher(store=st)
     monkeypatch.setattr(st, "coverage", coverage)
     assert len(_prunes_started(w, monkeypatch)) == 1  # and the maintenance loop goes on
+    st.close()
+
+
+def test_prune_records_its_cutoff(tmp_path, monkeypatch):
+    """The copy list's tape reader (5 Dec 2026): the prune writes where it cuts the tape into its record (`cutoff`,
+    unix seconds), beside the record's other keys and before its first step, so a copy taken while it runs says so
+    too; the copy list's tape build refuses a day the cut fell into. A later prune keeping more days never takes the
+    cutoff back: what an earlier prune deleted stays deleted."""
+    from snipetech import live as L
+    from snipetech.infra import retention as R
+    from tests.test_live_amm import watcher
+
+    st = Store(tmp_path / "t.db")
+    _old_tape(st)
+    st.set_coverage(L.PRUNE_KEY, {"walked": T0, "note": "kept"})
+    w = watcher(store=st)
+    days = {"effective": 1.0}
+    monkeypatch.setattr(R, "current", lambda *_a, **_k: dict(days))
+    monkeypatch.setattr(L, "PRUNE_REST", 0.0)
+    seen = []
+    real = st.prune_steps
+
+    def steps(before_ts, walks=True):
+        seen.append(st.coverage(L.PRUNE_KEY))  # the record as the prune's first step finds it
+        yield from real(before_ts, walks=walks)
+
+    monkeypatch.setattr(st, "prune_steps", steps)
+    now = float(T0 + 2 * 3600)
+    asyncio.run(w._prune(now))
+    cut = int(now - 86400)
+    assert seen == [{"walked": T0, "note": "kept", "cutoff": cut}]
+    assert st.coverage(L.PRUNE_KEY) == {"walked": T0, "note": "kept", "cutoff": cut, "pruned": int(now)}
+    days["effective"] = 3.0  # more days to keep: an earlier cutoff, which brings nothing back
+    asyncio.run(w._prune(now + 3600))
+    assert st.coverage(L.PRUNE_KEY)["cutoff"] == cut
+    days["effective"] = 0.5  # fewer: the cutoff moves on
+    asyncio.run(w._prune(now + 7200))
+    assert st.coverage(L.PRUNE_KEY)["cutoff"] == int(now + 7200 - 43200)
+
+    def refused(before_ts, walks=True):
+        raise sqlite3.OperationalError("database is locked")
+        yield  # pragma: no cover - a generator, as prune_steps is
+
+    monkeypatch.setattr(st, "prune_steps", refused)  # a prune stopped at its first step: its cutoff is written already
+    asyncio.run(w._prune(now + 3 * 86400))
+    assert st.coverage(L.PRUNE_KEY)["cutoff"] == int(now + 3 * 86400 - 43200)
     st.close()
 
 

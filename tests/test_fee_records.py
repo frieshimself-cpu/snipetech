@@ -104,7 +104,8 @@ def test_the_payer_is_named_only_when_it_is_not_the_trader():
 def test_the_store_keeps_the_bid_with_the_trade_and_reads_trades_as_before(tmp_path):
     from snipetech.store import Store, table_columns
 
-    assert table_columns()["trades"][-4:] == ("payer", "priority", "tip", "tip_learned")  # the last since 14 Nov
+    # the last since 14 Nov, then the curve's real SOL (5 Dec, tests/test_tape_real_sol.py)
+    assert table_columns()["trades"][-5:] == ("payer", "priority", "tip", "tip_learned", "r_quote_after")
     tx, norm = _normalized("xqo6FRzq")  # our own 6 Nov buy: 2,000,000 lamports to Astralane
     st = Store(tmp_path / "t.db")
     try:

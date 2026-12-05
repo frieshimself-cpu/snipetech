@@ -85,6 +85,11 @@ class Trade:
     # The part of `tip` that went to tip accounts the tape learned itself, in lamports (14 Nov). None: read without
     # learned accounts applied; `tip` is then the fixed list's alone, as before.
     tip_learned: int | None = None
+    # The real SOL left on a pump.fun curve quoted in SOL after the trade, in lamports (5 Dec 2026: the event's
+    # real_sol_reserves; on a mayhem curve it is not q_after less 30 SOL). 0: not recorded (an event without it, a row
+    # written before, a PumpSwap or LaunchLab trade, a curve quoted in another token). Written with the trade, read
+    # back by the copy list's tape reader alone (copylist/frame.from_tape).
+    r_quote_after: int = 0
 
     @property
     def order(self) -> tuple[int, int, int]:
