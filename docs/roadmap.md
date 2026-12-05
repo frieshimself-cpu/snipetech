@@ -6,7 +6,26 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 5 Dec, 07:15: a copy list from the whole market makes nothing at OKTech's cheapest bid; at 0.01 a thin lead
+## 5 Dec, 07:44: the copy engine charged our own buy twice; priced right, the market list pays on paper at a 0.01 bid
+
+- **Study CT, part 5d (docs/research/2026-12-05-copy-sale-pricing.md).** The engine sold a paper copy's coins into the
+  curve as recorded, which never held our own buy's SOL. A 1 SOL copy was charged about 0.03 SOL too much, a 0.2 SOL
+  copy about 0.001. Part 1 could not see it: our real copies are in the record.
+- **Priced the most realistic way** (later buys keep their SOL, later sales their coins), this morning's list (20
+  copies, mean > +0.05, chosen as before), at the places real bids get:
+  - At 0.01: +0.055 a 1 SOL copy (90 % [+0.029, +0.081]), up on all 19 days. Buying each coin once, +0.042 a copy,
+    about +27 SOL a day.
+  - At OKTech's cheapest bid (0.003): +0.020 ([−0.006, +0.046]), up on 15 of 19 days; +0.008 buying each coin once.
+  - At 0.2 SOL a copy: about zero at any bid.
+  - The lead wallets three trades behind: Cupseyy +0.105 (was +0.093), Gake Side +0.065, Schoen +0.071, Cooker −0.030.
+- **Still a lead, not proven:** the best of about 120 rules and places; about zero without the best 20 wallets; never
+  run.
+- **Next, in the same order:**
+  1. A server, then paper over its fresh tape, judged with the new pricing against about +0.04 a copy.
+  2. A 0.2 SOL landing test at a 0.01 bid behind the list. It measures the place and cannot show profit.
+  3. A 1 SOL day only with the owner's yes and a daily stop.
+
+## 5 Dec, 07:15 (re-priced at 07:44 above): a whole-market copy list makes nothing at the cheapest bid; thin at 0.01
 
 - **Study CT, part 5c (docs/research/2026-12-05-market-copy-list.md).** Every buy of 0.95 SOL or more by any wallet
   on the curve, 9 Nov - 4 Dec, was copied on paper (1 SOL, 10 s sale). A list chosen each day from the 7 days before

@@ -14,6 +14,10 @@ between" (the engine's L3) stops at the end of his block: behind Cupseyy 69 % of
 2.4 on average. The estimates here stand: each compares a buy's real place with the same engine number. Where this
 document says "three trades between", read "up to three, 2.4 on average".
 
+**Re-priced, 5 Dec 07:44 (part 5d, docs/research/2026-12-05-copy-sale-pricing.md).** The readings below use the
+engine's strict sale, which lacks our own buy's SOL. Priced the most realistic way, a 1 SOL copy behind Cupseyy gains
+about 0.012, so the estimate of about +0.09 a copy becomes about +0.10.
+
 ## The answer: a cheap bid lands about where the paper assumed, so the paper's verdict stands
 
 **Where OKTech's minimum bid (0.003 SOL) lands.**

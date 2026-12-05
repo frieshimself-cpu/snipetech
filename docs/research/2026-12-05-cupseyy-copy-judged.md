@@ -20,6 +20,11 @@ rest fewer: 2.4 on average. Counted across the block's end, his copies make +0.0
 +0.093. Part 2's estimates (above) stand, because they compare each buy's real place with the same L3 number. Read
 "three trades between" here as "up to three, 2.4 on average".
 
+**Re-priced, 5 Dec 07:44 (part 5d, docs/research/2026-12-05-copy-sale-pricing.md).** The engine's strict sale lacks
+our own buy's SOL and charges a 1 SOL copy about 0.01 to 0.03 SOL too much. Priced the most realistic way, Cupseyy
+three trades behind makes +0.105 a copy over all days (+0.093 below) and +0.011 on 9-12 Nov (−0.002); Gake Side
++0.065, Schoen +0.071, Cooker −0.030. Part 2's estimate becomes about +0.10.
+
 ## The answer: a lead worth a small live test, not yet a proven rule
 
 **On paper it pays.** The rule: copy every buy of at least 0.95 SOL by Cupseyy (6DQAGJT7…), once while we hold the

@@ -6,6 +6,12 @@ buy of 0.95 SOL or more by any wallet on the pump.fun curve, 9 Nov - 4 Dec 14:55
 10 s sale. The work was done in the session itself, without agents, from the PumpFunData trade files and the public
 node.
 
+**Re-priced, 5 Dec 07:44 (part 5d, docs/research/2026-12-05-copy-sale-pricing.md).** Every figure below prices our
+sale on the curve as recorded, which lacks our own buy's SOL: a 1 SOL copy is charged about 0.03 SOL too much.
+Priced the most realistic way, the stricter list's block estimate is +0.020 a copy at 0.003 (about −0.003 below) and
++0.055 at 0.01 (+0.032 below), up on 19 of 19 days; buying each coin once, +0.042 and about +27 SOL a day. At 0.2 SOL
+a copy it stays about zero.
+
 ## The answer
 
 **At OKTech's cheapest bid (0.003 SOL), the lists checked make nothing.** The rule set before any result (at least 5
