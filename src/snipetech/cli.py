@@ -3366,10 +3366,11 @@ def _copylist_tape(args, cfg: Config, day) -> dict:
     """The tape as a day's source: the file --db names, else the hourly copy next to the database (never the live
     one: a day-long read is what the copy is for). The curve trades of the day and the next day's first hour, the
     PumpSwap trades up to its second, as the bought files; a file whose last trade is before that hour is refused
-    (ValueError), and an hour of the day with no curve trade is named (a recorder gap)."""
+    (ValueError), so is a day that starts before the file's prune cutoff (the recorder deleted its start), and an hour
+    of the day with no curve trade is named (a recorder gap)."""
     from datetime import UTC, datetime
 
-    from .copylist.frame import amm_from_tape, from_tape, tape_end
+    from .copylist.frame import amm_from_tape, from_tape, tape_cutoff, tape_end
     from .infra.snapshot_db import RO_SUFFIX
 
     db = Path(cfg.storage.db_path)
@@ -3380,6 +3381,12 @@ def _copylist_tape(args, cfg: Config, day) -> dict:
     end = tape_end(path)
     if end is None:
         raise ValueError(f"no trade in {path}")
+    cut = tape_cutoff(path)
+    if cut is not None and t0 < cut:
+        raise ValueError(
+            f"{path} is pruned up to the hour {_copylist_hour(cut)} (the recorder deleted the trades before its "
+            f"cutoff); {day} starts before it, so the tape no longer holds the whole day"
+        )
     if end < t0 + 25 * 3600:
         raise ValueError(
             f"{path} ends in the hour {_copylist_hour(end)} (its last trade); {day} needs the tape up to "

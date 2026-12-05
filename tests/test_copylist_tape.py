@@ -4,6 +4,7 @@
 import contextlib
 import json
 import shutil
+import sqlite3
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -18,8 +19,8 @@ from snipetech.analysis import lab_lock as ll
 from snipetech.copylist import store
 from snipetech.copylist.check import compare
 from snipetech.copylist.companions import DayCounts
-from snipetech.copylist.copies import day_copies
-from snipetech.copylist.curve import prep_amm, prep_curve, tx_index
+from snipetech.copylist.copies import OKT, PLACE, day_copies
+from snipetech.copylist.curve import CF, prep_amm, prep_curve, tx_index
 from snipetech.copylist.frame import (
     AmmTrades,
     Trades,
@@ -31,8 +32,9 @@ from snipetech.copylist.frame import (
     from_tape,
 )
 from snipetech.models import Completion, Migration
+from snipetech.store import Store
 
-from .copylist_tape import launch, pack_19nov, sig_of, tape_from_vendor, trade, write_tape
+from .copylist_tape import launch, pack_19nov, sig_of, tape_from_trades, tape_from_vendor, trade, write_tape
 from .test_copylist_copies import Curve
 from .test_copylist_copies import _rows as copy_rows
 
@@ -83,22 +85,34 @@ def test_tape_rows_in_block_order(tmp_path):
     assert len(empty) == 0 and len(empty.mints) == 0
 
 
-def test_real_sol_from_virtual(tmp_path):
-    """The tape keeps no real SOL: rs = vs - 30 SOL on every swap row (exact on a standard curve; on a mayhem curve
-    it is not the real SOL). The other amounts are the tape's own: sol = quote, tok = base, vs / vt = the reserves
-    after the trade, rt = the real coins left."""
+def test_real_sol_recorded_else_from_virtual(tmp_path):
+    """rs is the curve's real SOL as the recorder kept it (r_quote_after, since 5 Dec 2026). Where it was not
+    recorded (0: a row written before; a copy taken before the column): vs - 30 SOL on a standard coin, exact there,
+    and NaN on a mayhem coin, whose vs - rs is no constant (its copies' strict nets come out null). The other amounts
+    are the tape's own: sol = quote, tok = base, vs / vt = the reserves after the trade, rt = the real coins left."""
     rows = [
         trade(1, 100, 0, q_after=30_000_000_000, quote=5, base=6, fee=7, b_after=8, r_base_after=9),
-        trade(2, 100, 1, q_after=31_500_000_000, buy=False),
+        trade(2, 100, 1, q_after=31_500_000_000, buy=False, r_quote_after=1_500_000_007),  # recorded
         trade(3, 101, 0, q_after=45_000_000_123, mint="N"),
+        trade(4, 102, 0, q_after=900_000_000_000, mint="Y", r_quote_after=4_000_000_000),  # a mayhem coin: recorded
+        trade(5, 103, 0, q_after=905_000_000_000, mint="Y"),  # ... and not
     ]
-    t = from_tape(write_tape(tmp_path / "tape.db", rows), 0, 1000)
-    assert (t.et == 1).all()
-    assert list(t.vs) == [30e9, 31.5e9, 45_000_000_123.0]
-    assert list(t.rs) == [0.0, 1.5e9, 15_000_000_123.0]
-    np.testing.assert_array_equal(t.rs, t.vs - 30e9)
+    db = write_tape(tmp_path / "tape.db", rows, [launch("Y", 90, 9, mayhem=True)])
+    t = from_tape(db, 0, 1000)
+    sw = t.et == 1
+    assert list(t.mints[t.m[sw]]) == ["M", "M", "N", "Y", "Y"] and list(t.may[sw]) == [False] * 3 + [True] * 2
+    assert list(t.vs[sw]) == [30e9, 31.5e9, 45_000_000_123.0, 900e9, 905e9]
+    np.testing.assert_array_equal(t.rs[sw], [0.0, 1_500_000_007.0, 15_000_000_123.0, 4e9, np.nan])
     assert (t.sol[0], t.tok[0], t.fee[0], t.vt[0], t.rt[0]) == (5.0, 6.0, 7.0, 8.0, 9.0)
-    assert list(t.buy) == [True, False, True] and list(t.ts) == [100.0, 100.0, 101.0]
+    assert list(t.buy[sw]) == [True, False, True, True, True] and list(t.ts[sw]) == [100.0, 100.0, 101.0, 102.0, 103.0]
+    # a copy taken before the column: nothing recorded
+    old = tmp_path / "old.db"
+    shutil.copy(db, old)
+    con = sqlite3.connect(old)
+    con.execute("ALTER TABLE trades DROP COLUMN r_quote_after")
+    con.commit()
+    con.close()
+    np.testing.assert_array_equal(from_tape(old, 0, 1000).rs[sw], [0.0, 1.5e9, 15_000_000_123.0, np.nan, np.nan])
 
 
 def test_launch_and_completion_rows(tmp_path):
@@ -171,6 +185,77 @@ def test_mayhem_from_any_row():
     assert not plain["may"] and abs(plain["net1m"] - plain["net1"]) > 1e-3
 
 
+def test_a_mayhem_coin_without_its_real_sol_is_left_out(tmp_path):
+    """A mayhem coin whose real SOL the tape did not record (rows written before 5 Dec) has its copies' nets null,
+    strict and mixed alike (a mayhem coin's mixed nets are its strict ones): the choice rows leave them out, so the
+    list and the paper never value them, and the paper's "no mixed net1" guard never meets one. The copies are still
+    there, for the check to count apart. A mayhem coin whose real SOL is recorded is valued as from the vendor's
+    files."""
+    from snipetech.copylist.paper import paper_day
+    from snipetech.copylist.rule import Listed, choice_rows
+
+    c = Curve(end=None)
+    for coin in ("X", "Y"):  # two mayhem coins, the same market
+        c.create(coin, 100, may=True)
+        c.buy(coin, 110, "L", 1e9)
+        c.buy(coin, 110, "O", 0.5e9)
+        c.buy(coin, 120, "P", 2e9)
+    c.create("Z", 5000)  # the data runs past every sale (a coin with a curve trade: the tape reads its launch)
+    c.buy("Z", 5000, "F", 0.1e9)
+    vendor = c.trades()
+    db = tape_from_trades(tmp_path / "tape.db", vendor, unrecorded=["Y"])
+    tt = prep_curve(from_tape(db, DAY0, NEED))
+    copies = day_copies(tt, tx_index(tt), set(), None, day=DAY)
+    got = copy_rows(copies)
+    tv = prep_curve(vendor)
+    want = copy_rows(day_copies(tv, tx_index(tv), set(), None, day=DAY))
+    nets = ("net02", "net1", "net2", "net02m", "net1m", "net2m")
+    assert sorted(got) == sorted(want) == [(m, s, x) for m in "XY" for s in (110, 120) for x in ("A1", "C1")]
+    for k, r in got.items():
+        assert r["may"]
+        if k[0] == "X":
+            assert r == want[k], k
+        else:
+            assert all(r[n] is None for n in nets) and all(want[k][n] is not None for n in nets), k
+    rows = choice_rows(copies)
+    assert sorted(rows["mint"].to_pylist()) == ["X", "X"]
+    paper = paper_day(copies, [Listed("L", 1, 0.1), Listed("P", 1, 0.1)], {})
+    assert paper["copies"] == 2
+    assert paper["sol_all"] == pytest.approx(got[("X", 110, "C1")]["net1m"] + got[("X", 120, "C1")]["net1m"] - 0.112)
+
+
+def test_a_sale_before_the_pools_first_trade_sells_at_its_opening_state(tmp_path):
+    """A coin's pool opens at its migration and is first traded later. A copy whose sale comes in between sells into
+    the pool as it opened: amm_from_tape gives each pool an opening row (the pool before its first trade, at the
+    migration's slot, as the vendor's create row), not the pool after its first trade."""
+    c = Curve()
+    c.create("A", 100)
+    c.buy("A", 110, "L", 1e9)
+    c.buy("A", 110, "O", 0.5e9)  # C1: behind O
+    vs_j, vt_j = c.state["A"][0] / 1e9, c.state["A"][1]
+    sig = c.buy("A", 120, "P", 1e9)  # completes the curve before the sale (C1 sells at 157, A1 at 158)
+    c.complete("A", 120, sig=sig)
+    t = prep_curve(c.trades())
+    vs0, vt0, q, fee = 85_000_000_000, 2_600_000_000_000_000, 500_000_000, 1_250_000
+    tok = vt0 - round(vt0 * vs0 / (vs0 + q))
+    first = trade(7, 300, 0, mint="A", venue="amm", quote=q, base=tok, fee=fee, q_after=vs0 + q, b_after=vt0 - tok,
+                  r_base_after=0, ts=DAY0 + 300)  # fmt: skip
+    moved = Migration("A", "QA", 121, DAY0 + 121, sig_of(6))
+    amm = amm_from_tape(write_tape(tmp_path / "tape.db", [first], migrations=[moved]), completes(t), DAY0, AMM_END)
+    assert list(amm.et) == [0, 1] and list(amm.act) == [0, 1] and list(amm.s) == [121, 300]
+    assert (amm.vt[0], amm.vs[0], amm.rs[0], amm.sol[0], amm.tok[0], amm.fee[0]) == (vt0, vs0, vs0, 0, 0, 0)
+    assert (amm.sig[0], amm.ts[0], amm.wallets[amm.w[0]], amm.buy[0]) == (_sig_id(sig_of(6)), DAY0 + 121, "", False)
+    got = copy_rows(day_copies(t, tx_index(t), set(), amm, day=DAY))
+    s = 1 / (1 + CF)
+    T = vt_j * s / (vs_j + s)
+    sold = vs0 / 1e9 * T / (vt0 + T) * (1 - fee / (q + fee))  # less the pool's fee rate: its first trade's
+    want = sold - 1 - OKT - PLACE * (sold - OKT)
+    for land in ("C1", "A1"):
+        r = got[("A", 110, land)]
+        assert (r["grad"], r["grad_amm"]) == (True, True)
+        assert r["net1"] == pytest.approx(want, abs=1e-6)
+
+
 def _fixture_tape(path, completion=True, migration=None, extra=()):
     rows = pack_19nov()
     last = [r for r in rows if r.venue == "curve"][-1]  # the buy that completes the curve
@@ -203,32 +288,39 @@ def test_tape_fixture_reads(tmp_path):
     assert list(p.sig) == list(t.sig[np.r_[np.flatnonzero(sw), np.flatnonzero(~sw)]])  # nothing to re-order
     assert ix.tx[-1] == ix.tx[-2] and len(ix.tf) == 4  # four transactions; the complete joins the last one
     a = amm_from_tape(db, completes(t), t0, t1)
-    assert isinstance(a, AmmTrades) and len(a) == 31
+    assert isinstance(a, AmmTrades) and len(a) == 32 and list(a.o) == list(range(32))
     assert list(a.pools) == [mint] and list(a.mints) == [mint]  # no migration on the tape: the coin's own pool
-    assert list(a.sig) == [_sig_id(r.sig) for r in amm] and list(a.o) == list(range(31))
-    assert list(a.tok) == [r.base for r in amm] and list(a.fee) == [r.fee for r in amm]
-    assert list(a.act) == [1 if r.is_buy else 2 for r in amm] and list(a.buy) == [r.is_buy for r in amm]
-    # what the trader paid on a buy, or got on a sale: the vendor's convention, so the fee rate is fee over the gross
-    assert list(a.sol) == [r.quote + r.fee if r.is_buy else r.quote - r.fee for r in amm]
-    assert (a.et == 1).all() and not a.may.any() and a.vtA is None
-    # the pool before each row: the row before's after; before the first (a buy), its own after less its trade
+    assert list(a.et) == [0] + [1] * 31 and not a.may.any() and a.vtA is None  # its opening row, then its trades
+    # the opening row: no migration on the tape, so at the pool's first trade's slot (and time), before it
     first = amm[0]
     assert first.is_buy and first.ix == "post_complete_buy"
-    assert (a.vt[0], a.vs[0]) == (first.b_after + first.base, first.q_after - first.quote)
-    assert list(a.vt[1:]) == [r.b_after for r in amm[:-1]] and list(a.vs[1:]) == [r.q_after for r in amm[:-1]]
+    assert (a.s[0], a.ts[0], a.sig[0], a.act[0], a.buy[0], a.wallets[a.w[0]]) == (first.slot, first.ts, 0, 0, False, "")
+    assert (a.sol[0], a.tok[0], a.fee[0]) == (0, 0, 0)
+    b = a.take(np.arange(1, 32))
+    assert list(b.sig) == [_sig_id(r.sig) for r in amm]
+    assert list(b.tok) == [r.base for r in amm] and list(b.fee) == [r.fee for r in amm]
+    assert list(b.act) == [1 if r.is_buy else 2 for r in amm] and list(b.buy) == [r.is_buy for r in amm]
+    # what the trader paid on a buy, or got on a sale: the vendor's convention, so the fee rate is fee over the gross
+    assert list(b.sol) == [r.quote + r.fee if r.is_buy else r.quote - r.fee for r in amm]
+    # the pool before each row: the row before's after; before the first (a buy), its own after less its trade, which
+    # the opening row holds as well
+    assert (a.vt[0], a.vs[0]) == (b.vt[0], b.vs[0]) == (first.b_after + first.base, first.q_after - first.quote)
+    assert list(b.vt[1:]) == [r.b_after for r in amm[:-1]] and list(b.vs[1:]) == [r.q_after for r in amm[:-1]]
     np.testing.assert_array_equal(a.rs, a.vs)
-    assert list(a.wallets[a.w]) == [r.user for r in amm]
-    # the coin's PumpSwap rows from its complete to POOL_SLOTS after it, and inside the time window
+    assert list(b.wallets[b.w]) == [r.user for r in amm]
+    # the coin's PumpSwap rows from its complete to POOL_SLOTS after it, and inside the time window (each read with
+    # its opening row)
     end = curve[-1].slot
-    assert len(amm_from_tape(db, {mint: end + 1}, t0, t1)) == 30  # the pool's first buy is in the complete's slot
-    assert len(amm_from_tape(db, {mint: end - 6000}, t0, t1)) == 1  # its complete + 6000 slots: that buy alone
-    assert len(amm_from_tape(db, completes(t), t0, max(r.ts for r in amm))) == 28  # the last second's 3 rows out
+    assert len(amm_from_tape(db, {mint: end + 1}, t0, t1)) == 31  # the pool's first buy is in the complete's slot
+    assert len(amm_from_tape(db, {mint: end - 6000}, t0, t1)) == 2  # its complete + 6000 slots: that buy alone
+    assert len(amm_from_tape(db, completes(t), t0, max(r.ts for r in amm))) == 29  # the last second's 3 rows out
 
 
 def test_amm_from_tape_gives_back_the_tape(tmp_path):
-    """prep_amm on amm_from_tape gives back the tape's own pool after each row (b_after, q_after) on every row but each
-    pool's last, whose after prep_amm computes by constant product, short of the pool's fee. The pool is the coin's
-    migration pool, else the coin itself. Nothing to read: an empty table."""
+    """prep_amm on amm_from_tape gives back the tape's own pool after each trade (b_after, q_after) on every trade but
+    each pool's last, whose after prep_amm computes by constant product, short of the pool's fee; a pool's opening row
+    (the pool before its first trade, at the migration's slot) changes nothing. The pool is the coin's migration pool,
+    else the coin itself. Nothing to read: an empty table."""
     pool_n = [
         trade(1, 471417970, 5, mint="N", venue="amm", quote=10**9, base=10**12, fee=10**7, q_after=8 * 10**10,
               b_after=10**14, r_base_after=0),
@@ -238,19 +330,26 @@ def test_amm_from_tape_gives_back_the_tape(tmp_path):
     db, rows = _fixture_tape(tmp_path / "tape.db", migration="Pool1111", extra=pool_n)
     amm = sorted([r for r in rows if r.venue == "amm"], key=lambda r: (r.slot, r.pos, r.ev))
     mint = amm[0].mint
+    done = [r for r in rows if r.venue == "curve"][-1]  # the buy that completes the curve, and the migration's
     t0, t1 = 0, 2 * 10**9
     a = amm_from_tape(db, {mint: amm[0].slot, "N": 471417960, "Gone": 5}, t0, t1)
-    assert sorted(a.pools.tolist()) == ["N", "Pool1111"] and len(a) == 33
+    assert sorted(a.pools.tolist()) == ["N", "Pool1111"] and len(a) == 35  # 33 trades, an opening row a pool
     assert set(a.pools[a.p[a.mints[a.m] == mint]]) == {"Pool1111"} and set(a.pools[a.p[a.mints[a.m] == "N"]]) == {"N"}
     b = prep_amm(a)
     on = b.pools[b.p] == "Pool1111"
-    assert list(b.sig[on]) == [_sig_id(r.sig) for r in amm]  # nothing re-ordered
-    assert list(b.vtA[on][:-1]) == [r.b_after for r in amm[:-1]]
-    assert list(b.vsA[on][:-1]) == [r.q_after for r in amm[:-1]]
-    assert b.vtA[on][-1] == amm[-1].b_after and b.vsA[on][-1] < amm[-1].q_after  # the last: the fee left out
+    sw = on & (b.et == 1)
+    op = np.flatnonzero(on)[0]  # the pool's first row: its opening row, at the migration (in its first trade's slot)
+    assert (b.et[op], b.s[op], b.ts[op], b.sig[op]) == (0, done.slot, done.ts, _sig_id(done.sig))
+    opening = (amm[0].b_after + amm[0].base, amm[0].q_after - amm[0].quote)  # the pool before its first trade
+    assert (b.vt[op], b.vs[op]) == (b.vtA[op], b.vsA[op]) == opening
+    assert list(b.sig[sw]) == [_sig_id(r.sig) for r in amm]  # nothing re-ordered
+    assert list(b.vtA[sw][:-1]) == [r.b_after for r in amm[:-1]]
+    assert list(b.vsA[sw][:-1]) == [r.q_after for r in amm[:-1]]
+    assert b.vtA[sw][-1] == amm[-1].b_after and b.vsA[sw][-1] < amm[-1].q_after  # the last: the fee left out
     n = b.pools[b.p] == "N"
-    assert list(b.vtA[n][:1]) == [10**14] and list(b.vsA[n][:1]) == [8 * 10**10]
-    assert b.fr[on][0] == pytest.approx(amm[0].fee / (amm[0].quote + amm[0].fee))
+    assert list(b.et[n]) == [0, 1, 1] and b.s[n][0] == 471417970  # no migration: at its first trade's slot
+    assert list(b.vtA[n][:2]) == [10**14 + 10**12, 10**14] and list(b.vsA[n][:2]) == [79 * 10**9, 8 * 10**10]
+    assert b.fr[sw][0] == pytest.approx(amm[0].fee / (amm[0].quote + amm[0].fee)) == b.fr[op]
     for nothing in ({"Gone": 5}, {}):
         e = amm_from_tape(db, nothing, t0, t1)
         assert isinstance(e, AmmTrades) and len(e) == 0 and len(e.pools) == 0
@@ -262,16 +361,17 @@ def _by_key(table):
 
 
 def test_tape_round_trip_of_the_fixture(tmp_path):
-    """The fixture slice written as a tape (tests/copylist_tape.vendor_twin: rulings 1b and 3 inverted) reads back
-    into the vendor reader's table, and into the same copies: every copy on both sides with the same places and
-    flags, and every column of each copy of a standard coin that stays on the curve until its sale. This checks the
-    plumbing (order, transactions, creates, completes); the tape's own field meanings are checked on real data."""
+    """The fixture slice written as a tape (tests/copylist_tape.vendor_twin: rulings 1b and 3 inverted, the real SOL
+    as the recorder keeps it, each pool's migration at its create row) reads back into the vendor reader's table, and
+    into the same copies, every column of every copy: standard coins, coins sold on their pool, mayhem coins. This
+    checks the plumbing (order, transactions, creates, completes, pools); the tape's own field meanings are checked on
+    real data."""
     curve, amm = FIX / "pfd_slice.parquet", FIX / "amm_slice.parquet"
     db = tape_from_vendor(tmp_path / "tape.db", [curve], [amm])
     tv = prep_curve(from_pumpfundata([curve]))
     tt = prep_curve(from_tape(db, DAY0, NEED))
     assert len(tt) == len(tv) and list(tt.mints) == list(tv.mints) and list(tt.wallets) == list(tv.wallets)
-    for col in ("m", "s", "sig", "et", "buy", "sol", "tok", "fee", "vs", "vt", "rt", "ts", "cid"):
+    for col in ("m", "s", "sig", "et", "buy", "sol", "tok", "fee", "vs", "vt", "rs", "rt", "ts", "cid"):
         np.testing.assert_array_equal(getattr(tt, col), getattr(tv, col), err_msg=col)
     np.testing.assert_array_equal(tt.w[tv.et != 2], tv.w[tv.et != 2])  # the vendor's complete rows name the buyer
     may = np.zeros(len(tv.mints), bool)
@@ -280,21 +380,31 @@ def test_tape_round_trip_of_the_fixture(tmp_path):
     odd = np.zeros(len(tv.mints), bool)
     odd[tv.m[(tv.et == 1) & (np.abs(tv.vs - tv.rs - 30e9) > 1e6)]] = True
     assert (odd == may).all() and may.sum() == 4  # the slice's mayhem coins: their swaps' vs - rs wander
-    std = (tv.et == 1) & ~may[tv.m]
-    np.testing.assert_array_equal(tt.rs[std], tv.rs[std])  # vs - 30 SOL is the real SOL on every standard swap
     want = day_copies(tv, tx_index(tv), set(), amm_from_pumpfundata([amm], completes(tv)), day=DAY)
     got = day_copies(tt, tx_index(tt), set(), amm_from_tape(db, completes(tt), DAY0, AMM_END), day=DAY)
     assert got.schema == want.schema and got.schema.metadata == want.schema.metadata
     w, g = _by_key(want), _by_key(got)
     assert set(g) == set(w) and len(w) == want.num_rows == got.num_rows == 634
-    nets = [c for c in want.column_names if c.startswith("net")]
+    # Four copies sold on their pool before its first trade sell on the pool as it opened, the vendor's create row,
+    # the tape's opening row (before ruling 3 of the fix round they sold after that trade: 76.08 SOL of pool for
+    # 86.04). Both pools' first trade is a sale, and the tape's pool before its first trade is that trade's after less
+    # its quote, which leaves out the 0.2 % of it the pool keeps (its LP fee: 1.7 and 2.3 thousandths of a SOL): those
+    # copies come out 0.0001 SOL apart.
+    opened_on_a_sale = {(w_, m, s, x) for w_, m, s in (
+        ("9cLt8eSSJcbnLWip9Q1sgnCnr8X39sWLkwufzj2Z1CrL", "CTVXGDLioK1hnAkFbFmUEgJTXWpD3C9tNjtSg6WTpump", 471880338),
+        ("osiRisRUePExGbh3o8SB5iJMAGz3Fj5LPgS5GU7G55w", "FNkSgW99sP9GRvgd9XmBiU2q17MsAp6oyYNkpqVGpump", 471842957),
+    ) for x in ("A1", "C1")}  # fmt: skip
+    kinds = {"plain": 0, "grad": 0, "may": 0}
     for k, r in w.items():
-        assert {c: g[k][c] for c in r if c not in nets} == {c: v for c, v in r.items() if c not in nets}, k
-    plain = [k for k, r in w.items() if not (r["may"] or r["grad"])]
-    assert len(plain) > 300 and len(plain) < len(w)
-    assert any(r["grad"] and not r["may"] for r in w.values()) and any(r["may"] for r in w.values())
-    for k in plain:
-        assert g[k] == w[k], k
+        kinds["may" if r["may"] else "grad" if r["grad"] else "plain"] += 1
+        if k in opened_on_a_sale:
+            assert r["grad_amm"] and {c: v for c, v in g[k].items() if not c.startswith("net")} == {
+                c: v for c, v in r.items() if not c.startswith("net")
+            }, k
+            assert all(abs(g[k][c] - v) < 1e-4 for c, v in r.items() if c.startswith("net")), k
+        else:
+            assert g[k] == r, k
+    assert kinds == {"plain": 544, "grad": 74, "may": 16}
 
 
 @pytest.fixture
@@ -376,6 +486,35 @@ def test_build_refuses_an_uncovered_day(env, capsys):
     assert not env["root"].exists() and not missing.exists()
 
 
+def test_build_refuses_a_pruned_day(env, capsys):
+    """The file's prune record says where the recorder has cut the tape (live.PRUNE_KEY's cutoff, since 5 Dec): a day
+    whose 00:00 UTC is before it is no longer whole there, so its build is refused (exit 2, nothing written) with the
+    cut's hour named, and `copylist check` refuses it too. A day starting at the cutoff builds; a file with no cutoff
+    (no prune record, or one written before 5 Dec) builds as before (test_build_from_tape)."""
+    from snipetech import live as L
+    from snipetech.copylist.frame import tape_cutoff
+
+    def prune_record(data):
+        st = Store(env["ro"])
+        st.set_coverage(L.PRUNE_KEY, data)
+        st.close()
+
+    assert tape_cutoff(env["ro"]) is None  # no prune record
+    prune_record({"walked": DAY0, "pruned": DAY0})  # the record of the code before
+    assert tape_cutoff(env["ro"]) is None
+    prune_record({"walked": DAY0, "pruned": DAY0, "cutoff": DAY0 + 3659})  # cut at 20 Nov 01:00:59
+    assert tape_cutoff(env["ro"]) == DAY0 + 3659
+    cap = run(env, capsys, "build", "--day", "2026-11-20", "--source", "tape", ok=2)
+    assert "2026-11-20 01:00" in cap.err and str(env["ro"]) in cap.err and "2026-11-20" in cap.err
+    assert not env["root"].exists()
+    cap = run(env, capsys, "check", "--day", "2026-11-20", "--pfd-dir", env["pfd"], ok=2)
+    assert "2026-11-20 01:00" in cap.err and str(env["ro"]) in cap.err
+    assert not env["root"].exists()
+    prune_record({"cutoff": DAY0})  # the day starts at the cut: whole
+    out = json.loads(run(env, capsys, "build", "--day", "2026-11-20", "--source", "tape", "--json").out)
+    assert out["copies_rows"] == 634
+
+
 def _copies(rows) -> pa.Table:
     w, m, s, land, n, g, y = zip(*rows)
     return pa.table(
@@ -452,9 +591,9 @@ def test_check_reports_matches_and_misses(env, capsys, monkeypatch):
     assert out["pfd"]["copies_rows"] == out["tape"]["copies_rows"] == 634 and out["tape"]["path"] == str(env["ro"])
     c = out["compare"]
     assert (c["matched"], c["only_a"], c["only_b"]) == (634, 0, 0)
-    assert c["groups"]["plain"]["rows"] > 300 and c["groups"]["plain"]["net1_differ"] == 0
-    assert c["groups"]["grad"]["rows"] > 0 and c["groups"]["may"]["rows"] > 0
-    assert sum(g["rows"] for g in c["groups"].values()) == 634
+    assert {k: g["rows"] for k, g in c["groups"].items()} == {"plain": 544, "grad": 74, "may": 16}
+    # the same nets in every group: the recorded real SOL prices the mayhem coins, the opening rows the pools
+    assert all(g["net1_differ"] == g["net1_null_one_side"] == 0 for g in c["groups"].values())
     assert sorted(p.name for p in env["root"].iterdir()) == ["pairs_2026-11-19.parquet"]  # nothing written
     text = run(env, capsys, "check", "--day", "2026-11-20", "--pfd-dir", env["pfd"]).out
     assert "634" in text and "only" in text and not text.lstrip().startswith("{")

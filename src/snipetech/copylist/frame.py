@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 from contextlib import closing
@@ -25,8 +26,12 @@ STANDARD_SOL = 30e9  # a standard curve's virtual SOL less its real SOL, lamport
 CURVE_START = (STANDARD_SOL, 1.073e15, 0.0, 7.931e14)  # vs, vt, rs, rt of a new curve, as the vendor's create rows
 TAPE_CHUNK = 100_000  # tape rows fetched at a time: about 0.7 kB each as Python rows, 0.1 kB as columns
 TAPE_COLS = "mint, slot, pos, ev, sig, user, is_buy, quote, base, fee, q_after, b_after, r_base_after, ts"
-# the day's curve trades by the time index (as Store.trade_pieces: left to choose, the planner may walk another)
-CURVE_SQL = f"SELECT {TAPE_COLS} FROM trades INDEXED BY trades_ts WHERE ts >= ? AND ts < ? AND venue = 'curve'"
+# the day's curve trades by the time index (as Store.trade_pieces: left to choose, the planner may walk another), with
+# the curve's real SOL ({real}: the column, or 0 in a copy taken before it)
+CURVE_SQL = (
+    f"SELECT {TAPE_COLS}, {{real}} FROM trades INDEXED BY trades_ts WHERE ts >= ? AND ts < ? AND venue = 'curve'"
+)
+PRUNE_KEY = "prune"  # the recorder's prune record in the coverage table (live.PRUNE_KEY)
 # one coin's PumpSwap trades by the coin index, from its complete to POOL_SLOTS slots after it
 AMM_SQL = (
     f"SELECT {TAPE_COLS} FROM trades INDEXED BY trades_mint "
@@ -255,6 +260,21 @@ def tape_end(db_path: Path) -> int | None:
     return None if end is None else int(end)
 
 
+def tape_cutoff(db_path: Path) -> int | None:
+    """Where the recorder's prunes have cut the tape file (the `cutoff` of its prune record, unix seconds: the trades
+    before it are deleted); None when the file says nothing of one (no record, or one written before 5 Dec 2026)."""
+    with closing(_tape(db_path)) as con:
+        row = con.execute("SELECT data FROM coverage WHERE key = ?", (PRUNE_KEY,)).fetchone()
+    record = json.loads(row[0]) if row else None
+    cut = record.get("cutoff") if isinstance(record, dict) else None
+    return int(cut) if isinstance(cut, int | float) and not isinstance(cut, bool) else None
+
+
+def _has_real_sol(con: sqlite3.Connection) -> bool:
+    """Whether the file's trades hold the curve's real SOL (r_quote_after: a copy taken before 5 Dec 2026 has none)."""
+    return any(r[1] == "r_quote_after" for r in con.execute("PRAGMA table_info(trades)"))
+
+
 def _columns(rows: list[tuple], n: int) -> list[tuple]:
     return list(zip(*rows)) if rows else [()] * n
 
@@ -266,9 +286,11 @@ def _strings(kind: str, values) -> dict:
 
 def _trade_cols(rows: list[tuple]) -> dict:
     """Tape trades (TAPE_COLS) as columns: sol = quote, tok = base, fee, vs / vt = the reserves after the trade
-    (q_after / b_after), rt = r_base_after, buy = is_buy, sig = the transaction id; pos and ev for the order."""
-    mint, slot, pos, ev, sig, user, buy, quote, base, fee, q_after, b_after, r_base, ts = _columns(rows, 14)
-    return {
+    (q_after / b_after), rt = r_base_after, buy = is_buy, sig = the transaction id; pos and ev for the order. Rows
+    with a column more (CURVE_SQL's real SOL) give it as `rq`."""
+    cols = _columns(rows, 14)
+    mint, slot, pos, ev, sig, user, buy, quote, base, fee, q_after, b_after, r_base, ts = cols[:14]
+    out = {
         **_strings("mint", mint),
         **_strings("wallet", user),
         "s": np.array(slot, np.int64),
@@ -284,13 +306,17 @@ def _trade_cols(rows: list[tuple]) -> dict:
         "rt": np.array(r_base, np.float64),
         "ts": np.array(ts, np.float64),
     }
+    if len(cols) > 14:
+        out["rq"] = np.array(cols[14], np.float64)
+    return out
 
 
 def _curve_part(rows: list[tuple]) -> dict:
-    """A chunk of the tape's curve trades as swap rows; rs = vs - STANDARD_SOL (the tape keeps no real SOL)."""
+    """A chunk of the tape's curve trades (CURVE_SQL) as swap rows; rq = the recorded real SOL (0: not recorded),
+    rs filled by from_tape once the coins' modes are known."""
     out = _trade_cols(rows)
     out["et"] = np.ones(len(rows), np.int8)
-    out["rs"] = out["vs"] - STANDARD_SOL
+    out["rs"] = np.zeros(len(rows))
     return out
 
 
@@ -309,7 +335,7 @@ def _event_part(rows: list[tuple], et: int) -> dict:
         "sig": np.fromiter(map(_sig_id, sig), np.int64, n),
         "et": np.full(n, et, np.int8),
         "buy": np.zeros(n, bool),
-        **{k: np.zeros(n) for k in ("sol", "tok", "fee")},
+        **{k: np.zeros(n) for k in ("sol", "tok", "fee", "rq")},
         **{k: np.full(n, v) for k, v in zip(("vs", "vt", "rs", "rt"), (vs, vt, rs, rt))},
         "ts": np.array(ts, np.float64),
     }
@@ -330,14 +356,16 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     the trades table, as from_pumpfundata reads the vendor's files.
 
     Rows: the curve trades with t0 <= ts < t1 (sol = quote, tok = base, fee, vs / vt = q_after / b_after, rt =
-    r_base_after; the tape keeps no real SOL, so rs = vs - 30 SOL: exact on a standard curve; on a mayhem one, whose
-    vs - rs runs from 0.01 to 2,000 SOL, it is not the real SOL and often below 0, so a mayhem coin's strict sale cap
-    differs from the vendor's, by far at times); the launches in the window as create rows and the completions in it
-    as complete rows, as the vendor's (no wallet, no amounts; a create the standard starting curve, a complete every
-    reserve 0). A launch only for a coin with a curve trade in the window: the tape's launches hold LaunchLab coins
-    and curves quoted in another token too, whose trades are not here (a pump.fun coin nobody traded gives a copy
-    nothing either). `may`: the coin's launch was in mayhem mode, on every row of the coin, its launch in the window
-    or not (no launch on the tape: False).
+    r_base_after, rs = the curve's real SOL as the recorder kept it, r_quote_after, since 5 Dec 2026); the launches in
+    the window as create rows and the completions in it as complete rows, as the vendor's (no wallet, no amounts; a
+    create the standard starting curve, a complete every reserve 0). Where the real SOL was not recorded (0: a row
+    written before, or a copy taken before the column), rs = vs - 30 SOL on a standard coin, exact there, and NaN on
+    a mayhem coin, whose vs - rs runs from 0.01 to 2,000 SOL: its copies' strict nets come out null, and the list and
+    the paper leave them out (copylist.rule.choice_rows). A launch only for a coin with a curve trade in the window:
+    the tape's launches hold LaunchLab coins and curves quoted in another token too, whose trades are not here (a
+    pump.fun coin nobody traded gives a copy nothing either). `may`: the coin's launch was in mayhem mode, on every row
+    of the coin, its launch in the window or not (no launch on the tape: False, and its unrecorded rows read as a
+    standard coin's).
 
     Order: by mint, slot, pos (the transaction's place in its block; creates and completes at 0, prep_curve ranks
     them first and last in their slot), transaction id, ev (the event's place in its transaction); `o` counts the rows
@@ -348,7 +376,8 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     """
     t0, t1 = int(t0), int(t1)
     with closing(_tape(db_path)) as con:
-        cur, parts = con.execute(CURVE_SQL, (t0, t1)), []
+        sql = CURVE_SQL.format(real="r_quote_after" if _has_real_sol(con) else "0")
+        cur, parts = con.execute(sql, (t0, t1)), []
         while rows := cur.fetchmany(TAPE_CHUNK):
             parts.append(_curve_part(rows))
         traded = set(np.concatenate([p["mint_names"] for p in parts]).tolist()) if parts else set()
@@ -358,12 +387,18 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
         mints, m = _merge(parts, "mint")
         wallets, w = _merge(parts, "wallet")
         may = _mayhem(con, mints)
-    keys = ("s", "pos", "sig", "ev", "et", "buy", *FLOATS)
+    keys = ("s", "pos", "sig", "ev", "et", "buy", "rq", *FLOATS)
     cat = {k: np.concatenate([p[k] for p in parts]) for k in keys}
     del parts
+    swap, rq = cat["et"] == 1, cat.pop("rq")
+    guess = np.where(may[m], np.nan, cat["vs"] - STANDARD_SOL)  # the real SOL where it was not recorded
+    cat["rs"] = np.where(swap, np.where(rq > 0, rq, guess), cat["rs"])
+    del rq, guess
     order = np.lexsort((cat["ev"], cat["sig"], cat["pos"], cat["s"], m))
     m = m[order]
-    log.info("tape curve: %d rows, %d coins, %s to %s", len(order), len(mints), t0, t1)
+    unpriced = int(np.isnan(cat["rs"]).sum())
+    log.info("tape curve: %d rows, %d coins, %s to %s; %d mayhem swaps without their real SOL", len(order),
+             len(mints), t0, t1, unpriced)  # fmt: skip
     return Trades(
         m=m.astype(np.int32),
         w=w.astype(np.int32)[order],
@@ -375,13 +410,13 @@ def from_tape(db_path: Path, t0: int, t1: int) -> Trades:
     )
 
 
-def _migration_pools(con: sqlite3.Connection, mints: list[str]) -> dict[str, str]:
-    """mint -> the PumpSwap pool its migration names, for the coins the tape has a migration of."""
-    out: dict[str, str] = {}
+def _migrations(con: sqlite3.Connection, mints: list[str]) -> dict[str, tuple[str, int, int, str]]:
+    """mint -> (pool, slot, ts, sig) of its migration, for the coins the tape has a migration of naming a pool."""
+    out: dict[str, tuple[str, int, int, str]] = {}
     for i in range(0, len(mints), 500):
         part = mints[i : i + 500]
-        sql = f"SELECT mint, pool FROM migrations WHERE mint IN ({','.join('?' * len(part))})"
-        out.update({mint: pool for mint, pool in con.execute(sql, part) if pool})
+        sql = f"SELECT mint, pool, slot, ts, sig FROM migrations WHERE mint IN ({','.join('?' * len(part))})"
+        out.update({r[0]: (r[1], int(r[2] or 0), int(r[3] or 0), r[4] or "") for r in con.execute(sql, part) if r[1]})
     return out
 
 
@@ -394,9 +429,15 @@ def amm_from_tape(db_path: Path, completes: dict[str, int], t0: int, t1: int) ->
     ev, `o` counting them; the tape has no liquidity rows (et 1, act 1 buy or 2 sale; may False). sol is what the
     trader paid (quote + fee) or got (quote - fee), so prep_amm's fee rate is the fee over the gross; tok = base. The
     pool before each row: the row before's after (vt = its b_after, vs = rs = its q_after); before the pool's first
-    row, that row's after less its trade (its fee part ignored). prep_amm then gives back the tape's own after-states
-    on every row but each pool's last, whose after it computes by constant product, short of the pool's fee. Nothing
-    to read: an empty table.
+    trade, that trade's after less its trade (its fee part ignored). prep_amm then gives back the tape's own
+    after-states on every row but each pool's last, whose after it computes by constant product, short of the pool's
+    fee.
+
+    Each pool opens with a row of its own, as the vendor's create row (et 0, act 0, no wallet, no amounts): the pool
+    before its first trade, at its migration's slot, time and transaction (no migration on the tape, or one after the
+    first trade: the first trade's slot and time, transaction 0), before every trade of that slot. A sale due before
+    the pool's first trade is priced on it, as the vendor's is on its create row, not after that trade. Nothing to
+    read: an empty table.
     """
     t0, t1, parts = int(t0), int(t1), []
     with closing(_tape(db_path)) as con:
@@ -406,9 +447,11 @@ def amm_from_tape(db_path: Path, completes: dict[str, int], t0: int, t1: int) ->
                 parts.append(_trade_cols(rows))  # a coin's rows at a time: few Python rows held at once
         parts = parts or [_trade_cols([])]
         mints, m = _merge(parts, "mint")
-        pool_of = _migration_pools(con, mints.tolist())
-    pools, pool_code = np.unique(np.array([pool_of.get(x, x) for x in mints.tolist()], dtype=str), return_inverse=True)
-    wallets, w = _merge(parts, "wallet")
+        moved = _migrations(con, mints.tolist())
+    pool_names = [moved[x][0] if x in moved else x for x in mints.tolist()]
+    pools, pool_code = np.unique(np.array(pool_names, dtype=str), return_inverse=True)
+    nobody = {"wallet_names": np.array([""]), "wallet_codes": np.zeros(0, np.int64)}  # the opening rows' wallet
+    wallets, w = _merge([*parts, nobody], "wallet")
     keys = ("s", "pos", "ev", "sig", "buy", "sol", "tok", "fee", "vs", "vt", "rt", "ts")
     c = {k: np.concatenate([x[k] for x in parts]) for k in keys}
     del parts
@@ -420,28 +463,40 @@ def amm_from_tape(db_path: Path, completes: dict[str, int], t0: int, t1: int) ->
     first = np.r_[True, p[1:] != p[:-1]][: len(p)]
     vt = np.where(first, np.where(buy, c["vt"] + base, c["vt"] - base), np.r_[0.0, c["vt"][:-1]][: len(p)])
     vs = np.where(first, np.where(buy, c["vs"] - quote, c["vs"] + quote), np.r_[0.0, c["vs"][:-1]][: len(p)])
-    n = len(p)
+    # each pool's opening row, put before its first trade
+    f = np.flatnonzero(first)
+    move = [moved.get(x) for x in mints[m[f]].tolist()]
+    early = [x is not None and x[1] <= s for x, s in zip(move, c["s"][f].tolist())]
+    o_s = np.array([x[1] if e else s for x, e, s in zip(move, early, c["s"][f].tolist())], np.int64)
+    o_ts = np.array([float(x[2]) if e else ts for x, e, ts in zip(move, early, c["ts"][f].tolist())], np.float64)
+    o_sig = np.array([_sig_id(x[3]) if e and x[3] else 0 for x, e in zip(move, early)], np.int64)
+
+    def opened(col, value):
+        return np.insert(col, f, value)
+
+    n = len(p) + len(f)
+    vs, vt = opened(vs, vs[f]), opened(vt, vt[f])
     log.info("tape PumpSwap: %d rows, %d pools", n, len(pools))
     return AmmTrades(
-        m=m.astype(np.int32),
-        s=c["s"],
+        m=opened(m, m[f]).astype(np.int32),
+        s=opened(c["s"], o_s),
         o=np.arange(n, dtype=np.int64),
-        sig=c["sig"],
-        w=w.astype(np.int32),
-        et=np.ones(n, np.int8),
-        buy=buy,
-        sol=np.where(buy, quote + fee, quote - fee),
-        tok=base,
-        fee=fee,
+        sig=opened(c["sig"], o_sig),
+        w=opened(w, int(np.searchsorted(wallets, ""))).astype(np.int32),
+        et=opened(np.ones(len(p), np.int8), 0),
+        buy=opened(buy, False),
+        sol=opened(np.where(buy, quote + fee, quote - fee), 0.0),
+        tok=opened(base, 0.0),
+        fee=opened(fee, 0.0),
         vs=vs,
         vt=vt,
         rs=vs.copy(),
-        rt=c["rt"],
-        ts=c["ts"],
+        rt=opened(c["rt"], 0.0),
+        ts=opened(c["ts"], o_ts),
         may=np.zeros(n, bool),
         mints=mints,
         wallets=wallets,
-        p=p.astype(np.int32),
+        p=opened(p, p[f]).astype(np.int32),
         pools=pools,
-        act=np.where(buy, 1, 2).astype(np.int8),
+        act=opened(np.where(buy, 1, 2).astype(np.int8), 0),
     )

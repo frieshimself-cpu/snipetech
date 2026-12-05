@@ -8,7 +8,7 @@ import numpy as np
 from solders.signature import Signature
 
 from snipetech.copylist.curve import prep_amm
-from snipetech.copylist.frame import amm_from_pumpfundata, completes, from_pumpfundata
+from snipetech.copylist.frame import Trades, amm_from_pumpfundata, completes, from_pumpfundata
 from snipetech.models import Completion, Launch, Migration, Trade
 from snipetech.store import Store
 
@@ -21,11 +21,11 @@ def sig_of(sig8: int) -> str:
 
 
 def trade(sig8, slot, pos, ev=0, *, mint="M", user="U", buy=True, quote=1_000_000, base=10_000, fee=12_500,
-          q_after=31_000_000_000, b_after=10**15, r_base_after=7 * 10**14, ts=None,
-          venue="curve") -> Trade:  # fmt: skip
+          q_after=31_000_000_000, b_after=10**15, r_base_after=7 * 10**14, ts=None, venue="curve",
+          r_quote_after=0) -> Trade:  # fmt: skip
     return Trade(sig=sig_of(sig8), ev=ev, slot=slot, pos=pos, ts=slot if ts is None else ts, mint=mint, venue=venue,
                  user=user, is_buy=buy, quote=quote, base=base, fee=fee, fee_bps=0, q_after=q_after, b_after=b_after,
-                 r_base_after=r_base_after)  # fmt: skip
+                 r_base_after=r_base_after, r_quote_after=r_quote_after)  # fmt: skip
 
 
 def launch(mint, slot, sig8, ts=None, mayhem=False) -> Launch:
@@ -73,15 +73,11 @@ def _first_of_run(group: np.ndarray, place: np.ndarray) -> np.ndarray:
     return place[np.flatnonzero(start)][np.cumsum(start) - 1]
 
 
-def vendor_twin(curve_paths, amm_paths) -> dict:
-    """The vendor's rows as the recorder writes them, as columns. Curve: each swap row is a trade (quote = sol, base =
-    tok, fee, q_after / b_after = vs / vt, r_base_after = rt); a create row a launch (its mayhem from the row), a coin's
-    first complete row its completion. PumpSwap: the swap rows of each coin's main pool (most rows, the smaller pool
-    code on a tie, as copies._pool_sales picks it) in prep_amm's block order, quote = sol - fee on a buy and sol + fee
-    on a sale, q_after / b_after = prep_amm's vsA / vtA, and a migration naming the pool. pos is the place of its
-    transaction's first row (curve: the vendor's row; PumpSwap: prep_amm's order), ev the row's index among the rows
-    of its signature (the tape's key is (sig, ev))."""
-    t = from_pumpfundata(curve_paths)
+def _curve_twin(t: Trades) -> tuple[dict, list, list]:
+    """A vendor-like curve table (rows by mint, slot, o) as the recorder writes it: each swap row a trade (quote = sol,
+    base = tok, fee, q_after / b_after = vs / vt, r_base_after = rt, r_quote_after = rs), a create row a launch (its
+    mayhem from the row), a coin's first complete row its completion. pos is the place of its transaction's first row
+    (the vendor's row)."""
     sw = np.flatnonzero(t.et == 1)
     m, s, sig = t.m[sw], t.s[sw], t.sig[sw]
     run = np.cumsum(np.r_[True, (m[1:] != m[:-1]) | (s[1:] != s[:-1]) | (sig[1:] != sig[:-1])][: len(sw)])
@@ -100,7 +96,24 @@ def vendor_twin(curve_paths, amm_paths) -> dict:
         "q_after": t.vs[sw],
         "b_after": t.vt[sw],
         "r_base_after": t.rt[sw],
+        "r_quote_after": t.rs[sw],
     }
+    cr = np.flatnonzero(t.et == 0)
+    cp = np.flatnonzero(t.et == 2)
+    cp = cp[np.unique(t.m[cp], return_index=True)[1]]  # a coin's first complete row
+    launches = [(str(t.mints[t.m[r]]), int(t.s[r]), int(t.ts[r]), int(t.sig[r]), bool(t.may[r])) for r in cr]
+    return curve, launches, [(str(t.mints[t.m[r]]), int(t.s[r]), int(t.ts[r]), int(t.sig[r])) for r in cp]
+
+
+def vendor_twin(curve_paths, amm_paths) -> dict:
+    """The vendor's rows as the recorder writes them, as columns. Curve: `_curve_twin`. PumpSwap: the swap rows of each
+    coin's main pool (most rows, the smaller pool code on a tie, as copies._pool_sales picks it) in prep_amm's block
+    order, quote = sol - fee on a buy and sol + fee on a sale, q_after / b_after = prep_amm's vsA / vtA, r_quote_after
+    0 (the recorder keeps none for PumpSwap), and a migration naming the pool, at its create row's slot, time and
+    transaction (the pool's first row when it has none). pos is the place of its transaction's first row (prep_amm's
+    order), ev the row's index among the rows of its signature (the tape's key is (sig, ev))."""
+    t = from_pumpfundata(curve_paths)
+    curve, launches, done_rows = _curve_twin(t)
     done = completes(t)
     a = prep_amm(amm_from_pumpfundata(amm_paths, done))
     npool = max(len(a.pools), 1)
@@ -129,19 +142,18 @@ def vendor_twin(curve_paths, amm_paths) -> dict:
         "q_after": a.vsA[keep],
         "b_after": a.vtA[keep],
         "r_base_after": np.zeros(len(keep)),
+        "r_quote_after": np.zeros(len(keep)),
     }
     trades = {k: np.concatenate([curve[k], amm[k]]) for k in curve}
     trades["ev"] = _cumcount(trades["sig8"])
-    cr = np.flatnonzero(t.et == 0)
-    cp = np.flatnonzero(t.et == 2)
-    cp = cp[np.unique(t.m[cp], return_index=True)[1]]  # a coin's first complete row
-    pools = {str(a.mints[k]): str(a.pools[main[k]]) for k in range(len(a.mints)) if main[k] >= 0}
-    return {
-        "trades": trades,
-        "launches": [(str(t.mints[t.m[r]]), int(t.s[r]), int(t.ts[r]), int(t.sig[r]), bool(t.may[r])) for r in cr],
-        "completions": [(str(t.mints[t.m[r]]), int(t.s[r]), int(t.ts[r]), int(t.sig[r])) for r in cp],
-        "migrations": [(mint, pool, int(done[mint])) for mint, pool in sorted(pools.items())],
-    }
+    moves = []
+    for k in np.flatnonzero(main >= 0).tolist():
+        rows = np.flatnonzero(a.p == main[k])
+        made = rows[a.et[rows] == 0]
+        r = int(made[0]) if len(made) else int(rows[0])  # the pool's create row, else its first
+        sig8 = int(a.sig[r]) if len(made) else None
+        moves.append((str(a.mints[k]), str(a.pools[main[k]]), int(a.s[r]), int(a.ts[r]), sig8))
+    return {"trades": trades, "launches": launches, "completions": done_rows, "migrations": sorted(moves)}
 
 
 def twin_objects(twin: dict) -> tuple[list, list, list, list]:
@@ -152,12 +164,13 @@ def twin_objects(twin: dict) -> tuple[list, list, list, list]:
               ts=round(c["ts"][i]), mint=str(c["mint"][i]), venue=str(c["venue"][i]), user=str(c["user"][i]),
               is_buy=bool(c["is_buy"][i]), quote=round(c["quote"][i]), base=round(c["base"][i]),
               fee=round(c["fee"][i]), fee_bps=0, q_after=round(c["q_after"][i]), b_after=round(c["b_after"][i]),
-              r_base_after=round(c["r_base_after"][i]))
+              r_base_after=round(c["r_base_after"][i]), r_quote_after=round(c["r_quote_after"][i]))
         for i in range(len(c["sig8"]))
     ]  # fmt: skip
     launches = [launch(mint, slot, sig8, ts=ts, mayhem=may) for mint, slot, ts, sig8, may in twin["launches"]]
     done = [Completion(mint, slot, ts, sig_of(sig8)) for mint, slot, ts, sig8 in twin["completions"]]
-    moves = [Migration(mint, pool, slot, 0, "") for mint, pool, slot in twin["migrations"]]
+    moves = [Migration(mint, pool, slot, ts, "" if sig8 is None else sig_of(sig8))
+             for mint, pool, slot, ts, sig8 in twin.get("migrations", ())]  # fmt: skip
     return trades, launches, done, moves
 
 
@@ -165,3 +178,14 @@ def tape_from_vendor(path, curve_paths, amm_paths, extra=()) -> Path:
     """The vendor's files written as a tape file (vendor_twin), plus `extra` trades."""
     trades, launches, done, moves = twin_objects(vendor_twin(curve_paths, amm_paths))
     return write_tape(path, [*trades, *extra], launches, done, moves)
+
+
+def tape_from_trades(path, t: Trades, unrecorded=()) -> Path:
+    """A vendor-like curve table (a made-up market: tests/test_copylist_copies.Curve) written as a tape file
+    (`_curve_twin`); the coins in `unrecorded` as rows the recorder wrote before it kept the real SOL (r_quote_after
+    0)."""
+    curve, launches, done = _curve_twin(t)
+    curve["r_quote_after"] = np.where(np.isin(curve["mint"], list(unrecorded)), 0.0, curve["r_quote_after"])
+    curve["ev"] = _cumcount(curve["sig8"])
+    trades, launches, done, _ = twin_objects({"trades": curve, "launches": launches, "completions": done})
+    return write_tape(path, trades, launches, done)

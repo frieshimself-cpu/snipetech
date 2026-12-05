@@ -291,9 +291,9 @@ def _coins(t: Trades):
     """Per coin: mayhem, its first complete row (NONE: none), its create's slot (-1: none), its mint code.
 
     Mayhem: any row of the coin carries `may` (the vendor flags its create row, the tape every row of the coin, so a
-    coin created on an earlier day is found too), or a swap's vs - rs is off STANDARD_SOL (the vendor's real SOL; on
-    the tape rs = vs - STANDARD_SOL always, so there only the flag finds a mayhem coin, and its rs, the strict sale's
-    cap, is not the real SOL).
+    coin created on an earlier day is found too), or a swap's vs - rs is off STANDARD_SOL (the real SOL, the vendor's
+    or the one the recorder kept; where the tape did not record it, rs is vs - STANDARD_SOL or NaN, and only the flag
+    finds a mayhem coin, whose NaN rs makes its strict nets null).
     """
     ncoin = int(t.cid.max()) + 1
     may = np.zeros(ncoin, bool)
