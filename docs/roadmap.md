@@ -6,7 +6,30 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 5 Dec, 09:30: priced on three times the sampled buys, the 7-day copy list leads: about +28 SOL a day on paper
+## 5 Dec, 10:20: four independent checks lower the 7-day copy list to about +15 to +29 SOL a day; five traders carry it
+
+- **Checked (docs/research/2026-12-05-copy-list-holdout.md, "What the checks changed").** Four helpers re-ran part 5e
+  from the same files: a reproduction, a look for information from the future, the cost of the real place, and
+  robustness. Every number reproduced; the corrections below are theirs.
+- **The 7-day list at 1 SOL and 0.01, each coin once: about +25 SOL a day when one copy of a coin is kept the paper's
+  way (09:30: +27.8).** Copies whose coin completes its curve within the 10 s mostly fail at the real place (4 of 5
+  sampled), and bigger winners pay a bigger penalty than the sample showed.
+- **Which copy is kept moves it most.** Half the list's copies share a coin and slot with another listed wallet's,
+  mostly one trader's wallets. The first wallet in the block gives +29.2 a day, the files' order +25.2, behind the whole group
+  about +15 to +20. Resampling whole traders, the 90 % interval is about +6 to +45, and a day can be negative.
+- **At 2 SOL:** about +29 to +44 SOL a day (09:30: +50). 0.05 and 0.01 cannot be told apart at 2 SOL.
+- **Five traders (13 wallets) carry 85 % of it:** +23.6 a day, 19 of 19 days up, in both halves. The other 212 make
+  about +4 a day. Picked on the first half and left out of the second, the second half falls from +28.7 to +5.7.
+- **What held:** the time split (also with a gap and swapped), every day and every trader left out in turn, the sale at
+  5 to 15 s, the 7-day list over the 14-day list (they tie on SOL a day; the 7-day list leads a copy and on its worst
+  day). The later half's higher cost of the place does not hold on both samples.
+- **What it changes:** the live copier must buy each coin once across the whole list (one OKTech sniper per wallet would
+  buy one coin several times in a slot: about +11 to +28 a day); the 2 SOL daily stop may end a 1 SOL day early (about
+  half the time over 19 days); the paper and the list report the five traders' share every day.
+- **Next:** unchanged in order (a server, the paper of three lists, a 0.2 SOL landing test at 0.01, a 1 SOL day only
+  with the owner's yes); the copier that buys each coin once is built in the repo meanwhile.
+
+## 5 Dec, 09:30 (checked at 10:20, above): priced on three times the sampled buys, the 7-day copy list leads
 
 - **Correction of 08:28 below (docs/research/2026-12-05-copy-list-holdout.md, corrected).** A second sample of 95
   buys, drawn from the 14-day list's own copies and read off the real blocks, puts the cost of the real place higher.

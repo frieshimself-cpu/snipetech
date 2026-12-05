@@ -13,6 +13,75 @@ is the first choice. One of the new buys first read +1.84 SOL on a 1 SOL copy: t
 (a curve that is not pump.fun's standard one) with a formula that does not hold for it. It is now valued strictly, as
 the engine already values those coins; the first sample has no mayhem coin.
 
+**Checked at 10:20 by four independent reviewers.** Four helpers re-ran the result from the same files, one lens each:
+an independent reproduction, information from the future, the cost of the real place, and robustness. Every number
+below reproduced to the last digit. Their corrections put the 7-day list at about +25 SOL a day at 1 SOL when one copy
+of a coin is kept the paper's way, and about +15 to +20 if our copy always lands behind a whole group of one trader's
+wallets (09:30: +27.8). Most of it comes from five traders. The next section has the checked numbers; the tables
+further down keep the 09:30 ones.
+
+## What the checks changed (10:20)
+
+**The 7-day list at 1 SOL and a 0.01 bid, mixed pricing: about +0.100 a copy over all its copies (09:30: +0.111) and
++25 SOL a day buying each coin once with the paper's tie order (09:30: +27.8).** Two corrections lower it:
+- **Completion races.** A copy whose coin completes its curve within the 10 s sale keeps its one-trade-behind value in
+  the lists, but the block readings returned nothing for it, so the penalty left it out. At the real place, 4 of the 5
+  sampled race buys land at or after the transaction that completes the curve: the buy fails. Races are 3.4 % of the
+  list's copies and 11.6 % of its value. Priced at their real place: +25.8 SOL a day; +24.3 if every race right behind
+  the leader fails.
+- **Bigger winners pay more.** The penalty grows with what a copy makes one trade behind (slope −0.16 and −0.175, found
+  by two reviewers), and the sampled buys average +0.10 there against the list's +0.16. With the races: a penalty of
+  −0.056 instead of −0.046, +0.100 a copy, +24.6 SOL a day.
+
+**Which copy of a coin is kept moves it most.** 48 % of the list's copies share a coin and slot with another listed
+wallet's copy. 84 % of those groups are one trader's wallets, and no copy lands between one trader's wallets (CLAUDE.md,
+rule 2). The paper kept the first copy in the files' order (by wallet hash), in effect at random. Priced by copy type
+(at 0.01: alone in its slot −0.027, the first of a group −0.149, a later one −0.036) and with the races:
+- the files' order: +25.2 SOL a day;
+- the first wallet in the block: +29.2;
+- behind the whole group (the last wallet's place): about +15 to +20.
+
+**The range.** About +15 to +29 SOL a day by the copy kept. Resampling whole traders as well as days, the 90 % interval
+is about +6 to +45 (09:30: +18.8 to +36.4, days only), and the worst day can then be negative. At 2 SOL: +43.6 SOL a
+day at 0.05 with the paper's tie order (09:30: +49.9), about +29 to +44 by the copy kept. The 0.05 bid's lead over 0.01
+at 2 SOL is within noise: +0.016 a copy, interval −0.006 to +0.040.
+
+**Five traders carry it.** Wallets that buy the same coins in the same slots were grouped into traders; 13 of the listed
+wallets make the best five. The best five carry 85 % of the each-coin-once money: +23.6 SOL a day, 19 of 19 days up,
+worst day +7.3, positive in both halves and on 94–100 % of their days. The other 212 traders make +4.2 a day (15 of 19
+days up, worst day −9.9; −4.7 without their best 5 % of copies). Picked on 16–25 Nov and left out on 26 Nov – 4 Dec,
+the second half falls from +28.7 to +5.7 SOL a day. The list keeps finding them: listed wallets keep 70 % of their
+window's edge on the day, 74 % stay listed the next day, and those that drop off make +0.029 the next day against
++0.176 for those that stay.
+
+**What held.**
+- The windows use only earlier days. The split holds with a two-day gap, a one-week gap and the halves swapped.
+- No single day or trader breaks it: leaving out each day gives +26.7 to +28.7 SOL a day, each trader at worst +20.5.
+- The later half's higher penalty seen on the first sample (−0.011, then −0.066) does not hold on both samples: −0.048,
+  then −0.055, difference −0.030 [−0.089, +0.026]; the median and the trimmed mean go the other way.
+- The companions table was counted over all 26 days. Counted only from earlier days, the 7-day list loses about 1 SOL
+  a day (23 wallets leave, 21 enter); the 14-day list of 08:28 lost 9 % (+31.0 to +28.3).
+- Sale time: 5, 10 and 15 s are the same within noise; 20 and 30 s are worse (−6 and −7 SOL a day).
+
+**The choice of list.** Priced by copy type, the 7-day and 14-day lists tie on SOL a day (+28.9 and +28.3, before the
+races). The 7-day list still leads a copy (+0.104 against +0.094) and on its worst day (+11.8 against +4.3), so it
+stays first.
+
+**The daily stop is fragile.** With each copy's penalty drawn from the sampled buys instead of their mean, a 2 SOL stop
+at 1 SOL ends at least one of the 19 days early in about half the draws (costing about 0.5 SOL a day); at 2 SOL it ends
+one or two days in 19 (2 to 4 SOL a day).
+
+**One sniper per wallet is not enough.** One OKTech sniper per listed wallet fires on every copy: 469 buys a day,
+several of one coin in one slot, each pushing the price for the next. A rough model gives +11 to +28 SOL a day. A check
+that skips a coin the wallet already holds cannot stop buys in the same slot; a copier of our own that sees all the
+listed wallets' buys can buy each coin once.
+
+No separate round of skeptics was run. The reviews cross-check each other: the reproduction and the robustness review
+found the same tie and trader effects on two lists, and the penalty and robustness reviews found the same slope of the
+penalty on value and the same day-weighted penalty (−0.054). The one correction that rests on a single review, the
+races, is read directly off the block positions. The reviews are in the scratchpad's `dune/tracks/CT0/verify5e/`
+(`reproduce/`, `leakage/`, `penalty/`, `robustness/`), one script and output per check.
+
 ## The answer
 
 **Choosing on the first half and judging on the second keeps the result.** 90 rules were scored on each half: look
@@ -121,25 +190,27 @@ stricter list makes more a copy from fewer copies; SOL a day peaks at the 7-day 
   next, not that any rule holds in December.
 - The places rest on 101 sampled buys for the 7-day list (90 % interval of its penalty at 0.01 about −0.07 to −0.02)
   and 132 for the 14-day list. Six buys stand for the 21 % of the 7-day list's copies that are not on the 14-day list.
-- The best 20 wallets give 83 % of the 7-day list's money (the best 5, 43 %). Without the best 5 it makes +0.096 a
-  copy, without the best 20 +0.014 (the 14-day list: 81 %, and −0.000 without its best 20). The list is re-chosen every
-  day from the days before, so leaning on its best wallets is what it is built to do; still, it lives in a few wallets.
+- Five traders (13 wallets) carry 85 % of the 7-day list's each-coin-once money (checked at 10:20, above). The list is
+  re-chosen every day from the days before, so leaning on its best traders is what it is built to do; still, if those
+  five stop, change their ways or draw a crowd, most of the edge goes.
 - The mixed pricing is a model of how the traders behind us act. Strict is positive for the 7-day list at 1 and 2 SOL.
 - It has never run: there is no server, no fresh tape, and no live copy at 1 SOL.
 
 ## What it changes
 
 - **The server's paper judges three lists side by side,** each coin once at 1 SOL and a 0.01 bid, mixed pricing: the
-  7-day +0.10 list (about +0.09 a copy), the 14-day +0.10 list (about +0.07), and the frozen rule of 07:15, the 7-day
-  +0.05 list (about +0.04).
-- **The bid for a copy test is 0.01 at 1 SOL, 0.05 at 2 SOL; never OKTech's cheapest.**
-- **The first day at size is 1 SOL behind the 7-day +0.10 list, with the owner's 2 SOL daily stop.** On paper the stop
-  never ended a day early in 19. At 2 SOL it ended one day early, a day that finished +16.6 without it. A 1 SOL day
-  checks the places first, and the money still comes mostly from 20 wallets.
-- **A build step for the server's first days:** the book makes and stops copy snipers from the lab's rankings
-  (docs/architecture.md). Feeding it this list (about 65 wallets that change every day, one OKTech sniper each through
-  `oktech.list_copy_sniper`) is new.
+  7-day +0.10 list (about +0.08 a copy after the checks), the 14-day +0.10 list (about +0.06), and the frozen rule of
+  07:15, the 7-day +0.05 list (about +0.04 before the checks).
+- **The bid for a copy test is 0.01 at 1 SOL; at 2 SOL, 0.01 or 0.05 (within noise; the landing test tries both).**
+  Never OKTech's cheapest.
+- **The first day at size is 1 SOL behind the 7-day +0.10 list, with the owner's 2 SOL daily stop.** With the penalty
+  drawn copy by copy, the stop ends at least one of 19 days early in about half the draws. A 1 SOL day checks the places
+  first, and the money comes mostly from five traders.
+- **The build: a copier that buys each coin once across the whole list** and sells 10 s after the buy, not one OKTech
+  sniper per wallet. The book makes and stops copy snipers from the lab's rankings (docs/architecture.md); `snipetech
+  buy` (docs/own-buyer.md) sends our own capped buys. Neither yet copies a daily list each coin once.
 - **Sell 5 to 15 s after the buy; the 10 s timed sale stays.**
+- **Watch the five traders.** The daily list and the paper report their share; if it falls, so does the edge.
 
 ## Files
 

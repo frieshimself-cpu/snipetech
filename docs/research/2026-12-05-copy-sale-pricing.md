@@ -140,6 +140,8 @@ The list's coins are busier, with more selling inside the 10 s, so the mixed pri
   +28 SOL a day buying each coin once, positive at 2 SOL under every pricing. The 14-day list that 08:28 named the lead
   makes about +0.09 and +23.5 (08:28 said +0.11 and +31). This page's list (7 days, more than +0.05), priced with both
   samples, makes +0.049 a copy and about +23 SOL a day at 1 SOL (above: +0.055 and +27, from the first sample alone).
+  Checked at 10:20 by four independent reviewers: the 7-day list makes about +25 SOL a day with the paper's tie order,
+  +15 to +29 by which copy of a coin shared in one slot is kept, and five traders carry 85 % of it (part 5e has why).
 - **Roadmap, 07:15:** "nothing at OKTech's cheapest bid; at 0.01 a thin lead" becomes "about +0.02 at 0.003, not
   proven; about +0.04 to +0.055 a copy at 0.01 on paper, every day up".
 - **The frozen rule of part 5c stands as written:** its wallets are chosen with the old pricing. Judge it with the
