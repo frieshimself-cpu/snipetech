@@ -20,7 +20,11 @@ first on the server's recording and only then run live in capped batches.
 - **The one lead at OKTech's real landing:** copies sold 10 s after the copy, behind Cupseyy (+0.10 a 1 SOL copy three
   trades behind his run, up on 19 of 22 days) and Gake Side (+0.11, 17 of 21). Picked after the fact and never judged on
   9-12 Nov; Cupseyy's copies through OKTech buy create-bait. Study CT checks it, with no SOL, before anything is
-  proposed.
+  proposed. **It is not new** (corrected ~04:15; told to the owner first as a new lead): it is the copy the system ran
+  on paper from 15 Nov and live on 20-24 Nov with a 12 s sale. Behind Cupseyy our copies landed behind about 50
+  copy-traders (1 of 5 fills first or one behind); behind Cented and Decu, 3.5 SOL copies lost 3.6 SOL over 8; the
+  0.2 SOL day behind Cented, Decu and Yugi made about +0.01 over 13. So CT first re-prices those real copies, and paper
+  that cannot reproduce them is not evidence (scratchpad dune/BRIEF_CT.md).
 
 ## 4 Dec, 22:05 (checked 23:00-23:25): nobody owns the place right behind a big buy; a 3 s trade there does not pay even its usual holders, whose money on those coins comes later; winning it is a race of about 16 ms; rule C behind it expects about +0.02 to +0.06 SOL a 1 SOL trade (first part of the fast-bot study; the sections below still hold)
 

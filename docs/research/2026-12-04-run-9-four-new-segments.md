@@ -61,12 +61,18 @@ All figures are after every cost. Days up: first the judged days, then the never
    At 0.2 SOL the same cells are about a fifth as large (Cupseyy L3 +0.019, 19/3 days). Our live copies land in the
    leader's own block, 2-4 trades behind at the 0.003 bid (CLAUDE.md rule 2): about L3. Selling when the wallet sells
    (the exit the earlier paper scored) has faded: Cupseyy's last 7 days +0.06 at L3 and +0.01 at L5. **Against it:**
+   it is not new (added 5 Dec ~04:15): the paper rule frozen 15 Nov (hold 10 s and the copy exit, mostly Cupseyy's
+   copies) and the live copies of 20-24 Nov with a 12 s sale are the same copy, and live it did not show: behind
+   Cupseyy 1 of 5 fills first or one behind (about 50 copy-traders follow him), behind Cented and Decu -3.6 SOL over 8
+   copies of 3.5 SOL, the 0.2 SOL day behind Cented, Decu and Yugi about +0.01 over 13 (docs/live-recipe.md). Also,
    the 10 s sale was picked after the fact among three exits (10 s, 60 s, the copy exit); about 150 variants were looked
    at in all; the tape's lab of 23 Nov had Gake Side losing in the older week (9-16 Nov, a 12 s sale); 9-12 Nov are on
    disk and were never used for these wallets; Cupseyy's copies through OKTech buy create-bait (21 Nov: twice in 21
    minutes, and OKTech's market-cap floor does not stop it, docs/live-recipe.md); Gake Side buys only about 3.7 times a
-   day (+0.4 SOL a day at 1 SOL). **Next:** a check of its own (study CT, 5 Dec): 9-12 Nov, the sale time from 5 to 30
-   s, every place from 1 to 10 behind, the bait exposure, and our own live fills re-priced with a 10 s sale.
+   day (+0.4 SOL a day at 1 SOL). **Next:** a check of its own (study CT, 5 Dec, scratchpad `dune/BRIEF_CT.md`): first
+   an engine that reproduces our live copies of 20-24 Nov at their real places and sales, then the place OKTech's bid
+   really gets behind each wallet, everything OKTech copies (repeats, bait, dollar swaps), sale times from 3 to 60 s
+   learned on 13-25 Nov, and judging on 9-12 Nov and 26 Nov - 4 Dec.
 2. **USDC coins' first big buy, bought inside the same block** (R9B's checker). Buy behind the first follower of a USDC
    coin's first buy of 1 SOL or more, sell at 5 s: +0.029 a trade on the choosing days, +0.025 on the judged days (13 of
    19 up), +0.041 on the unseen days. One block later it is −0.004, and the big buyers never repeat. About +1-2 SOL a
