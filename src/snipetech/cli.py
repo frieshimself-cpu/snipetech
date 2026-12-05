@@ -1583,6 +1583,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--taken-by", default="", help="bots (comma-separated): each row gets the share of its buys one "
                     "of them followed in the same block")  # fmt: skip
     sp = cmd(
+        "copylist",
+        "the daily copy list (copylist/): build = a day's copies and companion counts from the bought hourly files "
+        "(holds a lab slot); list = who is listed on a day by a rule, from the copies of the days before it; "
+        "paper = each rule's list papered on the day's own copies, kept by file and by trader. "
+        "Files in <data>/copylist/",
+    )
+    sp.add_argument("action", choices=["build", "list", "paper"])
+    sp.add_argument("--day", required=True, help="YYYY-MM-DD (UTC), today or yesterday")
+    sp.add_argument("--source", choices=["pfd"], default="pfd", help="build: where the trades come from "
+                    "(the bought PumpFunData files)")  # fmt: skip
+    sp.add_argument("--pfd-dir", help="build: the bought files' folder (default <data>/history/pumpfundata)")
+    sp.add_argument("--rule", default="7d10", help="list: 7d10, 14d10, 7d05 or window:nmin:mmin (default 7d10)")
+    sp = cmd(
         "history",
         "bought history (pumpfundata.com hourly files, one credit each): range | fetch | check against our own tape | "
         "scan the files on disk | table from a kept scan | follow: copy every wallet's first buys; "
@@ -3051,6 +3064,7 @@ BATCH_COMMANDS = frozenset(
         "rescore",
         "route",
         "history amm-backfill",
+        "copylist build",
     }
 )
 
@@ -3220,6 +3234,234 @@ def _amm_peaks(args, cfg: Config) -> int:
     print(json.dumps({"path": str(kept), "from": paths[0].name, "to": paths[-1].name, "coins": len(peaks),
                       "written": written, "min_sol": min_sol, "bars": bars, **stats}, indent=1))  # fmt: skip
     return 0
+
+
+def _copylist_day(text: str):
+    """--day: YYYY-MM-DD, today or yesterday (UTC); ValueError in words otherwise."""
+    from datetime import UTC, date, datetime, timedelta
+
+    today = datetime.now(UTC).date()
+    if text == "today":
+        return today
+    if text == "yesterday":
+        return today - timedelta(days=1)
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"--day is YYYY-MM-DD, today or yesterday, not {text!r}") from None
+
+
+def _copylist_window(folder, day, window: int) -> tuple[dict, list[str], list[str]]:
+    """The stored copies of [day - window, day): ({day: table}, days found, days missing), oldest first."""
+    from datetime import timedelta
+
+    from .copylist import store as cs
+
+    days, found, missing = {}, [], []
+    for i in range(window, 0, -1):
+        d = day - timedelta(days=i)
+        table = cs.read_copies(folder, d)
+        if table is None:
+            missing.append(d.isoformat())
+        else:
+            days[d] = table
+            found.append(d.isoformat())
+    return days, found, missing
+
+
+def _copylist_pick(folder, day, rule):
+    """(window days found and missing, the listed wallets, their traders, their window's choice rows or None)."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    from .copylist.rule import choice_rows, choose
+    from .copylist.traders import group_traders
+
+    days, found, missing = _copylist_window(folder, day, rule.window)
+    window = {"found": found, "missing": missing}
+    listed = choose(days, day, rule)
+    if not listed:
+        return window, listed, {}, None
+    cols = ["wallet", "mint", "slot", "net1"]
+    parts = [choice_rows(t).select(cols) for t in days.values() if t.num_rows]
+    rows = pa.concat_tables([p for p in parts if p.num_rows])
+    rows = rows.filter(pc.is_in(rows["wallet"], value_set=pa.array([x.wallet for x in listed], pa.string())))
+    return window, listed, group_traders(rows), rows
+
+
+def _copylist_say(args, out: dict, lines: list[str]) -> int:
+    if args.json:
+        print(json.dumps(out, indent=1, default=str))
+    else:
+        print("\n".join(lines))
+    return 0
+
+
+def _copylist(args, cfg: Config) -> int:
+    """`snipetech copylist build | list | paper` (copylist/): files in <data>/copylist/ (copylist/store.py)."""
+    from .copylist import store as cs
+
+    try:
+        day = _copylist_day(args.day)
+        folder = cs.root(cfg)
+        if args.action == "build":
+            return _copylist_build(args, cfg, day, folder)
+        if args.action == "list":
+            return _copylist_list(args, day, folder)
+        return _copylist_paper(args, day, folder)
+    except ValueError as exc:
+        print(f"copylist {args.action}: {exc}", file=sys.stderr)
+        return 2
+
+
+def _copylist_build(args, cfg: Config, day, folder) -> int:
+    """A day's copies and companion counts from the bought files (curve: the day's 24 hours and the next day's first;
+    PumpSwap: those and the next day's second), holding a lab slot while it reads and computes. A missing hour is
+    named, never guessed; no curve file at all is an error."""
+    from datetime import timedelta
+
+    from .analysis.lab_lock import lab_lock
+    from .copylist import store as cs
+    from .copylist.companions import companion_keys, day_counts
+    from .copylist.copies import day_copies
+    from .copylist.curve import prep_curve, tx_index
+    from .copylist.frame import amm_from_pumpfundata, completes, from_pumpfundata
+
+    data = Path(cfg.storage.db_path).resolve().parent
+    pfd = Path(args.pfd_dir) if args.pfd_dir else data / "history" / "pumpfundata"
+    nxt = (day + timedelta(days=1)).isoformat()
+    names = {
+        "pump_fun": [f"pump_fun_{day}_{h:02d}" for h in range(24)] + [f"pump_fun_{nxt}_00"],
+        "pump_amm": [f"pump_amm_{day}_{h:02d}" for h in range(24)] + [f"pump_amm_{nxt}_00", f"pump_amm_{nxt}_01"],
+    }
+    paths = {k: [(n, pfd / k / f"{n}.parquet") for n in v] for k, v in names.items()}
+    have = {k: [(n, p) for n, p in v if p.exists()] for k, v in paths.items()}
+    hours = {
+        name: {"read": [n for n, _ in have[k]], "missing": [n for n, p in paths[k] if not p.exists()]}
+        for name, k in (("curve", "pump_fun"), ("amm", "pump_amm"))
+    }
+    if not have["pump_fun"]:
+        print(f"copylist build: no curve file in {pfd / 'pump_fun'} for {day} (pump_fun_{day}_HH)", file=sys.stderr)
+        return 2
+    prior = [d for d in cs.stored_days(folder, "pairs") if d < day]
+    with lab_lock(data):
+        t = prep_curve(from_pumpfundata([p for _, p in have["pump_fun"]]))
+        ix = tx_index(t)
+        counts = day_counts(t, ix)
+        comp = companion_keys([c for c in (cs.read_counts(folder, d) for d in prior) if c is not None])
+        done = completes(t)
+        amm = amm_from_pumpfundata([p for _, p in have["pump_amm"]], done) if have["pump_amm"] and done else None
+        copies = day_copies(t, ix, comp, amm, day=day)
+        curve_rows = len(t.s)
+    cs.write_counts(folder, day, counts)
+    cs.write_copies(folder, day, copies)
+    out = {
+        "day": day.isoformat(),
+        "source": args.source,
+        "hours": hours,
+        "curve_rows": curve_rows,
+        "copies_rows": copies.num_rows,
+        "left_out_data_end": int(copies.schema.metadata[b"left_out_data_end"]),
+        "companion_days": [d.isoformat() for d in prior],
+        "companion_pairs": len(comp),
+        "pairs_counted": len(counts.n),
+        "path": str(folder / f"copies_{day}.parquet"),
+    }
+    lines = [
+        f"copylist build {day}: {copies.num_rows} copy rows from {curve_rows} curve rows -> {out['path']}",
+        f"  hours read: curve {len(hours['curve']['read'])} of 25, PumpSwap {len(hours['amm']['read'])} of 26",
+    ]
+    for k, label in (("curve", "curve"), ("amm", "PumpSwap")):
+        if hours[k]["missing"]:
+            lines.append(f"  {label} hours missing: " + ", ".join(hours[k]["missing"]))
+    lines.append(f"  copy rows left out at the data end: {out['left_out_data_end']}")
+    used = f" ({', '.join(out['companion_days'])})" if prior else ""
+    lines.append(
+        f"  companions from {len(prior)} earlier day(s){used}: {len(comp)} pairs; this day counted "
+        f"{out['pairs_counted']} pairs"
+    )
+    return _copylist_say(args, out, lines)
+
+
+def _copylist_rule(text: str):
+    from .copylist.rule import RULES, Rule
+
+    return RULES[text] if text in RULES else Rule.parse(text)
+
+
+def _copylist_list(args, day, folder) -> int:
+    """The wallets listed on a day by a rule, from the copies of the days before it; list_<day>.json."""
+    import numpy as np
+
+    from .copylist import store as cs
+
+    rule = _copylist_rule(args.rule)
+    window, listed, traders, rows = _copylist_pick(folder, day, rule)
+    top, total = [], 0.0
+    if rows is not None:
+        who = rows["wallet"].to_numpy(zero_copy_only=False)
+        net = rows["net1"].cast("float64").to_numpy(zero_copy_only=False)
+        ids, inv = np.unique(np.array([traders.get(w, w) for w in who], dtype=str), return_inverse=True)
+        sums = np.bincount(inv, weights=net, minlength=len(ids))
+        total = float(net.sum())
+        for i in np.argsort(-sums, kind="stable")[:5]:
+            share = float(sums[i] / total) if total > 0 else None
+            top.append({"trader": str(ids[i]), "net1_sol": float(sums[i]), "share": share})
+    out = {
+        "day": day.isoformat(),
+        "rule": {"name": args.rule, "window": rule.window, "nmin": rule.nmin, "mmin": rule.mmin},
+        "window_days": window,
+        "listed": [
+            {"wallet": x.wallet, "copies": x.copies, "mean": x.mean, "trader": traders.get(x.wallet, x.wallet)}
+            for x in listed
+        ],
+        "net1_sol_total": total,
+        "top_traders": top,
+    }
+    cs.write_json(folder, "list", day, out)
+    lines = [
+        f"copylist list {day} (rule {args.rule}): {len(listed)} wallets listed, {len(set(traders.values()))} traders"
+    ]
+    lines.append(f"  window days found {len(window['found'])}, missing {len(window['missing'])}")
+    if window["missing"]:
+        lines.append("  missing: " + ", ".join(window["missing"]))
+    for x in out["listed"][:10]:
+        lines.append(f"  {x['wallet']}  {x['copies']} copies  mean {x['mean']:.3f}  trader {x['trader'][:8]}")
+    for x in top:
+        lines.append("  top trader " + x["trader"][:8] + f"  {x['net1_sol']:.2f} SOL  share {x['share']}")
+    return _copylist_say(args, out, lines)
+
+
+def _copylist_paper(args, day, folder) -> int:
+    """Each rule's list papered on the day's own copies, kept by file and by trader; paper_<day>.json."""
+    from .copylist import store as cs
+    from .copylist.paper import paper_day
+    from .copylist.rule import RULES
+
+    copies = cs.read_copies(folder, day)
+    if copies is None:
+        print(f"copylist paper: the day's copies are missing: {folder / f'copies_{day}.parquet'}", file=sys.stderr)
+        return 2
+    rules, lines = {}, [f"copylist paper {day}:"]
+    for name, rule in RULES.items():
+        window, listed, traders, _ = _copylist_pick(folder, day, rule)
+        rules[name] = r = {
+            "window_days": window,
+            "listed": len(listed),
+            "trader_groups": len({traders.get(x.wallet, x.wallet) for x in listed}),
+            "file": paper_day(copies, listed, traders, keep="file"),
+            "trader": paper_day(copies, listed, traders, keep="trader"),
+        }
+        lines.append(
+            f"  {name}: {r['listed']} listed, {r['trader_groups']} traders; once per coin: file "
+            f"{r['file']['sol_once']:.3f} SOL ({r['file']['copies_once']}), trader {r['trader']['sol_once']:.3f} SOL "
+            f"({r['trader']['copies_once']})"
+        )
+        if window["missing"]:
+            lines.append(f"    window days missing: {', '.join(window['missing'])}")
+    out = {"day": day.isoformat(), "rules": rules}
+    cs.write_json(folder, "paper", day, out)
+    return _copylist_say(args, out, lines)
 
 
 def _history(args, cfg: Config) -> int:
@@ -4120,6 +4362,8 @@ def _main(args) -> int:
         return 0
     if args.cmd == "history":
         return _history(args, cfg)
+    if args.cmd == "copylist":
+        return _copylist(args, cfg)
     if args.cmd == "launch-tools":
         from .analysis.launch_tools import coin_marks, launch_tools
 
