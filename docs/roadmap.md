@@ -6,6 +6,17 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 5 Dec, 08:01: a 2 SOL copy makes more on paper, but only if the traders behind us act as the model says
+
+- **Sizes (part 5d, docs/research/2026-12-05-copy-sale-pricing.md, "Size").** The same list and blocks priced at 0.5
+  and 2 SOL a copy. At a 0.01 bid, after every cost: 0.5 SOL +0.026 a copy (18 of 19 days up), 1 SOL +0.055 (19 of
+  19), 2 SOL +0.083 (17 of 19). Buying each coin once: about +12, +27 and +39 SOL a day.
+- **2 SOL rests on the pricing.** Priced strictly (the traders behind us take back all of our push on the price), a
+  2 SOL copy makes nothing; with none taken back, +0.14. At 1 SOL every pricing is positive (+0.032 to +0.069).
+  Without the best 20 wallets 2 SOL loses (−0.017).
+- **So the first day at size is 1 SOL**, as the owner's ladder has it; 2 SOL only after a 1 SOL day makes about what
+  the paper says. Starting straight at 2 SOL (asked on 20 Nov) gets a no from the paper.
+
 ## 5 Dec, 07:44: the copy engine charged our own buy twice; priced right, the market list pays on paper at a 0.01 bid
 
 - **Study CT, part 5d (docs/research/2026-12-05-copy-sale-pricing.md).** The engine sold a paper copy's coins into the

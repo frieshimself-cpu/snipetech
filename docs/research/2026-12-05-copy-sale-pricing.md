@@ -47,6 +47,35 @@ A 1 SOL copy after every cost, 16 Nov - 4 Dec; 90 % intervals with the days and 
 
 Part 2's Cupseyy estimate from real blocks (+0.09 a copy on the judged days) becomes about +0.10.
 
+## Size: 0.5, 1 and 2 SOL a copy (added at 08:01)
+
+The same list, copies and 190 blocks, each copy priced at 0.2, 0.5, 1 and 2 SOL, the places' penalty read at the same
+size. At a 0.01 SOL bid, mixed pricing, after every cost:
+
+| Size | A copy (90 %) | Of its size | Days up | Each coin once: a copy, SOL a day | Without the best 5 / 20 wallets |
+|---|---|---|---|---|---|
+| 0.2 SOL | +0.003 [−0.003, +0.008] | 1.5 % | 12 of 19 | +0.000, about 0 | −0.001 / −0.008 |
+| 0.5 SOL | +0.026 [+0.011, +0.039] | 5.1 % | 18 of 19 | +0.019, about +12 | +0.016 / −0.002 |
+| 1 SOL | +0.055 [+0.028, +0.080] | 5.5 % | 19 of 19 | +0.042, about +27 | +0.036 / +0.001 |
+| 2 SOL | +0.083 [+0.033, +0.131] | 4.2 % | 17 of 19 | +0.060, about +39 | +0.049 / −0.017 |
+
+The intervals were resampled again (the 1 SOL one moved by 0.001). 22 of the 19,608 copies cannot be bought at 2 SOL
+(the curve has fewer coins left than the buy asks for) and are left out.
+
+**A bigger copy makes more SOL a copy, but 2 SOL rests on the pricing:**
+
+| Size | Strict | Mixed | SOL reading |
+|---|---|---|---|
+| 1 SOL | +0.032 (16 of 19 days up) | +0.055 (19 of 19) | +0.069 (19 of 19) |
+| 2 SOL | −0.004 (11 of 19) | +0.083 (17 of 19) | +0.141 (19 of 19) |
+
+- Strict is as if the traders behind us took back all of our push on the price before our sale; the SOL reading, as if
+  they took none of it. At 1 SOL every pricing is positive. At 2 SOL the strict one makes nothing, so what 2 SOL makes
+  depends on how the traders behind us act, which no record of the past can show.
+- The bid at 2 SOL: 0.05 is as good as 0.01 (+0.081); OKTech's cheapest bid makes +0.011, up on 11 of 19 days.
+- So the first day at size is 1 SOL, as the owner's ladder has it, and 2 SOL comes only after a 1 SOL day has made
+  about what the paper says. Starting straight at 2 SOL (asked on 20 Nov) gets a no from the paper.
+
 ## The error
 
 The engine's strict sale is `min(S × T / (V + T), real SOL) × (1 − 1.25 %)`. S and V are the curve's recorded SOL
@@ -80,7 +109,8 @@ The list's coins are busier, with more selling inside the 10 s, so the mixed pri
 **Checks:**
 - The strict column reproduces this morning's figures exactly, on every copy and every block reading.
 - The mixed replay matches a hand calculation. A round trip with no later trade returns exactly what went in.
-- Mixed is never above the SOL reading and never below strict, on all 1,520 block readings.
+- Mixed is never above the SOL reading and never below strict, on all 1,488 block readings with a price (the other
+  32 of the 1,520 have none: the curve completed before the sale).
 
 ## What it changes
 
@@ -88,15 +118,22 @@ The list's coins are busier, with more selling inside the 10 s, so the mixed pri
   proven; about +0.04 to +0.055 a copy at 0.01 on paper, every day up".
 - **The frozen rule of part 5c stands as written:** its wallets are chosen with the old pricing. Judge it with the
   mixed pricing, against about +0.04 a copy (each coin once) at a 0.01 bid.
-- **Size matters more than it looked.** A 1 SOL copy pays where a 0.2 SOL copy does not. 2 SOL was not priced.
+- **Size matters more than it looked.** A 1 SOL copy pays where a 0.2 SOL copy does not. A 2 SOL copy makes more on
+  the primary pricing and nothing on the strict one ("Size" above).
 - **The next steps keep their order:**
   1. A server, then paper over its first days of fresh tape.
   2. A landing test at 0.01 behind the list's wallets (0.2 SOL, inside the standing yes). It measures the place; it
      cannot show profit.
   3. A 1 SOL day only with the owner's yes and a daily stop.
-- **Not checked:**
-  - The repository's own lab and paper code (whether they price the same way).
-  - Runs 8 and 9. Run 9 reported all three readings for its pool lead; on the curve they were not re-run.
+- **Checked at 07:49, nothing else changes:**
+  - The repository's own lab prices it right. Its sale sells into a pool short of our coins (sim/market.py
+    `sell_gross` and `displacement`), and a test holds that a round trip with nothing between costs only the fees
+    (tests/test_sim.py). The PumpSwap copy study puts our buy into the exit reserves (analysis/amm_follow.py `_pnl`).
+  - Runs 8 and 9 priced our buy on their short holds: R9A keeps our SOL in the pool, R9D takes our coins out of it
+    (as the lab does), R8C and R9B's checker keep our buy in it, and study FB priced it both ways.
+  - The holds of hours to days (R8A, R8B, R8F) sell into the pool as recorded. That is right there: over hours other
+    traders take our own push on the price back out.
+  - Only this study's scratchpad engine (parts 1-6 and 5c of 5 Dec) had the error.
 
 ## Files
 
@@ -106,3 +143,6 @@ Scratchpad `dune/tracks/CT0/`:
 - `ct5_blk_sol.py`: the 190-block readings with all three (`out/ct5d/blk_readings.csv`).
 - `ct5_sol_estimate.py [s|m]`: the lists and the block estimate (`ct5_sol_estimate.out`, `ct5_mixed_estimate.out`).
 - `ct5_sol_cupseyy.py`: the four lead wallets (`ct5_mixed_cupseyy.out`, `ct5_sol_cupseyy.out`).
+- `ct5_place_size.py` (out/ct5e/: C1 and A1 at 0.2, 0.5, 1 and 2 SOL, all three readings; its 1 and 0.2 SOL values
+  equal out/ct5d's on all 2,995,656 C1 rows), `ct5_blk_size.py` (the blocks at the four sizes),
+  `ct5_size_estimate.py` (`ct5_size_estimate.out`) and `ct5_size_models.py` (`ct5_size_models.out`).
