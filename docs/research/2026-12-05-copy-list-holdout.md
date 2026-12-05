@@ -212,9 +212,19 @@ stricter list makes more a copy from fewer copies; SOL a day peaks at the 7-day 
 - **Sell 5 to 15 s after the buy; the 10 s timed sale stays.**
 - **Watch the five traders.** The daily list and the paper report their share; if it falls, so does the edge.
 
+## A starter list for a new server (5 Dec)
+
+The 7-day +0.10 list for 5 Dec, chosen from 28 Nov - 4 Dec 14:55, is in `docs/research/2026-12-05-starter-list.csv`:
+107 wallets of 86 traders (wallets grouped as in the robustness review), with each wallet's copies and strict mean in
+the window. Four of the five traders are on it, with 11 wallets: T1 (7 wallets, among them `HUVgCACk…`), T3 (2,
+`EgYa22bN…`), T4 (`CyaE1Vxv…`) and T6 (`6DQAGJT7…`). The fifth was not listed that day. A new server's first copy
+test can start from it while its own tape fills; it goes stale in days (74 % of listed wallets stay listed from one day
+to the next). Follow one wallet per trader: T1's seven wallets buy the same coins in the same slots.
+
 ## Files
 
 Scratchpad `dune/tracks/CT0/`:
+- `ct5_starter_list.py`: the starter list (`out/ct5f/starter_list_2026-12-05.csv`, copied to the repo with labels).
 - `ct5_holdout_grid.py`: the 90 rules on each half (`out/ct5e/holdout_grid.csv`, `ct5_holdout_grid.out`; its last
   lines needed scipy, so the rank correlations were computed from the csv in the session).
 - `ct5_holdout.py`: the first split, four rules at C0-C3 (`ct5_holdout.out`).
