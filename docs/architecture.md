@@ -1051,7 +1051,10 @@ is in the journal (`snipetech remote logs snipetech-copylist`).
 - new curve rows carry the real SOL, with `q_after - r_quote_after` = 30 SOL on standard coins
   (`snipetech remote sql`, read-only);
 - `copylist check --day <a day>` against that day's vendor files: the copies both hold whole match, and the nets
-  agree.
+  agree;
+- the unit's output (`snipetech remote logs snipetech-copylist`): `daily` counts any error of the build as a refusal
+  and the unit still succeeds. The tape's own refusals are no copy (or one that cannot be read), a copy that ends too
+  early, a day already pruned, and more than an hour missing; a day refused for anything else is a bug to fix.
 
 **Three deviations from the research.**
 - PumpSwap rows without a pool are dropped: a null pool cannot be sold into.

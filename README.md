@@ -229,8 +229,8 @@ only in `/etc/snipetech/env`, mode 600, and checked against both APIs), and star
 
 `deploy/setup.sh` also switches on `snipetech-copylist.timer`, on the first install and on every re-run: every hour
 at :47, `snipetech copylist daily` builds the last five days still missing from the tape's copy, writes today's copy
-list and papers the days it built. It writes research files only, under `/var/lib/snipetech/copylist/`; it trades
-nothing and reads no key.
+list and papers each of those days that has copies but no paper yet. It writes research files only, under
+`/var/lib/snipetech/copylist/`; it trades nothing and reads no key.
 
 Re-running the command updates the code and keeps keys and data (`SNIPETECH_REKEY=1` asks for the keys
 again). Anything else on the server is left alone; an existing Caddy config gets one site block

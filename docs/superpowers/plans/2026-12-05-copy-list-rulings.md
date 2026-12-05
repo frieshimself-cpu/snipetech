@@ -180,3 +180,52 @@ they were made, each with what it costs if it is wrong. The code and its tests c
     window holds the build near 4 GB, and the rest are plain refusals or test-only. If wrong: a later session does them.
 77. The random test of "once while held" against the research's loop is kept, with a fixed seed. If wrong: a few lines
     of test.
+
+## The re-review of the fixes (18:31): six small points, decided without a second round of fixes
+
+The re-review found every finding of the whole-branch review fixed and nothing new that matters. Its six small points
+are left as they are and listed under "Left for later" with their fixes:
+
+78. Today's list can miss a day built by hand after the hourly run listed today, or by a run that dies between its
+    build and its list; a paper is not rewritten when a day of its window arrives later. The normal path rewrites the
+    list (tested), the list names the window days it found, and the next day's list has the day. If wrong: one day's
+    list built from six days of seven.
+79. `copylist daily` counts any error of the build as a refusal and still succeeds, so a bug in the build would show
+    only in its output. The first-day checks in docs/architecture.md now say which refusals are the tape's own. If
+    wrong: a broken build goes unseen until someone reads the output.
+80. A missing vendor hour is a hole from the hour on, though the vendor's hour files start a few seconds early. Only
+    `copylist check` and builds by hand read vendor files. If wrong: a copy at such a hole's edge is kept and priced
+    without those seconds of trades.
+81. The lab slot's "give way" mark can be overwritten by another waiting job and deleted by the one that gets a slot;
+    this was already so between qualify and the strategy search, and the copy list adds a third job that waits. If
+    wrong: now and then a waiting qualify run waits longer.
+82. coverage.py imports the whole lab for one constant, and its first line still says it needs numpy and pyarrow only.
+    If wrong: 70 ms more to import and one stale line.
+83. A name is reused inside `copylist check` after its first use. It works as written. If wrong: none.
+84. The README's line "papers the days it built" is corrected: the run papers each day of the five that has copies but
+    no paper. If wrong: none.
+85. `remote update` installs no unit file, so a server updated by it alone keeps an old unit until `deploy/setup.sh`
+    runs once. No change: a new server runs setup.sh through `deploy/bootstrap.sh`. If wrong: an old server would need
+    one setup.sh run.
+
+## Left for later (small, none blocks a server)
+
+From the re-review, with the fix each needs:
+- 78: rewrite today's list (and a paper) when its window days found differ from the copies stored for its window.
+- 79: give the refusals their own error type (the readers' errors and the checks before the lab slot), and let any
+  other error fail the unit.
+- 80: start each vendor hole a minute before its hour.
+- 81: in `analysis/lab_lock.py`, mark only when no fresh mark exists and remove only one's own mark.
+- 82: take `SELL_SLOT_SECS` from a light module, or define it in coverage.py; fix its first line.
+- 83: rename the second `keys` in `copylist check`.
+
+From the whole-branch review, judged able to wait:
+- Companion pairs go through Python lists and dictionaries; the 28-day window holds a build near 4 GB, and a numpy
+  version would be lighter and faster.
+- The tape build checks the copy's end and prune cutoff before it takes a lab slot; if a new copy replaces it while it
+  waits, it reads a copy it never checked (harmless: a newer copy only covers more).
+- `copylist check` would keep the last of two rows with the same key without saying so (the copies cannot hold two
+  after "once while held").
+- A coverage record that is not valid JSON stops the build without naming the file.
+- The vendor reader decodes signatures row by row when a file has no short signature column (about 18 s a day).
+- The rest are test-only, naming or speed points.
