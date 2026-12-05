@@ -6,7 +6,7 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
-## 5 Dec, 03:50: the fast bot's case and run 9 both say no at the places we can count on; one copy lead to check
+## 5 Dec, 03:05: the fast bot's case and run 9 both say no at the places we can count on; one copy lead to check
 
 - **The fast bot (study FB, docs/research/2026-12-05-fast-bot-study.md).** Rule C pays on every day only right behind
   the leader's run (+0.075 SOL a 1 SOL trade, +253 a day, 22/22), a place no bot can count on. At the places the two
@@ -20,7 +20,7 @@ first on the server's recording and only then run live in capped batches.
 - **The one lead at OKTech's real landing:** copies sold 10 s after the copy, behind Cupseyy (+0.10 a 1 SOL copy three
   trades behind his run, up on 19 of 22 days) and Gake Side (+0.11, 17 of 21). Picked after the fact and never judged on
   9-12 Nov; Cupseyy's copies through OKTech buy create-bait. Study CT checks it, with no SOL, before anything is
-  proposed. **It is not new** (corrected ~04:15; told to the owner first as a new lead): it is the copy the system ran
+  proposed. **It is not new** (corrected ~03:09; told to the owner first as a new lead): it is the copy the system ran
   on paper from 15 Nov and live on 20-24 Nov with a 12 s sale. Behind Cupseyy our copies landed behind about 50
   copy-traders (1 of 5 fills first or one behind); behind Cented and Decu, 3.5 SOL copies lost 3.6 SOL over 8; the
   0.2 SOL day behind Cented, Decu and Yugi made about +0.01 over 13. So CT first re-prices those real copies, and paper

@@ -61,7 +61,7 @@ All figures are after every cost. Days up: first the judged days, then the never
    At 0.2 SOL the same cells are about a fifth as large (Cupseyy L3 +0.019, 19/3 days). Our live copies land in the
    leader's own block, 2-4 trades behind at the 0.003 bid (CLAUDE.md rule 2): about L3. Selling when the wallet sells
    (the exit the earlier paper scored) has faded: Cupseyy's last 7 days +0.06 at L3 and +0.01 at L5. **Against it:**
-   it is not new (added 5 Dec ~04:15): the paper rule frozen 15 Nov (hold 10 s and the copy exit, mostly Cupseyy's
+   it is not new (added 5 Dec ~03:09): the paper rule frozen 15 Nov (hold 10 s and the copy exit, mostly Cupseyy's
    copies) and the live copies of 20-24 Nov with a 12 s sale are the same copy, and live it did not show: behind
    Cupseyy 1 of 5 fills first or one behind (about 50 copy-traders follow him), behind Cented and Decu -3.6 SOL over 8
    copies of 3.5 SOL, the 0.2 SOL day behind Cented, Decu and Yugi about +0.01 over 13 (docs/live-recipe.md). Also,
