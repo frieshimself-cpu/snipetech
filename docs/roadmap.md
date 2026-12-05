@@ -15,8 +15,8 @@ first on the server's recording and only then run live in capped batches.
   way (09:30: +27.8).** Copies whose coin completes its curve within the 10 s mostly fail at the real place (4 of 5
   sampled), and bigger winners pay a bigger penalty than the sample showed.
 - **Which copy is kept moves it most.** Half the list's copies share a coin and slot with another listed wallet's,
-  mostly one trader's wallets. The first wallet in the block gives +29.2 a day, the files' order +25.2, behind the whole group
-  about +15 to +20. Resampling whole traders, the 90 % interval is about +6 to +45, and a day can be negative.
+  mostly one trader's wallets. The first wallet in the block gives +29.2 a day, the files' order +25.2, behind the
+  whole group about +15 to +20. Resampling whole traders, the 90 % interval is about +6 to +45; a day can be negative.
 - **At 2 SOL:** about +29 to +44 SOL a day (09:30: +50). 0.05 and 0.01 cannot be told apart at 2 SOL.
 - **Five traders (13 wallets) carry 85 % of it:** +23.6 a day, 19 of 19 days up, in both halves. The other 212 make
   about +4 a day. Picked on the first half and left out of the second, the second half falls from +28.7 to +5.7.
