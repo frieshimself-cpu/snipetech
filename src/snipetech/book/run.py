@@ -23,6 +23,7 @@ from ..operator.snapshot import rpc_balances
 from ..operator.tools import NoteSink
 from ..positions import SPENT_STATUSES, curve_plain_need, is_active
 from ..qualify.non_coin import NON_COIN_REASON, non_coin_traders
+from .copylist import COPYLIST_SOURCE
 from .policy import (
     BOOK_NAME_RE,
     BUYING_STATUSES,
@@ -36,6 +37,7 @@ from .policy import (
     arm_bid,
     buying_book_wallets,
     copied_leaders,
+    pause_applies,
     plan_book,
 )
 from .state import day_accounting, record_copying, record_run
@@ -273,7 +275,7 @@ def _buys_by_sniper(store, wallet: str, tasks: list[dict]) -> dict[str, int]:
     return out
 
 
-PAUSED_KEY = "book:paused"  # wallets paused on their live losses: wallet -> reason, ts, lab_version
+PAUSED_KEY = "book:paused"  # wallets paused on their live losses: wallet -> reason, ts, lab_version, [book] source
 TAPE_SETTLE_SECS = 60  # any buy of ours this recent counts as holding (the sniper's leader is active right now)
 TAPE_OPEN_SECS = 600  # an unsold buy of ours this recent counts as holding; older ones the wallet read sees by itself
 TAPE_STALE_SECS = 120  # the tape further behind than this: no new sniper, start or replacement
@@ -512,8 +514,10 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
         rec = dict(store.coverage(PAUSED_KEY) or {})
         versions = {v.get("wallet"): (v.get("copy_plan") or {}).get("lab_version") if isinstance(v.get("copy_plan"), dict)
                     else None for v in inp.qualified}  # fmt: skip
-        for w, why in plan.paused.items():
-            rec.setdefault(w, {"reason": why, "ts": int(now), "lab_version": versions.get(w)})
+        copylist = b.source == COPYLIST_SOURCE
+        for w, why in plan.paused.items():  # a record of this source is kept; one of the other never counts here
+            if not pause_applies(rec.get(w), copylist):
+                rec[w] = {"reason": why, "ts": int(now), "lab_version": versions.get(w), "source": b.source}
         store.set_coverage(PAUSED_KEY, rec)
     try:
         age = _tape_age(store, now)

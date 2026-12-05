@@ -55,6 +55,12 @@ COPYLIST_EXIT = ExitChoice(
 )
 
 
+def copylist_exit() -> ExitChoice:
+    """COPYLIST_EXIT with params of its own, as exit_for gives each wallet its own: a create's exit shares no dict with
+    another create's or with COPYLIST_EXIT."""
+    return replace(COPYLIST_EXIT, params=dict(COPYLIST_EXIT.params or {}))
+
+
 def _plan_dict(copy_plan: dict | str | None) -> dict | None:
     if isinstance(copy_plan, str):
         try:
@@ -143,7 +149,8 @@ class BookInputs:
     holders: set[str] | None = None  # leaders (first 6 chars) whose buys the held coins copied; None = not traceable
     other_copies: set[str] = field(default_factory=set)  # leaders an active sniper that is not the book's copies
     buys_by_sniper: dict[str, int] = field(default_factory=dict)  # book sniper id -> buys it has made (from the tape)
-    # wallets paused on their live losses in earlier runs (coverage book:paused): reason, ts, lab_version
+    # wallets paused on their live losses in earlier runs (coverage book:paused): reason, ts, lab_version and the [book]
+    # source that wrote it (none: verdict mode's); a record pauses only in its own source (pause_applies)
     paused: dict[str, dict] = field(default_factory=dict)
     # the tape shows a buy of ours not yet seen sold (it is ahead of the wallet read by seconds): counts as holding
     tape_holding: bool = False
@@ -216,6 +223,19 @@ def actor_members(actors: dict[str, list[str]], wallets: list[str],
 RETIRE_REASON = "made its buy and holds nothing: replaced so its spare buys are never needed"
 RESTART_REASON = "its retire stopped it as a coin came in and the start after failed: started so it can sell the coin"
 SPENT_REASON = "spent; a new sniper replaces it"
+
+
+def switched_reason(copylist: bool) -> str:
+    """Why a stopped sniper made under the other [book] source is replaced while the wallet holds nothing: it is never
+    started again on that source's arm, fill and exit (review of 5 Dec). Worded for the source the book trades now."""
+    if copylist:
+        return (
+            "stopped, and made before the switch to the copy list: replaced on the list's terms, never started on "
+            "its old ones"
+        )
+    return "stopped, and made for the copy list: replaced on the verdicts' terms, never started on the list's"
+
+
 # 17-19 Nov: the wallet was empty and the owner's floor off. The book made a sniper for each ranked wallet about every
 # ten minutes; each ended within minutes without a buy (OKTech: "finished") and the next run made another: 165 snipers
 # in two days, two messages to the owner for each, until OKTech refused ("TASK_LIMIT: This key already has 200
@@ -279,9 +299,17 @@ def _lab_version(q: dict) -> int | None:
         return None
 
 
-def still_paused(q: dict, rec: dict | None) -> bool:
-    """A wallet paused earlier stays paused until a verdict from a newer lab than the one it was paused under."""
-    if not rec:
+def pause_applies(rec: dict | None, copylist: bool) -> bool:
+    """A live pause record (coverage book:paused) counts only in the [book] source that wrote it, its `source` (none:
+    verdict mode's). The version it was paused under is a lab's (2) in verdict mode and a list's day (20261205) in
+    copylist mode, and the two never compare. Recent live losses pause a wallet in both (live_pause_reason)."""
+    return bool(rec) and (rec.get("source") == COPYLIST_SOURCE) == copylist
+
+
+def still_paused(q: dict, rec: dict | None, copylist: bool = False) -> bool:
+    """A wallet paused earlier stays paused until a verdict from a newer lab than the one it was paused under (in
+    copylist mode, a newer day's list); a record the other [book] source wrote does not pause it (pause_applies)."""
+    if not pause_applies(rec, copylist):
         return False
     now_v, then_v = _lab_version(q), rec.get("lab_version")
     return not (now_v is not None and (then_v is None or now_v > int(then_v)))
@@ -503,6 +531,9 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                     plan.actions.append(Action("stop", s["w6"], s["arm"], None, s["id"], plan.kill_reason))
         return plan
     dropped: dict[str, str] = {}  # wallet[:6] -> why its sniper is no longer wanted, when it is more than the ranking
+    # copylist mode: wallet[:6] -> the copy list's own reason its sniper is no longer wanted (the fill unset, its trader
+    # booked through another wallet now), in the stop and in the keep of one kept for a coin
+    listed_why: dict[str, str] = {}
     kept_paused: set[str] = set()
     # wallets refused for a non-coin whose sniper is still active: ranked like any other, so no other wallet moves up
     # into a place that sniper still fills (a refusal must never add a sniper), and never booked
@@ -523,7 +554,7 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                 kept_paused.add(w)
             continue
         why = live_pause_reason(inp.live.get(w) if w else None, cfg)
-        if w and not why and still_paused(q, inp.paused.get(w)):
+        if w and not why and still_paused(q, inp.paused.get(w), copylist):
             rec = inp.paused[w]
             since = time.strftime("%d %b", time.gmtime(float(rec.get("ts") or inp.now)))
             why = f"paused since {since}: {rec.get('reason') or 'live losses'}; a newer lab's verdict lifts it"
@@ -557,7 +588,7 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
     if copylist:  # every wanted wallet on the copy list's arm, none while its fill is not set
         arms = {r["wallet"]: COPYLIST_ARM for r in bookable} if usable else {}
         if not usable:  # then a sniper of one is stopped below (never one that holds a coin), and the stop says why
-            dropped |= {r["wallet"][:6]: NO_COPYLIST_FILL for r in bookable}
+            listed_why |= {r["wallet"][:6]: NO_COPYLIST_FILL for r in bookable}
     else:
         arms = assign_arms(bookable, inp.bid_model, cfg)
     wanted = {r["wallet"][:6]: (r["wallet"], arms.get(r["wallet"])) for r in bookable}
@@ -569,6 +600,11 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
     # retires included: either can fail), one this plan keeps or starts for a ranked wallet, a sniper that is not the
     # book's, or one this plan makes. A stopped sniper of a wallet the book no longer wants counts for nothing.
     members = actor_members(inp.actors, [r["wallet"] for r in bookable], inp.twins)
+    if copylist:  # a listed wallet whose trader the list now books through another wallet: its lines name that one
+        for booked, ms in actor_members(inp.actors, [r["wallet"] for r in bookable]).items():
+            for m in ms:
+                if m[:6] != booked[:6]:
+                    listed_why.setdefault(m[:6], f"the copy list now names {booked[:6]} for its trader")
     armed_w6 = {s["w6"] for s in mine if is_active(s.get("status"))}
     added_w6: set[str] = set()
     waiting_w6: set[str] = set()  # ranked, no sniper yet: the wallet cannot pay its fill. It keeps its actor's place
@@ -596,6 +632,7 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
         if w6 in wanted and wanted[w6][1] is not None:
             wallet, arm = wanted[w6]
             spent = inp.buys_by_sniper.get(s["id"], 0) >= relied
+            switched = (s["arm"] == COPYLIST_ARM) != copylist  # made under the other [book] source
             if status in ("running", "starting", "idle") and flat and spent and s["id"] not in inp.may_hold:
                 # not seen: the same plan creates its replacement. An idle one is replaced too, never restarted with
                 # a part-used cap (a retire whose delete failed leaves it idle)
@@ -643,6 +680,10 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                 seen_w6.add(w6)
             elif status in SPENT_STATUSES:
                 plan.actions.append(Action("skip", wallet, s["arm"], None, s["id"], SPENT_REASON))
+            elif status == "idle" and switched and flat and s["id"] not in inp.may_hold:
+                # with nothing held it has no coin to sell: replaced on this source's arm, fill and exit (not seen: the
+                # same plan makes the new one), never started on the other's. Holding a coin it is started as below
+                plan.actions.append(Action("retire", wallet, s["arm"], None, s["id"], switched_reason(copylist)))
             elif status == "idle":
                 # with nothing held a stopped sniper has no coin to sell: it is not started beside its actor's sniper.
                 # With a coin held (or holdings unread) it may be the one that has to sell it: started as always
@@ -665,11 +706,11 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                             s["arm"],
                             None,
                             s["id"],
-                            f"dropped out of the ranking, but {a_coin}: never stop a holder",
+                            f"{listed_why.get(w6, 'dropped out of the ranking')}, but {a_coin}: never stop a holder",
                         )
                     )
                 else:
-                    why = dropped.get(w6, "dropped out of the ranking")
+                    why = listed_why.get(w6) or dropped.get(w6, "dropped out of the ranking")
                     plan.actions.append(Action("stop", w6, s["arm"], None, s["id"], why))
     plans = {r["wallet"]: r.get("copy_plan") for r in bookable}
     for w6, (wallet, arm) in wanted.items():
@@ -715,7 +756,7 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
                 None,
                 f"{place} on the copy list" if copylist else place,
                 min_sol=plan_floor(plans.get(wallet)),
-                exit=COPYLIST_EXIT if copylist else exit_for(plans.get(wallet), cfg),
+                exit=copylist_exit() if copylist else exit_for(plans.get(wallet), cfg),
             )
         )
     return plan

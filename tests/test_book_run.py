@@ -910,6 +910,41 @@ def test_a_live_pause_is_remembered_across_runs(tmp_path):
         st.close()
 
 
+THEN = int(NOW) - 8 * 86400  # when an earlier pause began
+
+
+@pytest.mark.parametrize(
+    "source, old, want",
+    [
+        ("copylist", {"lab_version": 2}, ("copylist", int(NOW))),  # verdict mode's record (no source): replaced
+        ("verdicts", {"lab_version": 20261105, "source": "copylist"}, ("verdicts", int(NOW))),  # the list's: replaced
+        ("verdicts", {"lab_version": 2}, (None, THEN)),  # the same source's: kept, with the time its pause began
+    ],
+)
+def test_a_live_pause_replaces_the_other_book_sources_pause_record(tmp_path, source, old, want):
+    """A pause record counts only in the book source that wrote it (a lab version and a list's day never compare), so a
+    live pause in one source replaces the other source's record for the wallet, and names its own source. A record of
+    the same source is kept as it was."""
+    from datetime import date
+
+    from snipetech.copylist import store as copylist_store
+
+    st, cfg = _env(tmp_path, enabled=True, source=source)
+    st.set_coverage("book:paused", {L1: {"reason": "live paused", "ts": THEN} | old})
+    listing = {"day": "2026-11-06", "listed": [{"wallet": L1, "copies": 30, "mean": 0.2, "trader": "T1"}]}
+    copylist_store.write_json(copylist_store.root(cfg), "list", date(2026, 11, 6), listing)  # today's list holds L1
+    st.put_wallet_live({"wallet": L1, "n": 5, "mean_sol": -0.058, "lower_sol": -0.075, "last_fill": NOW - 60,
+                        "status": "live", "updated_at": NOW})  # fmt: skip
+    _fresh_tape(st)
+    quiet = Notifier("T", 7, post=lambda u, d: None)
+    try:
+        asyncio.run(run_book(FakeSvc(st), cfg, NOW, notifier=quiet, balances=lambda w: (10.0, 0.0, [])))
+        rec = st.coverage("book:paused")[L1]
+        assert (rec.get("source"), rec["ts"]) == want
+    finally:
+        st.close()
+
+
 # -- the owner's wallet-wide guard (operator/risk_guard.py) -------------------------------------------------------
 
 

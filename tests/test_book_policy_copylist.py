@@ -172,6 +172,87 @@ def test_copylist_kill_path_as_verdicts():
         assert plan_book(inp, _cfg()).actions == plan_book(inp, BookConfig()).actions
 
 
+def test_each_copylist_create_has_its_own_exit_params():
+    """A create's exit params are a dict of its own, as exit_for gives a wallet's own exit: a sender that adds to one
+    changes no other create and not COPYLIST_EXIT."""
+    first, second, _ = _creates(plan_book(_inp(), _cfg()))
+    assert first.exit == second.exit == COPYLIST_EXIT
+    assert first.exit.params is not second.exit.params and first.exit.params is not COPYLIST_EXIT.params
+
+
+def test_copylist_lines_say_why_a_sniper_is_no_longer_wanted():
+    """The owner reads these lines. In copylist mode a sniper the book no longer wants for a reason of the copy list's
+    own (its fill unset, its trader listed through another wallet now) says that reason, in its stop and in the keep of
+    one kept for a coin. Verdict mode's lines keep their words."""
+    held = plan_book(_inp(snipers=[_sniper(W1, "s1")], holdings=HELD), _cfg(copylist_fill_sol=0))
+    keep = next(a for a in held.actions if a.sniper_id == "s1")
+    assert keep.kind == "keep" and keep.reason.startswith("no copy list fill is set, but the wallet holds a coin")
+    assert keep.reason.endswith("never stop a holder")
+    today = _listing((A, 20, 0.25, "T"), (B, 30, 0.20, "T"))  # the list names B for trader T now
+    for holdings, kind in (([], "stop"), (HELD, "keep")):
+        plan = plan_book(_inp(today, snipers=[_sniper(A, "sa")], holdings=holdings), _cfg())
+        line = next(a for a in plan.actions if a.sniper_id == "sa")
+        assert line.kind == kind and line.reason.startswith(f"the copy list now names {B[:6]} for its trader")
+    verdict = plan_book(_inp(today, snipers=[_sniper(A, "sa", arm="control")]), BookConfig())
+    assert "copy list" not in next(a for a in verdict.actions if a.sniper_id == "sa").reason
+
+
+def test_a_stopped_sniper_of_the_other_source_is_replaced_never_started_while_flat():
+    """After the owner switches [book] source, a stopped sniper that has made no buy is never started again on the
+    other source's arm while the wallet holds nothing: it is replaced (stopped and deleted, as a retire does) and made
+    again on this source's terms in the same plan. While the wallet holds a coin, may hold one, or could not be read,
+    it is started as before: it may be the one that sells the coin."""
+    listing = _listing((L, 30, 0.20, "TL"))
+    for cfg, arm, made_on in ((_cfg(), "control", "copylist"), (BookConfig(), "copylist", "control")):
+        idle = [_sniper(L, "sl", arm=arm, status="idle")]
+        flat = plan_book(_inp(listing, snipers=idle), cfg)
+        want = [("retire", "sl", arm), ("create", None, made_on)]
+        assert [(a.kind, a.sniper_id, a.arm) for a in flat.actions] == want, cfg.source
+        assert "never started" in flat.actions[0].reason  # the owner reads it: not a retire's "made its buy"
+        for over in ({"holdings": HELD}, {"holdings_known": False}, {"may_hold": {"sl"}}):
+            again = plan_book(_inp(listing, snipers=idle, **over), cfg)
+            assert [(a.kind, a.sniper_id, a.arm) for a in again.actions] == [("start", "sl", arm)], (cfg.source, over)
+
+
+# a live pause record (coverage book:paused) as the runner keeps it; one without a source is verdict mode's
+PAUSE = {"reason": "live paused", "ts": NOW - 86400}
+COPYLIST_PAUSE = PAUSE | {"lab_version": 20261205, "source": "copylist"}  # paused under the list of 5 Dec
+VERDICT_PAUSE = PAUSE | {"lab_version": 2}  # paused under lab version 2
+HIGH_VERDICT_PAUSE = PAUSE | {"lab_version": 30000101}  # no lab writes it: the source rule apart from the version's
+
+
+def _on_list(day):
+    return book_rows(_listing((W1, 30, 0.30, "T1")) | {"day": day}, 0.95)
+
+
+def _by_lab(version):
+    return [{"wallet": W1, "status": "qualified", "score": 0.30, "copy_plan": {"min_leader_sol": 0.6,
+                                                                             "lab_version": version}}]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "source, rec, rows, paused",
+    [
+        pytest.param("verdicts", COPYLIST_PAUSE, _by_lab(2), False, id="copylist-record-in-verdict-mode"),
+        pytest.param("copylist", VERDICT_PAUSE, _on_list("2026-12-05"), False, id="verdict-record-in-copylist-mode"),
+        pytest.param("copylist", HIGH_VERDICT_PAUSE, _on_list("2026-12-05"), False, id="verdict-record-above-the-day"),
+        pytest.param("copylist", COPYLIST_PAUSE, _on_list("2026-12-05"), True, id="copylist-record-on-its-list-day"),
+        pytest.param("copylist", COPYLIST_PAUSE, _on_list("2026-12-06"), False, id="copylist-record-on-the-next-list"),
+        pytest.param("verdicts", VERDICT_PAUSE, _by_lab(2), True, id="verdict-record-same-lab"),
+        pytest.param("verdicts", VERDICT_PAUSE | {"source": "verdicts"}, _by_lab(2), True, id="verdict-record-named"),
+        pytest.param("verdicts", VERDICT_PAUSE, _by_lab(3), False, id="verdict-record-newer-lab"),
+    ],
+)
+def test_a_pause_record_counts_only_in_the_source_that_wrote_it(source, rec, rows, paused):
+    """A wallet paused on its live losses stays out until a newer lab's verdict, or in copylist mode a newer day's
+    list: the record holds the version it was paused under, a lab version (2) or a list's day (20261205). The two never
+    compare, so a record pauses only in the book source that wrote it. Recent live losses pause in both."""
+    plan = plan_book(_inp(qualified=rows, actors={}, paused={W1: rec}), BookConfig(source=source))
+    skips = [a.reason for a in plan.actions if a.kind == "skip" and a.wallet == W1]
+    assert (len(skips) == 1 and skips[0].startswith("paused since")) == paused
+    assert any(a.kind == "create" and a.wallet == W1 for a in plan.actions) == (not paused)
+
+
 @pytest.mark.parametrize("source", ["verdicts", "Copylist", "copy list", ""])
 def test_verdict_mode_never_uses_the_copylist_arm(source):
     """Any [book] source but "copylist" is verdict mode: the copy list's arm is never handed out, even when its fills
