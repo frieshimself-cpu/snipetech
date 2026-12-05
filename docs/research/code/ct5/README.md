@@ -18,12 +18,17 @@ They need pandas and duckdb, which the repo does not install. They read the slim
 | `ct5_place_size.py` | the same at 0.2, 0.5, 1 and 2 SOL, C1 and A1 only (`out/ct5e/`, the checked numbers) |
 | `ct5_place_list.py` | the list rule and each coin once (`once_per_coin`) |
 | `make_copylist_fixture.py` | the repo's real-data fixture in `tests/fixtures/copylist/` |
+| `make_copylist_daycounts.py` | `expected_day_counts.parquet`: `pass1` run on the fixture's slice alone, by wallet address |
 
 **The fixture.** 19 coins of 20 Nov 2026, picked with a fixed seed: plain copies, coins with many copies, coins that
 leave the curve before the sale (all four with PumpSwap rows), mayhem coins, launch copies, and coins created on an
 earlier day. It holds their slim rows, their PumpSwap rows, the research's companion pairs among their wallets, the
 research's 634 copies of them, and the order `prep_curve` leaves their rows in. The research engine, re-run on the
 slice alone, gives the same 634 copies with no difference in any value.
+
+**The one-day counts.** `expected_day_counts.parquet` is the research's `pass1` on the slice alone: 605 (leader,
+follower) rows, each with its count of coins, and 697 rows with a null follower, whose count is the leader's coins
+with a first buy of 0.1 SOL or more (725 in all). The port's `day_counts` must give the same table.
 
 **Race gap 0** (the reproduce review's `verify5e/reproduce/r15_grad_effect.py`, not copied). For a copy whose coin
 completes the curve before the sale: the number of coin transactions between our C1 place and the first transaction
