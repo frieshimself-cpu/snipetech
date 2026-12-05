@@ -8,45 +8,7 @@ import pytest
 
 from snipetech.copylist.paper import once_per_coin, paper_day
 from snipetech.copylist.rule import Listed
-
-F32 = pa.float32()
-SIZES = ("02", "1", "2")
-
-
-def table(rows) -> pa.Table:
-    """A day's table from dicts; unnamed columns get defaults (a non-launch C1 row, no race, nets null)."""
-    d = {
-        "wallet": pa.string(),
-        "mint": pa.string(),
-        "slot": pa.int64(),
-        "ts": pa.float64(),
-        "landing": pa.string(),
-        "between": pa.int64(),
-        "launch": pa.bool_(),
-        "race_gap0": pa.bool_(),
-    }
-    cols = {
-        k: [r.get(k, v) for r in rows]
-        for k, v in {
-            "wallet": "w",
-            "mint": "m",
-            "slot": 100,
-            "ts": 0.0,
-            "landing": "C1",
-            "between": 0,
-            "launch": False,
-            "race_gap0": False,
-        }.items()
-    }
-    out = {k: pa.array(cols[k], t) for k, t in d.items()}
-    for s in SIZES:
-        for tag in (s, s + "m"):
-            out[f"net{tag}"] = pa.array([r.get(f"net{tag}") for r in rows], F32)
-    return pa.table(out)
-
-
-def c1(wallet, net1, mint="m", slot=100, **kw):
-    return {"wallet": wallet, "mint": mint, "slot": slot, "net1": net1, "net1m": net1, **kw}
+from tests.copylist_rows import c1, table
 
 
 def mint_rows(mint, slots, wallet="w"):
@@ -173,3 +135,21 @@ def test_null_mixed_net_is_a_broken_table():
     t = table([c1("a", 0.5, net1m=None)])
     with pytest.raises(ValueError):
         paper_day(t, listed(("a", 1)), {})
+
+
+def test_launch_left_out_counts_only_the_kept_wallets():
+    t = pa.concat_tables(
+        [
+            table([c1("a", 0.5, mint="La", slot=3, launch=True), c1("b", 0.5, mint="Lb", slot=3, launch=True)]),
+            table(
+                [
+                    {"wallet": "a", "mint": "La", "slot": 3, "landing": "A1", "net1": 0.5, "net1m": 0.5},
+                    {"wallet": "b", "mint": "Lb", "slot": 3, "landing": "A1", "net1": 0.5, "net1m": 0.5},
+                ]
+            ),
+        ]
+    )
+    lst = listed(("a", 5), ("b", 9))
+    traders = {"a": "a", "b": "a"}  # one trader; b is its chosen wallet
+    assert paper_day(t, lst, traders, keep="trader")["launch_left_out"] == 1
+    assert paper_day(t, lst, traders, keep="file")["launch_left_out"] == 2

@@ -58,10 +58,6 @@ def paper_day(
     rows = choice_rows(copies) if copies.num_rows else copies
     if rows.num_rows:
         rows = rows.filter(pc.is_in(rows["wallet"], value_set=pa.array(names, pa.string())))
-    isl = pc.fill_null(rows["launch"], False) if rows.num_rows else pa.array([], pa.bool_())
-    launch_left_out = int(pc.sum(isl).as_py() or 0)
-    if rows.num_rows:
-        rows = rows.filter(pc.invert(isl))
     if keep == "trader" and rows.num_rows:
         chosen: dict[str, Listed] = {}
         for x in listed:
@@ -72,6 +68,10 @@ def paper_day(
         rows = rows.filter(
             pc.is_in(rows["wallet"], value_set=pa.array([c.wallet for c in chosen.values()], pa.string()))
         )
+    isl = pc.fill_null(rows["launch"], False) if rows.num_rows else pa.array([], pa.bool_())
+    launch_left_out = int(pc.sum(isl).as_py() or 0)
+    if rows.num_rows:
+        rows = rows.filter(pc.invert(isl))
     n = rows.num_rows
     race = (
         pc.fill_null(rows["race_gap0"], False).to_numpy(zero_copy_only=False).astype(bool) if n else np.zeros(0, bool)
