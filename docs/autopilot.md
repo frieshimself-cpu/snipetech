@@ -39,6 +39,9 @@ STATE (6 Dec 04:05 UTC), THE NEWEST PARAGRAPH, ON TOP OF 5 Dec 18:20 (below). TH
   job's JSON must say `downloaded` 24 with none of those hours in `missing` (a 404 costs nothing; a needed hour not
   out yet: wait a round). Then `remote run copylist build --day 2026-12-06 --source pfd` (`--max-hole-secs` only for
   an hour the vendor lacks), then `copylist list --day 2026-12-07`. Without it the 8 Dec list has no whole stand-in.
+  ROUND (fired 16:57, read 17:31): server up on 5505d84 (code = endpoint), tape 10 s behind (one span since 16:19),
+  no deploy waits, dashboard not refreshed (approval), spend 0.92 $ today (4 calls, last 16:31); `exitrun run`
+  (shadow) running.
 - **THE OWNER'S YES AND 5 SOL DAY STOP; THE WINDOW'S DAYS BUILDING (17:10 UTC).** Owner, ~16:53: "ok do everything
   ig, ill put sol in later tho", the yes for the 0.2 SOL landing test as asked (docs/live-recipe.md, top entry). Owner,
   17:06: "make the max loss -5 then": `operate risk --day-stop 5` ran (the guard's top value; floor 10 SOL unchanged;
