@@ -678,6 +678,21 @@ def test_the_turns_book_line_names_the_copy_list_in_copylist_mode():
         assert verdict_words not in line, verdict_words
 
 
+def test_the_turns_book_line_names_the_copy_list_setting_that_is_not_set():
+    """A copy list floor or fill that is not a positive number books nobody: a turn reads that, with the setting
+    named, and no numbers of a booking that does not happen."""
+    from snipetech.config import Config
+
+    book = Config().book
+    book.source, book.copylist_min_leader_sol = "copylist", 0.0
+    line = L.book_line(book)
+    assert "no trader of the daily copy list is booked: no copy list floor is set" in line
+    assert "traders are booked" not in line and "SOL or more" not in line and "fill is set" not in line
+    book.copylist_min_leader_sol, book.copylist_fill_sol = 0.95, float("nan")
+    line = L.book_line(book)
+    assert "no trader of the daily copy list is booked: no copy list fill is set" in line and "SOL a buy" not in line
+
+
 # -- the research record: the cloud session's research rounds (docs/research/), shown to every turn ------------------
 
 

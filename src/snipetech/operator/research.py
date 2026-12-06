@@ -412,6 +412,8 @@ def _n(n: int, one: str, many: str | None = None) -> str:
 
 def book_reason(store: Store, cfg: Config, paths: OperatorPaths) -> str:
     """One line: why the book is or is not trading."""
+    from ..book.copylist import COPYLIST_SOURCE
+    from ..book.policy import copylist_unset
     from ..book.state import LAST_RUN_KEY
     from ..book.switch import book_live, effective_min_score
 
@@ -424,6 +426,9 @@ def book_reason(store: Store, cfg: Config, paths: OperatorPaths) -> str:
         return "Book: on, but it has not run yet."
     if rec.get("kill_reason"):
         return f"Book: on but halted: {rec['kill_reason']}."
+    unset = copylist_unset(cfg.book) if cfg.book.source == COPYLIST_SOURCE else None
+    if unset:  # the copy list's book books nobody while its fill or floor is not set: never "copying 2 wallet(s)"
+        return f"Book: on but not trading: {unset}."
     ranked = rec.get("ranked")
     if not ranked:
         bar = effective_min_score(cfg, paths)

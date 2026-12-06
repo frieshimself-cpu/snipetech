@@ -12,7 +12,7 @@ from ..config import Config
 from ..operator import risk_guard
 from ..operator.paths import OperatorPaths
 from .copylist import COPYLIST_ARM, COPYLIST_EXIT_PARAMS, COPYLIST_SOURCE
-from .policy import NO_COPYLIST_FILL, BookStops, arm_fee_sol, copylist_arms, relied_buys
+from .policy import BookStops, arm_fee_sol, copylist_arms, copylist_unset, relied_buys
 
 
 def book_flag(paths: OperatorPaths):
@@ -209,9 +209,9 @@ def book_line(cfg: Config, paths: OperatorPaths | None = None) -> str:
     relied = relied_buys(b)
     spares = max(0, int(b.max_buys_per_sniper) - relied)
     risk, stops = _stops_words(book_stops(cfg, paths))
-    fill = copylist_arms(b).get(COPYLIST_ARM)
-    if b.source == COPYLIST_SOURCE and not fill:
-        what = f"it trades the daily copy list, but {NO_COPYLIST_FILL}, so it makes no sniper"
+    fill, unset = copylist_arms(b).get(COPYLIST_ARM), copylist_unset(b)
+    if b.source == COPYLIST_SOURCE and unset:  # its fill, its floor or both, named
+        what = f"it trades the daily copy list, but {unset}, so it makes no sniper"
     elif b.source == COPYLIST_SOURCE:
         bid = arm_fee_sol(b.bid_arms.get(COPYLIST_ARM) or {})
         hold, stop = COPYLIST_EXIT_PARAMS["max_hold_secs"], COPYLIST_EXIT_PARAMS["stop_loss"]

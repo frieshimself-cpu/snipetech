@@ -3,6 +3,7 @@ verdicts, books its traders through the plan, sends each create with the copy li
 and tells the owner in one message a run. Verdict mode keeps its own reading and one message a line."""
 
 import asyncio
+import math
 from datetime import date, timedelta
 
 import pytest
@@ -228,6 +229,54 @@ def test_no_key_the_strategist_tunes_changes_what_a_copylist_create_sends(tmp_pa
         dry = [line for line in _notes(tmp_path / case / "dry").splitlines() if "[book dry] would create" in line]
         seen[case] = (_specs(svc), svc.sent_kw, svc.built, dry)
     assert len(seen["owner"][0]) == len(seen["owner"][3]) == 2 and seen["tuned"] == seen["owner"]
+
+
+@pytest.mark.parametrize("floor", [0.0, math.nan, -0.5])
+def test_an_unset_copylist_floor_sends_nothing_and_names_the_floor(tmp_path, floor):
+    """[book] copylist_min_leader_sol at 0, or not a positive number, books nobody: a floor of 0 would go out as OKTech
+    minSol 0 and copy every dust buy, which the copy list's paper never scored, and min_copy_sol (the strategist's)
+    never stands in. No create goes out; the running sniper of a listed trader is stopped while the wallet holds
+    nothing, in a line that names the floor. Verdict mode never reads that floor: it makes its snipers as always."""
+    st, cfg = _copylist(tmp_path / "list", copylist_min_leader_sol=floor)
+    _list(cfg, TODAY, *TWO)
+    svc = FakeSvc(st, snipers=[_sniper(A1, "s1")])
+    try:
+        _run(svc, cfg, [])
+        assert not _creates(svc) and ("stop", "s1") in svc.calls
+        notes = _notes(tmp_path / "list")
+        assert f"[book] stop {A1[:6]} copylist (s1) — no copy list floor is set" in notes
+        assert "no copy list fill" not in notes
+    finally:
+        st.close()
+    st, cfg = _env(tmp_path / "verdicts", enabled=True, copylist_min_leader_sol=floor)
+    svc = FakeSvc(st)
+    try:
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{L1}:book:0.3:lab",), (f"{L2}:book:0.3:lab",)]
+    finally:
+        st.close()
+
+
+def test_book_line_names_the_copy_list_setting_that_is_not_set(tmp_path):
+    """/book on names the setting that keeps the copy list's book from making any sniper: its floor, its fill, or
+    both. Never the fill when it is the floor that is missing."""
+    from snipetech.book.switch import book_line
+
+    st, cfg = _copylist(tmp_path)
+    st.close()
+    paths = OperatorPaths(tmp_path / "data")
+    floor, fill, both = "no copy list floor is set", "no copy list fill is set", "no copy list fill or floor is set"
+    cases = [
+        ({"copylist_min_leader_sol": 0.0}, floor),
+        ({"copylist_min_leader_sol": math.nan}, floor),
+        ({"copylist_fill_sol": 0.0}, fill),
+        ({"copylist_fill_sol": 0.0, "copylist_min_leader_sol": -1.0}, both),
+    ]
+    for over, words in cases:
+        cfg.book.copylist_fill_sol, cfg.book.copylist_min_leader_sol = 0.2, 0.95
+        for key, value in over.items():
+            setattr(cfg.book, key, value)
+        assert book_line(cfg, paths).startswith(f"it trades the daily copy list, but {words}, so it makes no sniper")
 
 
 def test_run_with_no_list_wants_nobody(tmp_path):

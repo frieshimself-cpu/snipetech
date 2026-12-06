@@ -119,6 +119,39 @@ def test_an_unset_fill_stops_a_flat_copylist_sniper_and_says_why():
     assert vstop.kind == "stop" and "copy list" not in vstop.reason
 
 
+NO_FLOOR = "no copy list floor is set"  # the owner's words for a copy list floor that is not a positive number
+
+
+@pytest.mark.parametrize("floor", [0.0, -0.5, math.nan, math.inf, None])
+def test_an_unset_floor_books_nobody_and_says_so(floor):
+    """A copy list floor ([book] copylist_min_leader_sol) of 0 or less, or one that is not a finite number, books
+    nobody, as an unset fill does: a floor of 0 would copy every dust buy, which the copy list's paper never scored, and
+    no other floor stands in for it. Each listed trader is a skip that names the floor, not the fill, and so do a flat
+    sniper's stop and a holder's keep."""
+    rows = book_rows(THREE, floor)  # the run builds the rows on the same floor
+    plan = plan_book(_inp(qualified=rows), _cfg(copylist_min_leader_sol=floor))
+    assert not _creates(plan)
+    assert {a.wallet: a.reason for a in plan.actions if a.kind == "skip"} == dict.fromkeys((W1, W2, W3), NO_FLOOR)
+    running = [_sniper(W1, "s1")]
+    flat = plan_book(_inp(qualified=rows, snipers=running), _cfg(copylist_min_leader_sol=floor))
+    assert [(a.kind, a.reason) for a in flat.actions if a.sniper_id == "s1"] == [("stop", NO_FLOOR)]
+    held = plan_book(_inp(qualified=rows, snipers=running, holdings=HELD), _cfg(copylist_min_leader_sol=floor))
+    keep = next(a for a in held.actions if a.sniper_id == "s1")
+    assert keep.kind == "keep" and keep.reason.startswith(f"{NO_FLOOR}, but the wallet holds a coin")
+
+
+def test_neither_fill_nor_floor_set_names_both_and_verdict_mode_never_reads_the_floor():
+    """With neither the copy list's fill nor its floor set, the words name both. Verdict mode never reads the copy
+    list's floor: its plan is the same whatever that floor is."""
+    plan = plan_book(_inp(qualified=book_rows(THREE, 0)), _cfg(copylist_fill_sol=0, copylist_min_leader_sol=0))
+    assert not _creates(plan)
+    assert {a.reason for a in plan.actions if a.kind == "skip"} == {"no copy list fill or floor is set"}
+    verdict = plan_book(_inp(), BookConfig())
+    assert len(_creates(verdict)) == 3
+    for floor in (0.0, -0.5, math.nan, None):
+        assert plan_book(_inp(), BookConfig(copylist_min_leader_sol=floor)).actions == verdict.actions
+
+
 def test_same_trader_waits_for_its_running_sniper():
     """A trader's chosen wallet changes from one day's list to the next (A yesterday; B today, with more copies) while
     yesterday's sniper of A still runs. The trader keeps one sniper: B gets none while A's runs, A's is stopped only

@@ -359,18 +359,35 @@ def usable_arms(cfg: BookConfig) -> dict[str, float]:
 
 
 NO_COPYLIST_FILL = "no copy list fill is set"  # [book] copylist_fill_sol is not a positive number: no sniper is made
+NO_COPYLIST_FLOOR = "no copy list floor is set"  # [book] copylist_min_leader_sol is not a positive number: the same
 NOT_LISTED = "not on the copy list"  # in copylist mode, the stop of a sniper whose wallet the list does not name
+
+
+def _positive(value: object) -> bool:
+    """A positive finite number (a copy list setting that is set)."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(v) and v > 0
+
+
+def copylist_unset(cfg: BookConfig) -> str | None:
+    """Why copylist mode books nobody, in the owner's words, or None: the copy list's fill ([book] copylist_fill_sol)
+    or its floor ([book] copylist_min_leader_sol, the smallest buy of a trader's it copies) is 0 or less or not a
+    finite number. Nothing stands in for either: a floor of 0 would copy every dust buy, which the copy list's paper
+    never scored, and [book] min_copy_sol is the strategist's."""
+    fill, floor = _positive(cfg.copylist_fill_sol), _positive(cfg.copylist_min_leader_sol)
+    if fill and floor:
+        return None
+    return NO_COPYLIST_FLOOR if fill else NO_COPYLIST_FILL if floor else "no copy list fill or floor is set"
 
 
 def copylist_arms(cfg: BookConfig) -> dict[str, float]:
     """Copylist mode's arm table: the copy list's arm at [book] copylist_fill_sol exactly, the size its paper scored
-    (the fee-share rule would make 0.2 SOL at its 0.01 SOL bid a 0.33 SOL buy). Empty while that fill is 0 or less or
-    not a finite number."""
-    try:
-        fill = float(cfg.copylist_fill_sol)
-    except (TypeError, ValueError):
-        return {}
-    return {COPYLIST_ARM: fill} if math.isfinite(fill) and fill > 0 else {}
+    (the fee-share rule would make 0.2 SOL at its 0.01 SOL bid a 0.33 SOL buy). Empty while that fill or the list's
+    floor is not set (copylist_unset): then no sniper is made."""
+    return {} if copylist_unset(cfg) else {COPYLIST_ARM: float(cfg.copylist_fill_sol)}
 
 
 def best_arm(bid_model: dict[str, dict], cfg: BookConfig, min_n: int = 30) -> str:
@@ -595,10 +612,11 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
             dropped[r["wallet"][:6]] = OVERLAP_REASON
         else:
             bookable.append(r)
-    if copylist:  # every wanted wallet on the copy list's arm, none while its fill is not set
+    unset = copylist_unset(cfg) if copylist else None  # the copy list's fill or floor not set, in the owner's words
+    if copylist:  # every wanted wallet on the copy list's arm, none while its fill or floor is not set
         arms = {r["wallet"]: COPYLIST_ARM for r in bookable} if usable else {}
-        if not usable:  # then a sniper of one is stopped below (never one that holds a coin), and the stop says why
-            listed_why |= {r["wallet"][:6]: NO_COPYLIST_FILL for r in bookable}
+        if unset:  # then a sniper of one is stopped below (never one that holds a coin), and the stop says why
+            listed_why |= {r["wallet"][:6]: unset for r in bookable}
     else:
         arms = assign_arms(bookable, inp.bid_model, cfg)
     wanted = {r["wallet"][:6]: (r["wallet"], arms.get(r["wallet"])) for r in bookable}
@@ -727,8 +745,8 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
     for w6, (wallet, arm) in wanted.items():
         if w6 in seen_w6:
             continue
-        if arm is None:
-            why = NO_COPYLIST_FILL if copylist else "no bid arm can keep its fee under the limit"
+        if arm is None:  # copylist mode: only while its fill or floor is not set (unset says which)
+            why = unset or "no bid arm can keep its fee under the limit"
             plan.actions.append(Action("skip", wallet, None, None, None, why))
             continue
         other = actor_sniper(wallet)

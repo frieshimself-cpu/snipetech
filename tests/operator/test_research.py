@@ -577,6 +577,24 @@ def test_the_book_line_says_why_it_is_or_is_not_trading(env):
     assert "/stop" in RS.book_reason(st, cfg, paths)
 
 
+def test_the_book_line_says_the_copy_list_books_nobody_while_a_setting_is_not_set(env):
+    """With [book] source copylist and its floor or fill not a positive number the book books nobody: the digest says
+    so and names the setting, never "copying 2 wallet(s)". Verdict mode never reads either."""
+    st, cfg, data = env
+    paths = OperatorPaths(data).ensure()
+    (paths.root / "BOOK_ON").write_text("{}")
+    st.set_coverage("book:last_run", {"ts": NOW, "kill_reason": None, "ranked": 2, "dry": False,
+                                      "actions": {"skip": 2}, "list_day": "2026-11-06"})  # fmt: skip
+    cfg.book.source, cfg.book.copylist_min_leader_sol = "copylist", 0.0
+    assert RS.book_reason(st, cfg, paths) == "Book: on but not trading: no copy list floor is set."
+    cfg.book.copylist_min_leader_sol, cfg.book.copylist_fill_sol = 0.95, 0.0
+    assert RS.book_reason(st, cfg, paths) == "Book: on but not trading: no copy list fill is set."
+    cfg.book.copylist_fill_sol = 0.2
+    assert "copying 2 wallet" in RS.book_reason(st, cfg, paths)
+    cfg.book.source, cfg.book.copylist_min_leader_sol = "verdicts", 0.0
+    assert "copying 2 wallet" in RS.book_reason(st, cfg, paths)
+
+
 def test_the_digest_goes_by_telegram_and_its_window_moves_only_after_a_send(env):
     from snipetech.operator.notify import Notifier
 

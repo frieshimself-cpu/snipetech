@@ -512,11 +512,13 @@ def _idea_flags(idea: dict[str, Any]) -> str:
 def book_line(book: Any) -> str:
     """The book's current settings in one line, so a turn never asks the owner for what is already so."""
     from ..book.copylist import COPYLIST_ARM, COPYLIST_EXIT_NAME, COPYLIST_EXIT_PARAMS, COPYLIST_SOURCE
+    from ..book.policy import copylist_unset
 
     if getattr(book, "source", None) == COPYLIST_SOURCE:  # the daily copy list, on its own arm, fill and exit
         arm = (book.bid_arms or {}).get(COPYLIST_ARM)
         arm = arm if isinstance(arm, dict) else {}
         hold, stop = COPYLIST_EXIT_PARAMS["max_hold_secs"], COPYLIST_EXIT_PARAMS["stop_loss"]
+        unset = copylist_unset(book)  # its fill or floor is not set: nobody is booked, and the line names which
         parts = [
             f"bid arms used: {COPYLIST_ARM} (the copy list's own {_g(arm.get('priority'), arm.get('tip'))} SOL bid)",
             (
@@ -525,8 +527,12 @@ def book_line(book: Any) -> str:
             ),
             "each sniper is relied on for its first buy, then replaced once the wallet holds nothing",
             (
-                "the daily copy list's traders are booked, one wallet per trader, each copied on its buys of "
-                f"{_g(book.copylist_min_leader_sol)} SOL or more at {_g(book.copylist_fill_sol)} SOL a buy"
+                f"no trader of the daily copy list is booked: {unset}"
+                if unset
+                else (
+                    "the daily copy list's traders are booked, one wallet per trader, each copied on its buys of "
+                    f"{_g(book.copylist_min_leader_sol)} SOL or more at {_g(book.copylist_fill_sol)} SOL a buy"
+                )
             ),
             f"exit: {COPYLIST_EXIT_NAME} for every sniper (sold {hold:g} s after the buy, {stop * 100:g} % stop)",
         ]
