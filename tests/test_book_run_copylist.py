@@ -1056,3 +1056,50 @@ def test_the_owners_shorter_window_trades_a_list_of_fewer_days(tmp_path):
         assert len(_creates(svc)) == 2
     finally:
         st.close()
+
+
+# -- OKTech's wallet is ours: checked by its name before anything is made, started, retired or stopped ----------------
+
+NOT_CHECKED = "[book] OKTech's buying wallet cannot be checked: "
+
+
+@pytest.mark.parametrize(
+    "wallets, why",
+    [
+        pytest.param(("OTHER",), "OKTech has no wallet named SNIPER", id="no-wallet-of-that-name"),
+        pytest.param(None, "OKTech's answer names no wallets", id="an-answer-without-wallets"),
+    ],
+)
+def test_a_run_that_cannot_find_oktechs_wallet_makes_starts_and_stops_nothing(tmp_path, wallets, why):
+    """Today's list wants A1 (its sniper idle: a start is due), A2 and A3 (creates are due); a sniper the list no longer
+    wants holds nothing (a stop is due). OKTech lists no wallet under the name the book's creates give, or names none:
+    the run makes, starts, retires and stops nothing (every sniper is kept as it is), and the owner is told once a day.
+    The check is by name: no answer of OKTech's on record gives a wallet's address."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *THREE)
+    snipers = [_sniper(A1, "s1", status="idle"), _sniper(addr("not-listed"), "s9")]
+    svc, sent = FakeSvc(st, snipers=snipers, wallets=wallets), []
+    try:
+        _run(svc, cfg, sent)
+        assert svc.calls == []
+        said = [line for line in "\n".join(sent).splitlines() if NOT_CHECKED in line]
+        assert len(said) == 1 and why in said[0]
+        again = []
+        _run(FakeSvc(st, snipers=snipers, wallets=wallets), cfg, again, now=NOW + 300)
+        assert not any(NOT_CHECKED in s for s in again)  # once a day
+    finally:
+        st.close()
+
+
+@pytest.mark.parametrize("named, listed", [("", ("SNIPER", "another")), ("MINE", ("MINE",))])
+def test_a_run_finds_oktechs_wallet_by_the_name_its_creates_give(tmp_path, named, listed):
+    """[oktech] wallet names the wallet the creates buy from (empty: SNIPER); OKTech listing it is all the check asks."""
+    st, cfg = _copylist(tmp_path)
+    cfg.oktech.wallet = named
+    _list(cfg, TODAY, *TWO)
+    svc = FakeSvc(st, wallets=listed)
+    try:
+        _run(svc, cfg, [])
+        assert [c[2] for c in _creates(svc)] == [named or "SNIPER"] * 2
+    finally:
+        st.close()

@@ -20,13 +20,15 @@ L1, L2 = "L1" + "x" * 30, "L2" + "y" * 30
 
 
 class FakeSvc:
-    def __init__(self, store, snipers=None, held=None, fail=(), held_later=None, cfg=None):
+    def __init__(self, store, snipers=None, held=None, fail=(), held_later=None, cfg=None, wallets=("SNIPER",)):
         self.store, self._snipers, self._held, self.calls = store, snipers or [], held or [], []
         self._fail, self._held_later, self._reads = set(fail), held_later, 0  # held_later: what later reads see
         self.cfg = cfg or Config()
+        self._wallets = wallets  # OKTech's wallets, by name as its answer gives them (None: an answer naming none)
 
     async def oktech_status(self):
-        return {"snipers": list(self._snipers)}
+        named = {"wallets": list(self._wallets)} if self._wallets is not None else {}
+        return {"snipers": list(self._snipers)} | named
 
     async def open_positions(self, address, ignore=()):
         self._reads += 1
@@ -186,6 +188,37 @@ def test_live_mode_executes_in_order_with_telegram_lines(tmp_path):
         assert create[5] == 0.001 and create[6] == 0.002 and create[7] == 1 and create[8] == "arm:control"
         assert len(sent) == 4 and all("[book]" in t for t in sent)
         assert st.coverage("book:last_run")["dry"] is False
+    finally:
+        st.close()
+
+
+NOT_CHECKED = "[book] OKTech's buying wallet cannot be checked: "
+
+
+@pytest.mark.parametrize(
+    "wallets, why",
+    [
+        pytest.param(("OTHER",), "OKTech has no wallet named SNIPER", id="no-wallet-of-that-name"),
+        pytest.param(None, "OKTech's answer names no wallets", id="an-answer-without-wallets"),
+    ],
+)
+def test_a_verdict_run_that_cannot_find_oktechs_wallet_makes_starts_and_stops_nothing(tmp_path, wallets, why):
+    """The run of test_live_mode_executes_in_order_with_telegram_lines, with OKTech listing no wallet under the name the
+    book's creates give ([oktech] wallet, else SNIPER), or naming none: nothing is stopped, made or started (every
+    sniper is kept as it is), and the owner is told once a day."""
+    st, cfg = _env(tmp_path, enabled=True)
+    snipers = [{"id": "s9", "name": "snipetech copy book OLDWAL arm:control", "status": "running"},
+               {"id": "s1", "name": f"snipetech copy book {L1[:6]} arm:control", "status": "idle"}]  # fmt: skip
+    svc, sent = FakeSvc(st, snipers=snipers, wallets=wallets), []
+    note = Notifier("T", 7, post=lambda u, d: sent.append(d["text"]))
+    try:
+        asyncio.run(run_book(svc, cfg, NOW, notifier=note, balances=lambda w: (10.0, 0.0, [])))
+        assert svc.calls == []
+        said = [t for t in sent if NOT_CHECKED in t]
+        assert len(said) == 1 and why in said[0]
+        asyncio.run(run_book(FakeSvc(st, snipers=snipers, wallets=wallets), cfg, NOW + 300, notifier=note,
+                             balances=lambda w: (10.0, 0.0, [])))  # fmt: skip
+        assert len([t for t in sent if NOT_CHECKED in t]) == 1  # once a day
     finally:
         st.close()
 

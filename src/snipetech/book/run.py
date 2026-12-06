@@ -293,6 +293,23 @@ def _bot_buys(store, wallet: str, since: float) -> list[tuple[str, str, int, int
             if bot_tape_buy(_tape_buy(mint, sig, slot, pos, ts, priority, tip), marks)]  # fmt: skip
 
 
+NOT_CHECKED = "[book] OKTech's buying wallet cannot be checked"
+
+
+def _oktech_wallet_problem(status: Any, cfg: Config) -> str | None:
+    """Why the book cannot tell that OKTech's snipers buy from the wallet it means, or None: OKTech must list a wallet
+    under the name the book's creates give (`[oktech] wallet`, else SNIPER). OKTech's answer (service.oktech_status)
+    names its wallets by name alone, and no answer of its /wallets on record carries an address, so the name is all
+    that is checked against it: not that the wallet is [operator] wallet."""
+    name = cfg.oktech.wallet or "SNIPER"
+    wallets = status.get("wallets") if isinstance(status, dict) else None
+    if not isinstance(wallets, list):
+        return "OKTech's answer names no wallets"
+    if name not in {str(w) for w in wallets}:
+        return f"OKTech has no wallet named {name}"
+    return None
+
+
 TEST_ENDED = "[book] the copy list's test ended itself"
 CANNOT_END = "[book] the copy list's test cannot end itself"
 NOT_COUNTED = "[book] the copy list's test could not count its buys"
@@ -678,7 +695,8 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     else:
         equity = native + wsol + sum(float(h.get("value_sol") or 0) for h in holdings or [])
     try:
-        snipers = list((await svc.oktech_status()).get("snipers") or [])
+        status = await svc.oktech_status()
+        snipers = list(status.get("snipers") or [])
     except Exception as exc:  # noqa: BLE001
         notes.write(f"book: OKTech did not answer ({type(exc).__name__}); no action this run", "info")
         record_run(store, {"actions": [], "kill_reason": "oktech unknown"}, True, now)
@@ -830,6 +848,16 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
             d = drivers[0]
             notes.write(f"{sig} ({' '.join(str(x) for x in (d.get('argv') or [])[:2])}, job {d.get('id')}): no new "
                         f"sniper, start or replacement until it ends ({len(held_back)} held back)", "info")  # fmt: skip
+    # OKTech's snipers buy from the wallet its answer names under [oktech] wallet: one it does not list may not be the
+    # wallet this run read, so nothing is made, started, replaced or stopped (a stop could strand a coin of its)
+    unchecked = _oktech_wallet_problem(status, cfg)
+    if unchecked is not None:
+        held_back = [a for a in plan.actions if a.kind in ("create", "start", "retire", "stop")]
+        plan.actions = [a for a in plan.actions if a.kind not in ("create", "start", "retire", "stop")]
+        _note_daily(notes, notifier, NOT_CHECKED, f"{NOT_CHECKED}: {unchecked}, so the book makes, starts, replaces "
+                    "and stops no sniper until OKTech lists it (every sniper is kept as it is); it checks the wallet by "
+                    "its name alone ([oktech] wallet, empty: SNIPER), OKTech's answer giving no address",
+                    now, live_mode or bool(held_back))  # fmt: skip
     effective_dry = (not live_mode) or plan.kill_reason is not None
     stops = [a for a in plan.actions if a.kind == "stop" and a.sniper_id]
     kept = [a for a in plan.actions if a.kind == "keep" and "never stop a holder" in a.reason]
@@ -913,9 +941,11 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
             )
         ):
             not_replaced.add(a.wallet or "")
-    # the ended ones go before a new one is made: OKTech counts them against the key's 200 (19 Nov)
-    await _prune_ended(svc, wallet, notes, snipers, store, now, strays, tape_behind=tape_behind, wanted=plan.wanted,
-                       unrecorded=unrecorded)  # fmt: skip
+    # the ended ones go before a new one is made: OKTech counts them against the key's 200 (19 Nov); none while its
+    # wallet is not checked (every sniper kept as it is)
+    if unchecked is None:
+        await _prune_ended(svc, wallet, notes, snipers, store, now, strays, tape_behind=tape_behind,
+                           wanted=plan.wanted, unrecorded=unrecorded)  # fmt: skip
     new_ids: list[tuple[str, Any]] = []
     from .switch import book_mcaps
 

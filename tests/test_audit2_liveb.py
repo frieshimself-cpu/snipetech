@@ -827,7 +827,7 @@ class _ListLags(AB._LateCoin):
     sniper reads "starting" and never comes up), while every start of it fails."""
 
     async def oktech_status(self):
-        return {"snipers": [s | {"status": "running"} for s in self._snipers]}
+        return await super().oktech_status() | {"snipers": [s | {"status": "running"} for s in self._snipers]}
 
 
 def test_review_a_start_only_oktechs_list_vouches_for_stays_on_record_for_the_next_run(tmp_path, monkeypatch):
