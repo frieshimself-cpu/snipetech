@@ -516,6 +516,9 @@ class BookConfig:
     # most traders (one wallet each) the copy list runs at once: OKTech runs at most 40 snipers a key at once (40
     # running of its 200 tasks, docs/oktech-audit-2026-11-06.md); a run makes at most 18 (book/run.CREATES_PER_RUN)
     copylist_max_traders: int = 40
+    # the copy list's live test ends itself: once the bot's buys since the book was switched on (operator/BOOK_ON)
+    # reach this many, a run switches the book off (book/run._test_ended); 0: never. Only the owner's
+    copylist_stop_after_buys: int = 0
 
 
 @dataclass
@@ -689,6 +692,7 @@ NEVER_TUNABLE_KEYS = frozenset({
     "book.max_buys_per_sniper", "book.retire_after_buys", "book.daily_risk_sol", "book.day_stop_sol",
     "book.equity_floor_sol", "book.max_wallets", "book.exit_mode", "book.verified_exits", "book.keep_curve_buys",
     "book.source", "book.copylist_fill_sol", "book.copylist_min_leader_sol", "book.copylist_max_traders",
+    "book.copylist_stop_after_buys",
 })  # fmt: skip
 
 

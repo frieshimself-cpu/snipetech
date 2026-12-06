@@ -44,7 +44,7 @@ from .policy import (
     plan_book,
 )
 from .state import day_accounting, owner_drops, record_copying, record_run
-from .switch import book_live, book_stops, effective_min_score
+from .switch import book_live, book_stops, book_switch, book_switched_at, effective_min_score
 from .watch import watch_pass, watched_within
 
 
@@ -235,8 +235,6 @@ def _buys_by_sniper(store, wallet: str, tasks: list[dict]) -> dict[str, int]:
     record of it (when it was made, what it copies) is not counted, so it is never retired. A buy at fees no sniper of
     ours pays is the owner's own (measure/ours.bot_tape_buy) and is no sniper's (22 Nov audit: counted for every book
     sniper, one hand buy would have retired them all)."""
-    from ..measure.ours import bot_tape_buy, fee_marks
-
     local = {r["id"]: r for r in store.oktech_snipers(active=False)}
     mine: list[tuple[str, str, float]] = []
     for t in tasks:
@@ -249,12 +247,7 @@ def _buys_by_sniper(store, wallet: str, tasks: list[dict]) -> dict[str, int]:
             mine.append((str(t["id"]), leaders[0], float(rec["created_at"])))
     if not mine:
         return {}
-    since = int(min(born for _, _, born in mine) - CREATED_GRACE_SECS)
-    marks = fee_marks(store)
-    buys = [(sig, mint, slot, pos, ts) for sig, mint, slot, pos, ts, priority, tip in
-            store._q("SELECT DISTINCT sig, mint, slot, pos, ts, priority, tip FROM trades WHERE user=? AND is_buy=1 "
-                     "AND ts>=? ORDER BY slot, pos", (wallet, since))
-            if bot_tape_buy(_tape_buy(mint, sig, slot, pos, ts, priority, tip), marks)]  # fmt: skip
+    buys = _bot_buys(store, wallet, min(born for _, _, born in mine) - CREATED_GRACE_SECS)
     every_leader = sorted({ld for r in local.values() for ld in copied_leaders(r)})
 
     def leaders_before(mint: str, slot: int, pos: int) -> set[str]:
@@ -276,6 +269,71 @@ def _buys_by_sniper(store, wallet: str, tasks: list[dict]) -> dict[str, int]:
             n += leader in explained_by or not explained_by
         out[sid] = n
     return out
+
+
+def _bot_buys(store, wallet: str, since: float) -> list[tuple[str, str, int, int, int]]:
+    """The bot's buys by `wallet` on the tape since `since`, in block order: (signature, coin, slot, place, time). A
+    buy at fees no sniper of ours pays is the owner's own and is left out (measure/ours.bot_tape_buy); a send OKTech
+    made without its tip is ours."""
+    from ..measure.ours import bot_tape_buy, fee_marks
+
+    marks = fee_marks(store)
+    return [(sig, mint, slot, pos, ts) for sig, mint, slot, pos, ts, priority, tip in
+            store._q("SELECT DISTINCT sig, mint, slot, pos, ts, priority, tip FROM trades WHERE user=? AND is_buy=1 "
+                     "AND ts>=? ORDER BY slot, pos", (wallet, int(since)))
+            if bot_tape_buy(_tape_buy(mint, sig, slot, pos, ts, priority, tip), marks)]  # fmt: skip
+
+
+TEST_ENDED = "[book] the copy list's test ended itself"
+CANNOT_END = "[book] the copy list's test cannot end itself"
+NOT_COUNTED = "[book] the copy list's test could not count its buys"
+
+
+def _test_ended(cfg: Config, store, wallet: str, paths: OperatorPaths, notes: NoteSink, notifier, now: float) -> bool:
+    """[book] copylist_stop_after_buys (0: never), in a live copylist run: the copy list's test ends itself. Once the
+    bot's buys on the tape since the book was switched on (`book_switched_at`) reach that many, the run switches the
+    book off, tells the owner, and goes on as a run of a book that is off: it stops the snipers that hold nothing,
+    keeps every one beside a coin, and makes and starts nothing. The buys are read as `_buys_by_sniper` reads them
+    (`_bot_buys`): a send OKTech made without its tip counts, the owner's own buy at fees no sniper of ours pays does
+    not, and so does a buy of any sniper of ours (counting high ends the test early, never late). A book on through
+    `[book] enabled = true` cannot switch itself off: a note says so once a day, and nothing is counted. True when
+    this run switched the book off."""
+    cap = int(cfg.book.copylist_stop_after_buys or 0)
+    if cap <= 0:
+        return False
+    if cfg.book.enabled:
+        _note_daily(notes, notifier, CANNOT_END, f"{CANNOT_END}: [book] enabled = true in the server's config file "
+                    f"keeps the book on, so its copylist_stop_after_buys = {cap} switches nothing off; whoever started "
+                    "the test ends it (/stop halts everything now; for good, that line set to false over SSH)",
+                    now, True)  # fmt: skip
+        return False
+    since = book_switched_at(paths)
+    if since is None:  # no switch file: no moment to count from (a run told to be live while the book is off)
+        return False
+    try:
+        n = len({b[0] for b in _bot_buys(store, wallet, since)})
+    except Exception as exc:  # noqa: BLE001 - not counted: the test goes on this run
+        _note_daily(notes, notifier, NOT_COUNTED, f"{NOT_COUNTED} on the tape ({type(exc).__name__}): it goes on "
+                    "until a run can", now, True)  # fmt: skip
+        return False
+    if n < cap:
+        return False
+    when = time.strftime("%d %b %H:%M UTC", time.gmtime(since))
+    line = (f"{TEST_ENDED}: {n} buys since the book was switched on ({when}) reached its {cap} ([book] "
+            "copylist_stop_after_buys), so the book switched itself off. It makes and starts no sniper now and stops "
+            "its snipers that hold nothing; while the wallet holds any coin, every book sniper keeps running (each "
+            f"can still buy up to {cfg.book.max_buys_per_sniper}) until the coin is sold. `book on` starts a new "
+            "test, counted from then")  # fmt: skip
+    try:
+        still_on = book_switch(paths, False, by=f"book: the copy list's test ended at {n} buys")
+    except OSError as exc:
+        still_on, line = True, f"{line} ({type(exc).__name__})"
+    if still_on:  # this run acts as off all the same; the next one reads the switch again
+        _note_daily(notes, notifier, TEST_ENDED, f"{line}. The switch file could not be removed: send `book off`",
+                    now, True)  # fmt: skip
+    else:
+        notifier.send(notes.write(line, "decision"))
+    return True
 
 
 PAUSED_KEY = "book:paused"  # wallets paused on their live losses: wallet -> reason, ts, lab_version, [book] source
@@ -619,6 +677,8 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     acc = day_accounting(store, wallet, now, equity_now=equity)
     live_mode = book_live(cfg, paths) if dry is None else not dry
     act_on_stops = dry is not True  # an explicit dry preview never acts; the routine run always applies its stops
+    if live_mode and b.source == COPYLIST_SOURCE and _test_ended(cfg, store, wallet, paths, notes, notifier, now):
+        live_mode = False  # the copy list's test ended itself: the rest of the run is one of a book that is off
     try:
         buys = _buys_by_sniper(store, wallet, snipers)
     except Exception as exc:  # noqa: BLE001 - no count, no retire: the snipers keep their spare buys this run

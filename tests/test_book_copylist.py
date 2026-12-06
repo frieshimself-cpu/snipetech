@@ -138,6 +138,27 @@ def test_copylist_keys_are_owner_only():
         assert never_tunable(key) is not None, key
 
 
+# the copy list's own keys added since its first review: the owner's alone, whatever the strategist's overlay says
+LATER_OWNER_KEYS = {"book.copylist_stop_after_buys": 10}
+
+
+@pytest.mark.parametrize("key, owners", LATER_OWNER_KEYS.items())
+def test_the_copy_lists_later_keys_are_owner_only_and_no_overlay_moves_them(tmp_path, key, owners):
+    """Each key is owner-only (config.NEVER_TUNABLE_KEYS), and the strategist's overlay leaves the owner's value even
+    when the owner's [autotune] bounds list the key."""
+    from snipetech.config import _apply_overlay, _get_leaf, _set_leaf
+
+    assert never_tunable(key) is not None, key
+    cfg = Config()
+    cfg.storage.db_path = str(tmp_path / "snipetech.db")
+    _set_leaf(cfg, key, owners)
+    cfg.autotune.bounds[key] = {"min": 0, "max": 1000}  # even if someone lists it
+    section, leaf = key.split(".", 1)
+    (tmp_path / "autotune.toml").write_text(f"[{section}]\n{leaf} = {owners + 1}\n")
+    _apply_overlay(cfg)
+    assert _get_leaf(cfg, key) == owners
+
+
 def test_verdict_mode_never_hands_out_or_notes_the_copylist_arm():
     from snipetech.book.policy import BookInputs, plan_book, usable_arms
 

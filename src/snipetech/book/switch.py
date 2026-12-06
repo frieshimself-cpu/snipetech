@@ -6,6 +6,7 @@ floor and day stop are the owner's /risk values where the owner set them (book_s
 from __future__ import annotations
 
 import json
+import math
 import time
 
 from ..config import Config
@@ -21,6 +22,24 @@ def book_flag(paths: OperatorPaths):
 
 def book_live(cfg: Config, paths: OperatorPaths) -> bool:
     return bool(cfg.book.enabled) or book_flag(paths).exists()
+
+
+def book_switched_at(paths: OperatorPaths) -> float | None:
+    """When the book was switched on by its switch file: the time `book_switch` wrote in it, else the file's own time
+    (one written by hand); None without the file."""
+    flag = book_flag(paths)
+    try:
+        ts = json.loads(flag.read_text()).get("ts")
+        if isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts):
+            return float(ts)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        return flag.stat().st_mtime
+    except OSError:
+        return None
 
 
 def book_switch(paths: OperatorPaths, on: bool, by: str, now: float | None = None) -> bool:

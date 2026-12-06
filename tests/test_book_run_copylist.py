@@ -860,3 +860,148 @@ def test_the_last_run_line_names_the_copy_list_not_a_bar(tmp_path):
         assert "2 trader(s) from the copy list of 2026-11-06, live: create 2" in line and "bar" not in line
     finally:
         st.close()
+
+
+# -- the copy list's test ends itself ([book] copylist_stop_after_buys) -------------------------------------------------
+
+TEST_ENDED = "[book] the copy list's test ended itself: "
+CANNOT_END = "[book] the copy list's test cannot end itself: "
+SWITCHED = NOW - 7200  # the owner switched the book on two hours ago (`book on`)
+
+
+def _switched_on(cfg, at=SWITCHED):
+    from snipetech.book.switch import book_switch
+
+    book_switch(OperatorPaths(_data_dir(cfg)), True, by="test", now=at)
+
+
+def _data_dir(cfg):
+    from pathlib import Path
+
+    return Path(cfg.storage.db_path).resolve().parent
+
+
+def _ours_on_record(st):
+    """A copy list sniper made before the test (removed since): the fees ours pay are on record, 0.001 + 0.009."""
+    st.add_oktech_sniper({"id": "old1", "external_id": "old1", "kind": "copy", "source": A3,
+                          "name": f"snipetech copy book {A3[:6]} arm:copylist", "config_hash": "h",
+                          "payload": {"priorityFee": 0.001, "tipAmount": 0.009, "ctbotWallets": [{"address": A3}]},
+                          "created_at": SWITCHED - 86400})  # fmt: skip
+    st.remove_oktech_sniper("old1")
+
+
+def _tape_buys(st, *buys):
+    """Buys of the sniper wallet on the tape, each (signature, seconds before now, priority, tip) in lamports, each in
+    a coin of its own; and a trade of someone else's seconds ago, so the tape is not behind."""
+    from snipetech.models import Trade
+    from tests.test_book_run import W
+
+    def trade(sig, ts, user, prio, tip, k):
+        return Trade(sig=sig, ev=0, slot=500_000 + k, pos=1, ts=int(ts), mint=addr(f"test-coin-{sig}"), venue="curve",
+                     user=user, is_buy=True, quote=2 * 10**8, base=10**12, fee=0, fee_bps=125, q_after=10**10,
+                     b_after=10**15, priority=prio, tip=tip)  # fmt: skip
+
+    rows = [trade(sig, NOW - ago, W, prio, tip, k) for k, (sig, ago, prio, tip) in enumerate(buys)]
+    st.add_trades([*rows, trade("fresh", NOW - 5, addr("someone else"), 0, 0, len(rows))])
+
+
+UNTIPPED, TIPPED, HAND = (1_000_000, 0), (1_000_000, 9_000_000), (5_000_000, 16_000_000)
+
+
+@pytest.mark.parametrize(
+    "buys, ended",
+    [
+        # OKTech sends a buy now and then without its tip: it counts like a tipped one
+        pytest.param([UNTIPPED, UNTIPPED, TIPPED], True, id="three-buys-end-it"),
+        # the owner's own buy at other fees is no buy of the test's, nor one from before the switch (below)
+        pytest.param([UNTIPPED, TIPPED, HAND], False, id="two-buys-and-a-hand-buy-do-not"),
+    ],
+)
+def test_the_copy_lists_test_ends_itself_after_its_buys_since_the_switch(tmp_path, buys, ended):
+    """[book] copylist_stop_after_buys = 3: once the bot's buys on the tape since the book was switched on reach 3, the
+    run switches the book off and goes on as a run of a book that is off (the running sniper that holds nothing is
+    stopped, nothing is made or started), and the owner is told once. Below it the book stays on and trades."""
+    from snipetech.book.switch import book_live
+
+    st, cfg = _env(tmp_path, enabled=False, source="copylist", copylist_stop_after_buys=3)
+    _switched_on(cfg)
+    _ours_on_record(st)
+    _list(cfg, TODAY, *TWO)
+    _tape_buys(st, ("before", 7300, *TIPPED), *((f"b{k}", 3600 - k * 60, *fee) for k, fee in enumerate(buys)))
+    svc, sent = FakeSvc(st, snipers=[_sniper(A1, "s1")]), []
+    paths = OperatorPaths(_data_dir(cfg))
+    try:
+        preview = asyncio.run(run_book(svc, cfg, NOW, notifier=Notifier("T", 7, post=lambda u, d: None), dry=True,
+                                       balances=lambda w: (10.0, 0.0, [])))  # fmt: skip
+        assert preview["dry"] is True and book_live(cfg, paths) and svc.calls == []  # a dry preview never ends it
+        out = _run(svc, cfg, sent)
+        told = [line for line in "\n".join(sent).splitlines() if TEST_ENDED in line]
+        if ended:
+            assert not book_live(cfg, paths) and out["kill_reason"] == "book off"
+            assert svc.calls == [("stop", "s1")] and not _creates(svc)
+            assert len(told) == 1 and "3 buys" in told[0] and "copylist_stop_after_buys" in told[0]
+            again = []
+            _run(svc, cfg, again)  # the book is off now: nothing more to end, and nothing said again
+            assert not [line for line in again if TEST_ENDED in line]
+        else:
+            assert book_live(cfg, paths) and out["dry"] is False and not told
+            assert ("stop", "s1") not in svc.calls and {s[0].split(":")[0] for s in _specs(svc)} == {A2}
+    finally:
+        st.close()
+
+
+def test_the_copy_lists_test_end_keeps_the_sniper_beside_a_coin(tmp_path):
+    """The test ends while the wallet holds a coin: the book is off and makes nothing, and the running sniper keeps
+    running until the coin is sold (a stopped sniper sells nothing)."""
+    from snipetech.book.switch import book_live
+
+    st, cfg = _env(tmp_path, enabled=False, source="copylist", copylist_stop_after_buys=3)
+    _switched_on(cfg)
+    _ours_on_record(st)
+    _list(cfg, TODAY, *TWO)
+    _tape_buys(st, *((f"b{k}", 3600 - k * 60, *TIPPED) for k in range(3)))
+    held = [{"mint": addr("test-coin-b2"), "amount": 3.0, "value_sol": 0.1}]
+    svc, sent = FakeSvc(st, snipers=[_sniper(A1, "s1")], held=held), []
+    try:
+        out = _run(svc, cfg, sent, balances=(10.0, 0.0, held))
+        assert not book_live(cfg, OperatorPaths(_data_dir(cfg))) and out["kill_reason"] == "book off"
+        assert svc.calls == [] and any(TEST_ENDED in line for line in sent)
+    finally:
+        st.close()
+
+
+def test_a_book_on_through_its_config_cannot_end_its_test_and_says_so(tmp_path):
+    """[book] enabled = true keeps the book on whatever its switch says: the test cannot end itself, and the owner is
+    told so once a day; the book trades on."""
+    st, cfg = _copylist(tmp_path, copylist_stop_after_buys=3)
+    _switched_on(cfg)
+    _ours_on_record(st)
+    _list(cfg, TODAY, *TWO)
+    _tape_buys(st, *((f"b{k}", 3600 - k * 60, *TIPPED) for k in range(4)))
+    svc, sent = FakeSvc(st), []
+    try:
+        out = _run(svc, cfg, sent)
+        assert out["dry"] is False and len(_creates(svc)) == 2
+        said = [line for line in "\n".join(sent).splitlines() if CANNOT_END in line]
+        assert len(said) == 1 and "enabled = true" in said[0] and not any(TEST_ENDED in s for s in sent)
+        again = []
+        _run(FakeSvc(st), cfg, again, now=NOW + 300)
+        assert not any(CANNOT_END in s for s in again)  # once a day
+    finally:
+        st.close()
+
+
+def test_the_switch_says_when_the_book_was_switched_on(tmp_path):
+    """The time `book on` wrote in the switch file; a file written by hand (no time in it) gives its own time; no file
+    gives none."""
+    import os
+
+    from snipetech.book.switch import book_flag, book_switch, book_switched_at
+
+    paths = OperatorPaths(tmp_path / "data")
+    assert book_switched_at(paths) is None
+    book_switch(paths, True, by="owner", now=NOW - 60)
+    assert book_switched_at(paths) == NOW - 60
+    book_flag(paths).write_text("on")
+    os.utime(book_flag(paths), (NOW - 30, NOW - 30))
+    assert book_switched_at(paths) == NOW - 30
