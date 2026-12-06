@@ -238,10 +238,10 @@ def test_no_key_the_strategist_tunes_changes_what_a_copylist_create_sends(tmp_pa
     assert len(seen["owner"][0]) == len(seen["owner"][3]) == 2 and seen["tuned"] == seen["owner"]
 
 
-@pytest.mark.parametrize("floor", [0.0, math.nan, -0.5])
+@pytest.mark.parametrize("floor", [0.0, math.nan, -0.5, 0.0004])
 def test_an_unset_copylist_floor_sends_nothing_and_names_the_floor(tmp_path, floor):
-    """[book] copylist_min_leader_sol at 0, or not a positive number, books nobody: a floor of 0 would go out as OKTech
-    minSol 0 and copy every dust buy, which the copy list's paper never scored, and min_copy_sol (the strategist's)
+    """[book] copylist_min_leader_sol at 0, or not a positive number, or one OKTech's minSol (three decimals) makes 0,
+    books nobody: a floor of 0 would go out as OKTech minSol 0 and copy every dust buy, which the copy list's paper never scored, and min_copy_sol (the strategist's)
     never stands in. No create goes out; the running sniper of a listed trader is stopped while the wallet holds
     nothing, in a line that names the floor. Verdict mode never reads that floor: it makes its snipers as always."""
     st, cfg = _copylist(tmp_path / "list", copylist_min_leader_sol=floor)
@@ -276,6 +276,7 @@ def test_book_line_names_the_copy_list_setting_that_is_not_set(tmp_path):
     cases = [
         ({"copylist_min_leader_sol": 0.0}, floor),
         ({"copylist_min_leader_sol": math.nan}, floor),
+        ({"copylist_min_leader_sol": 0.0004}, floor),  # OKTech's minSol keeps three decimals: 0
         ({"copylist_fill_sol": 0.0}, fill),
         ({"copylist_fill_sol": 0.0, "copylist_min_leader_sol": -1.0}, both),
     ]

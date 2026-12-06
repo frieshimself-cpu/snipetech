@@ -135,11 +135,11 @@ def test_an_unset_fill_stops_a_flat_copylist_sniper_and_says_why():
 NO_FLOOR = "no copy list floor is set"  # the owner's words for a copy list floor that is not a positive number
 
 
-@pytest.mark.parametrize("floor", [0.0, -0.5, math.nan, math.inf, None])
+@pytest.mark.parametrize("floor", [0.0, -0.5, math.nan, math.inf, None, 0.0004])
 def test_an_unset_floor_books_nobody_and_says_so(floor):
     """A copy list floor ([book] copylist_min_leader_sol) of 0 or less, or one that is not a finite number, books
     nobody, as an unset fill does: a floor of 0 would copy every dust buy, which the copy list's paper never scored, and
-    no other floor stands in for it. Each listed trader is a skip that names the floor, not the fill, and so do a flat
+    no other floor stands in for it. So does one that OKTech's minSol, kept to three decimals, would make 0 (0.0004). Each listed trader is a skip that names the floor, not the fill, and so do a flat
     sniper's stop and a holder's keep."""
     rows = book_rows(THREE, floor)  # the run builds the rows on the same floor
     plan = plan_book(_inp(qualified=rows), _cfg(copylist_min_leader_sol=floor))

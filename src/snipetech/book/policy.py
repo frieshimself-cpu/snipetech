@@ -375,9 +375,11 @@ def _positive(value: object) -> bool:
 def copylist_unset(cfg: BookConfig) -> str | None:
     """Why copylist mode books nobody, in the owner's words, or None: the copy list's fill ([book] copylist_fill_sol)
     or its floor ([book] copylist_min_leader_sol, the smallest buy of a trader's it copies) is 0 or less or not a
-    finite number. Nothing stands in for either: a floor of 0 would copy every dust buy, which the copy list's paper
-    never scored, and [book] min_copy_sol is the strategist's."""
-    fill, floor = _positive(cfg.copylist_fill_sol), _positive(cfg.copylist_min_leader_sol)
+    finite number, or the floor is one OKTech's minSol, kept to three decimals (oktech.py), makes 0. Nothing stands in
+    for either: a floor of 0 would copy every dust buy, which the copy list's paper never scored, and [book]
+    min_copy_sol is the strategist's."""
+    fill = _positive(cfg.copylist_fill_sol)
+    floor = _positive(cfg.copylist_min_leader_sol) and round(float(cfg.copylist_min_leader_sol), 3) > 0
     if fill and floor:
         return None
     return NO_COPYLIST_FLOOR if fill else NO_COPYLIST_FILL if floor else "no copy list fill or floor is set"
