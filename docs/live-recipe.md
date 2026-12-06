@@ -6,6 +6,29 @@ number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
 ## The copy list's landing test at 0.2 SOL: PLANNED, NOT STARTED (written 6 Dec 2026, before anything runs)
 
+**The state on the new server (6 Dec 17:10 UTC), before the start.**
+- **The owner's yes, 6 Dec ~16:53 UTC:** "ok do everything ig, ill put sol in later tho". It answered the step as
+  asked: 0.2 SOL a copy from the sniper wallet 6VFrZ15Vi3cfZCL2MxiSrFBMdqphamoCmh8bc1UJF6at, each copy sold 10 s
+  after the buy, the test ending after about 10 buys, at most 2 SOL lost a day. The session switches the book on once
+  today's list passes the start check (below). The test then starts by itself when the guard lets it; its first buy's
+  time (UTC) is the start, written here with every fill.
+- **The owner's day stop, 6 Dec 17:06 UTC:** "make the max loss -5 then". The session ran `operate risk --day-stop 5`
+  (the top of the guard's range, 0.1 to 5 SOL). The guard now stops new live trades once the day is 5 SOL down; its
+  10 SOL floor is unchanged. The book's day stop follows the owner's /risk value, so it is 5 SOL too, not the
+  config's 2.0. The 2 SOL cap of SOL bought a day stays on: a day stop that is a number leaves it
+  (book/switch.py, `book_stops`). With the 10-buy end, that cap bounds this test, not the 5 SOL.
+- **The vendor's gap.** PumpFunData has no file for 4 Dec 15:00 - 5 Dec 03:00 UTC, curve and PumpSwap alike: 12
+  hours, both fetches answered 404 for each. So 4 Dec misses 9 hours and 5 Dec 3, past the build's one-hour bar.
+  They are built by hand with `copylist build --max-hole-secs 32400` and `10800` (code f933cbe), exactly their holes.
+  Both are partial days: the copies whose stretch touches the gap are left out, and the list names both days.
+  Without them the first whole window would have been 13 Dec.
+- **Companions are thin on a new server.** This server holds no pairs before 29 Nov. So the window's days know a
+  trader's other wallets from 0 to 6 earlier days; the paper used 28. The list can keep a wallet whose copies an
+  unknown companion flatters. The measure stage reads companions from the tape, which began 6 Dec 16:19, so a buy
+  behind the leader's own other wallets can read as behind outsiders. That makes the verdict stricter. Each judged
+  buy carries a `companions` field. A buy marked unknown, with buyers ahead, is read by hand against the copy
+  list's own pairs before the verdict stands.
+
 **Under which yes.** The standing yes of 12 Nov (CLAUDE.md, rule 1): a live test of at most 0.2 SOL a buy and 2 SOL
 lost a day, from the sniper wallet, written here before it starts (what it tests, the sniper, the stop rule) and after
 (every fill). This test is inside both numbers, so once a server runs this code it may start without a further yes.
@@ -97,9 +120,9 @@ book/copylist.py, `window_short`), and otherwise wants nobody and says once a da
   40) must fit in 40, and the tasks in 200. It must also show no book sniper on another arm (a name `snipetech copy
   book … arm:control` or `arm:paid`): a verdict sniper that outlives the switch keeps its own fill, which can be above
   0.2 SOL, until it is spent.
-- A partial day (in `window_days.partial`: built with at most an hour of holes, cli.py, `COPYLIST_MAX_HOLE_SECS`)
-  counts as found, because this test judges where the copies land, not the list's money. This entry names each
-  partial day before the start.
+- A partial day (in `window_days.partial`: built with at most an hour of holes, cli.py, `COPYLIST_MAX_HOLE_SECS`, or
+  by hand with more under `--max-hole-secs`) counts as found, because this test judges where the copies land, not
+  the list's money. This entry names each partial day before the start: on 6 Dec, 4 Dec (9 hours) and 5 Dec (3).
 - The 7 days come from the bought trade files (`copylist build --source pfd`), or from about a week of the server's
   own tape.
 - The wallet OKTech's snipers buy from must be the sniper wallet the paste names in `[operator] wallet`. With
@@ -117,8 +140,8 @@ book/copylist.py, `window_short`), and otherwise wants nobody and says once a da
 **Stop rules.**
 - The book halts for the rest of the UTC day once 2 SOL is bought (10 buys) or the day's loss reaches the day stop.
   On a new server that is the owner's wallet-wide guard's 1 SOL (no word from the owner yet, below), before the book's
-  own 2 SOL. A halt creates and starts nothing, and stops the snipers once the wallet holds nothing. No sniper is
-  stopped while the wallet holds a coin.
+  own 2 SOL. On the server of 6 Dec the owner set it to 5 SOL (17:06 UTC, above). A halt creates and starts
+  nothing, and stops the snipers once the wallet holds nothing. No sniper is stopped while the wallet holds a coin.
 - Both caps are read at each book run from the measured fills. Buys made between two runs, and buys by snipers kept
   while the wallet holds a coin (each sniper can make up to 3), come on top of the 10.
 - The owner's wallet-wide guard (`/risk`) halts the book too. With no word from the owner it trips at a 1 SOL day loss

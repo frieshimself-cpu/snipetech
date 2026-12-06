@@ -1025,7 +1025,10 @@ and `paper_<day>.json` (the paper of each list, and its own day's coverage numbe
 **The commands.**
 - `snipetech copylist build --day D --source tape` writes the day's copies and pair counts. It takes a lab slot, as a
   day of whole-market trades is held in memory. The companions are the pairs of the 28 days before D. A day with more
-  than an hour of curve holes is refused; up to an hour it is built as partial.
+  than an hour of curve holes is refused; up to an hour it is built as partial. A build by hand may raise that bar
+  with `--max-hole-secs N` (1 to 43200: the day still holds half its hours; since 6 Dec, when the vendor lacked
+  4 Dec 15:00 - 5 Dec 03:00). The day is built as partial the same way, and the output names the bar. `daily`, `list`,
+  `paper` and `check` refuse the flag, so the timer keeps the hour, and the agents' `start_job` cannot run `copylist`.
 - `copylist list --day D` chooses the list for D from the copies of the days before it.
 - `copylist paper --day D` judges the lists the earlier days chose on D's copies.
 - `copylist check --day D` reads D from the vendor's files and from the tape, with the same companions, and compares
@@ -1104,7 +1107,8 @@ and verdict mode never hands out the copy list's arm. No server runs it yet: not
   is not the day in the file's name (an older day's list copied or renamed into it). A file is never read in part.
 - Since 6 Dec only a list chosen from a whole window is traded: its `window_days.found` must hold at least min(its
   rule's window, `copylist_min_window_days`, 7 by default) days (book/copylist.py, `window_short`). A partial day
-  (built with at most an hour of holes) counts as found; a list that does not say its window counts as not whole. The
+  (built with at most an hour of holes, or by hand under `--max-hole-secs`) counts as found; a list that does not say
+  its window counts as not whole. The
   paper scored lists chosen from whole 7-day windows. The cost: one lost day leaves the copier with nobody to copy
   for up to 7 days, unless the owner sets a lower number or the day is rebuilt from the bought trade files.
 - With no list, one that cannot be read, or one not chosen from a whole window, the book wants nobody, so the snipers
