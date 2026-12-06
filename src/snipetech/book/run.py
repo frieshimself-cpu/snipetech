@@ -595,6 +595,21 @@ def _no_list_words(folder: Path, today: date) -> tuple[str, str] | None:
     return NO_LIST, f"{NO_LIST}: no trader is wanted"
 
 
+def _whole_list(folder: Path, day: date, cfg: Config) -> tuple[date, dict, list[dict], dict] | None:
+    """The list of `day` as (its day, the file, its rows, its links) when it reads well, holds that day's list and was
+    chosen from a whole window (copylist.window_short); else None: a missing, broken or short list stands in for none."""
+    try:
+        listing = copylist_store.read_json(folder, "list", day)
+        if not isinstance(listing, dict) or not isinstance(listing.get("listed"), list):
+            return None
+        if window_short(listing, cfg.book.copylist_min_window_days) is not None:
+            return None
+        rows = book_rows(listing, cfg.book.copylist_min_leader_sol, named_day=day)
+        return day, listing, rows, trader_links(listing)
+    except Exception:  # noqa: BLE001 - a file that cannot be read is not read in part
+        return None
+
+
 @dataclass
 class ListRead:
     """What a copylist run read from the copy list (`_copylist_inputs`): its rows and ties, its day (None: no list is
@@ -617,7 +632,9 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
     out: it and every wallet one trader with it by those links leave the rows before a trader's wallet is chosen
     (copylist.dropped_traders), and their snipers stop as any the list no longer wants, never one that holds a coin.
     No list, or one that cannot be read: no wallet is wanted, so the plan stops the snipers that hold nothing, and a
-    note says why once a day."""
+    note says why once a day. Today's list chosen from part of its window (copylist.window_short; the daily writes it
+    at 00:47 UTC, before yesterday's day is built) is not traded: yesterday's stands in when it is whole (_whole_list),
+    with a note once a day that is never sent to the owner; without one, no wallet is wanted, as for no list."""
     folder = copylist_store.root(cfg)
     today = datetime.fromtimestamp(now, UTC).date()
     try:
@@ -639,9 +656,16 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
         return ListRead()
     short = window_short(listing, cfg.book.copylist_min_window_days)
     if short is not None:  # chosen from part of its window: the paper never scored such a list
-        sig = f"[book] the copy list of {day.isoformat()} is not traded"
-        _note_daily(notes, notifier, sig, f"{sig}: {short}; no trader is wanted", now, page)
-        return ListRead()
+        stand_in = _whole_list(folder, today - timedelta(days=1), cfg) if day == today else None
+        if stand_in is None:
+            sig = f"[book] the copy list of {day.isoformat()} is not traded"
+            _note_daily(notes, notifier, sig, f"{sig}: {short}; no trader is wanted", now, page)
+            return ListRead()
+        # The daily writes today's list at 00:47 UTC from the days built so far; yesterday's day is built about two
+        # hours later. Until then yesterday's whole list is traded, as it was before today's file was written.
+        day, listing, rows, actors = stand_in
+        sig = f"[book] yesterday's copy list ({day.isoformat()}) stands in for today's"
+        _note_daily(notes, notifier, sig, f"{sig}: today's is not traded yet ({short})", now, False)
     if day == today:  # exactly yesterday's file, never an older one; one that cannot be read leaves today's links
         with contextlib.suppress(Exception):
             older = copylist_store.read_json(folder, "list", today - timedelta(days=1))

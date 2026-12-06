@@ -1111,7 +1111,13 @@ and verdict mode never hands out the copy list's arm. No server runs it yet: not
   its window counts as not whole. The
   paper scored lists chosen from whole 7-day windows. The cost: one lost day leaves the copier with nobody to copy
   for up to 7 days, unless the owner sets a lower number or the day is rebuilt from the bought trade files.
-- With no list, one that cannot be read, or one not chosen from a whole window, the book wants nobody, so the snipers
+- Overnight (since 6 Dec): the daily writes today's list at 00:47 UTC from the days built so far, and yesterday's day
+  is built about two hours later, so for those hours today's list is short. While it is, yesterday's list stands in
+  when it reads well and is whole, as it did before today's file was written (book/run.py, `_whole_list`); a note
+  says so once a day, only into the notes: "yesterday's copy list (<day>) stands in for today's: today's is not
+  traded yet (it was chosen from 6 of 7 days)". It never reaches back two days.
+- With no list, one that cannot be read, or one not chosen from a whole window (with no stand-in), the book wants
+  nobody, so the snipers
   that hold nothing are stopped. One note goes out a day (to the owner while the book is live, else only into the
   notes): "no copy list for today or yesterday", "the copy list of <day> cannot be read" with the reason, or "the copy
   list of <day> is not traded: it was chosen from 5 of 7 days".

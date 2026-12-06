@@ -1080,6 +1080,69 @@ def test_the_owners_shorter_window_trades_a_list_of_fewer_days(tmp_path):
         st.close()
 
 
+# -- overnight: today's list is written at 00:47 UTC before yesterday's day is built (about two hours later) ------------
+
+STANDS_IN = "[book] yesterday's copy list (2026-11-05) stands in for today's: "
+SIX_DAYS = [(TODAY - timedelta(days=i)).isoformat() for i in range(7, 1, -1)]  # yesterday not built yet
+
+
+def test_yesterdays_whole_list_stands_in_while_todays_is_short(tmp_path):
+    """Today's list was chosen from 6 of 7 days (yesterday's day is not built yet): yesterday's list, chosen from a
+    whole window, is traded with its own rows, as before today's was written; a note says so once a day and is never
+    sent to the owner (the copier keeps trading). Once today's list is rewritten whole, it is traded."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, YESTERDAY, *TWO)
+    _list(cfg, TODAY, (A3, 20, 0.12, "T3"), found=SIX_DAYS)
+    svc, sent = FakeSvc(st), []
+    try:
+        _run(svc, cfg, sent)
+        assert _specs(svc) == [(f"{A1}{SPEC_END}",), (f"{A2}{SPEC_END}",)]
+        assert st.coverage("book:last_run")["list_day"] == "2026-11-05"
+        notes = _notes(tmp_path)
+        said = [line for line in notes.splitlines() if STANDS_IN in line]
+        assert len(said) == 1 and "today's is not traded yet (it was chosen from 6 of 7 days)" in said[0]
+        assert not any(STANDS_IN in s for s in sent) and NOT_TRADED not in notes
+        _run(FakeSvc(st), cfg, [], now=NOW + 300)
+        assert _notes(tmp_path).count(STANDS_IN) == 1  # once a day
+        _list(cfg, TODAY, (A3, 20, 0.12, "T3"))  # yesterday's day built: today's list rewritten from all seven
+        svc = FakeSvc(st)
+        _run(svc, cfg, [], now=NOW + 600)
+        assert _specs(svc) == [(f"{A3}{SPEC_END}",)]
+        assert st.coverage("book:last_run")["list_day"] == "2026-11-06"
+    finally:
+        st.close()
+
+
+@pytest.mark.parametrize(
+    "yesterday",
+    [
+        pytest.param({"found": [(YESTERDAY - timedelta(days=i)).isoformat() for i in range(5, 0, -1)]}, id="short"),
+        pytest.param({"extra": {"day": "2026-11-04"}}, id="another-days-list"),
+        pytest.param(None, id="cannot-be-read"),
+    ],
+)
+def test_a_short_list_of_today_has_no_stand_in_but_a_whole_list_of_yesterday(tmp_path, yesterday):
+    """Today's list is short and yesterday's is short too, holds another day's list, or cannot be read: no trader is
+    wanted, as before (the running sniper that holds nothing is stopped), and the owner is told why today's list is
+    not traded."""
+    st, cfg = _copylist(tmp_path)
+    if yesterday is None:
+        _raw(cfg, YESTERDAY, "{")
+    else:
+        _list(cfg, YESTERDAY, *TWO, **yesterday)
+    _list(cfg, TODAY, *TWO, found=SIX_DAYS)
+    svc, sent = FakeSvc(st, snipers=[_sniper(A1, "s1")]), []
+    try:
+        _run(svc, cfg, sent)
+        assert not _creates(svc) and ("stop", "s1") in svc.calls
+        said = [line for line in "\n".join(sent).splitlines() if NOT_TRADED in line]
+        assert len(said) == 1 and "chosen from 6 of 7 days" in said[0] and "no trader is wanted" in said[0]
+        assert "stands in for today's" not in _notes(tmp_path)
+        assert st.coverage("book:last_run")["list_day"] is None
+    finally:
+        st.close()
+
+
 # -- OKTech's wallet is ours: checked by its name before anything is made, started, retired or stopped ----------------
 
 NOT_CHECKED = "[book] OKTech's buying wallet cannot be checked: "

@@ -111,7 +111,8 @@ README's `enabled = true` turns the book on for good; it is not the route for th
 days it has (cli.py, `_copylist_list_day`; copylist/rule.py, `choose`). On a new server the first lists name nobody, or
 are chosen from fewer than 7 days. Since 6 Dec the book refuses such a list too: it trades one only when its
 `window_days.found` holds 7 days (`[book] copylist_min_window_days`, or the rule's window when shorter;
-book/copylist.py, `window_short`), and otherwise wants nobody and says once a day which list and why. The check stays.
+book/copylist.py, `window_short`), and otherwise wants nobody and says once a day which list and why (while today's
+list waits for yesterday's day overnight, yesterday's whole list stands in: architecture.md). The check stays.
 - Whoever starts the test first reads today's list: `snipetech remote read copylist/list_<day>.json` (the ops
   endpoint serves the files of the data directory, where the list is, except the database and the config files:
   ops.py, `op_read`, `_hidden`). They start only when its `window_days` shows 7 days in `found` and none in `missing`.
