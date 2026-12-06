@@ -741,6 +741,13 @@ def test_a_tape_missing_more_than_an_hour_is_refused(env, capsys):
     _cover(env["ro"], spans=[[DAY0 - 3600, NEED - 3600], [NEED + 60, AMM_END]])
     out = _build_tape(env, capsys)
     assert out["uncovered_secs"] == 0 and out["holes"] == [[NEED - 3600, NEED]]
+    # by hand, --max-hole-secs raises the bar for the tape as for the files: the 61 minutes build as partial
+    _cover(env["ro"], spans=[[DAY0 - 3600, h1[0]], [h1[1], h2[0]], [h2[1], AMM_END]])
+    refused = _build_tape(env, capsys, "--max-hole-secs", "3659", ok=2)
+    assert "3660" in refused.err and "more than the 3659 s" in refused.err
+    assert store.read_copies(env["root"], DAY).schema.metadata[b"uncovered_secs"] == b"0"  # the build before, kept
+    out = _build_tape(env, capsys, "--max-hole-secs", "3660")
+    assert out["uncovered_secs"] == 3660 and out["holes"] == [h1, h2] and out["max_hole_secs"] == 3660
 
 
 def test_a_pumpswap_skip_leaves_a_graduated_copy_out(env, capsys):

@@ -1610,6 +1610,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--rule", default="7d10", help="list, daily: 7d10, 14d10, 7d05 or window:nmin:mmin (default 7d10)")
     sp.add_argument("--catchup-days", type=int, default=COPYLIST_CATCHUP_DAYS, help="daily: how many days back from "
                     f"yesterday it builds what is missing (default {COPYLIST_CATCHUP_DAYS})")  # fmt: skip
+    sp.add_argument("--max-hole-secs", type=int, help="build only, by hand: the most seconds of the day the source "
+                    f"may miss, 1 to {COPYLIST_MAX_HOLE_CAP_SECS} (default {COPYLIST_MAX_HOLE_SECS}, the bar daily "
+                    "keeps); the day is built as partial, its copies touching a hole left out")  # fmt: skip
     sp = cmd(
         "history",
         "bought history (pumpfundata.com hourly files, one credit each): range | fetch | check against our own tape | "
@@ -3343,6 +3346,7 @@ def _copylist(args, cfg: Config) -> int:
     from .copylist import store as cs
 
     try:
+        _copylist_hole_flag(args)
         if args.action == "landing":
             return _copylist_landing(args, cfg)
         folder = cs.root(cfg)
@@ -3432,6 +3436,26 @@ def _copylist_hour(ts: float) -> str:
 
 
 COPYLIST_MAX_HOLE_SECS = 3600  # a day whose curve holes take more of it is refused; up to this, built as partial
+# `build --max-hole-secs` raises the bar for a day built by hand, up to half the day (6 Dec 2026: the vendor lacked
+# 4 Dec 15:00 - 5 Dec 03:00, 9 and 3 hours of two days the first 7-day window needed); daily never raises it
+COPYLIST_MAX_HOLE_CAP_SECS = 43200
+
+
+def _copylist_hole_flag(args) -> None:
+    """--max-hole-secs: for build only, 1 to COPYLIST_MAX_HOLE_CAP_SECS; ValueError in words otherwise."""
+    n = getattr(args, "max_hole_secs", None)
+    if n is None:
+        return
+    if args.action != "build":
+        raise ValueError(f"--max-hole-secs is for build only (by hand; daily keeps {COPYLIST_MAX_HOLE_SECS} s)")
+    if not 1 <= n <= COPYLIST_MAX_HOLE_CAP_SECS:
+        raise ValueError(f"--max-hole-secs is 1 to {COPYLIST_MAX_HOLE_CAP_SECS} seconds, not {n}")
+
+
+def _copylist_hole_limit(args) -> int:
+    """The most seconds of the day a build's source may miss: --max-hole-secs when given, else the timer's bar."""
+    n = getattr(args, "max_hole_secs", None)
+    return COPYLIST_MAX_HOLE_SECS if n is None else int(n)
 
 
 def _copylist_t0(day) -> int:
@@ -3441,15 +3465,16 @@ def _copylist_t0(day) -> int:
     return int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
 
 
-def _copylist_gaps(where: str, day, t0: int, holes: list, why: str = "") -> float:
-    """The seconds of the day [t0, t0 + 24 h] the source's curve holes take. More than COPYLIST_MAX_HOLE_SECS refuses
-    the day (ValueError, before a lab slot is taken), naming the total and the holes in UTC."""
+def _copylist_gaps(where: str, day, t0: int, holes: list, why: str = "", limit: int = COPYLIST_MAX_HOLE_SECS) -> float:
+    """The seconds of the day [t0, t0 + 24 h] the source's curve holes take. More than `limit` (the timer's bar,
+    COPYLIST_MAX_HOLE_SECS, unless a build by hand raised it) refuses the day (ValueError, before a lab slot is
+    taken), naming the total and the holes in UTC."""
     from .copylist import coverage as cv
 
     secs = cv.secs_inside(holes, t0, t0 + 86400)
-    if secs > COPYLIST_MAX_HOLE_SECS:
+    if secs > limit:
         raise ValueError(
-            f"{where} misses {secs:.0f} s of {day}{why}, more than the {COPYLIST_MAX_HOLE_SECS} s a built day may "
+            f"{where} misses {secs:.0f} s of {day}{why}, more than the {limit} s a built day may "
             f"miss: {cv.in_words(cv.clip(holes, t0, t0 + 86400))} (UTC)"
         )
     return secs
@@ -3482,7 +3507,8 @@ def _copylist_pfd(args, cfg: Config, day) -> dict:
         raise ValueError(f"no curve file in {pfd / 'pump_fun'} for {day} (pump_fun_{day}_HH)")
     t0 = _copylist_t0(day)
     holes = [[t0 + 3600 * h, t0 + 3600 * (h + 1)] for h, (_, p) in enumerate(paths["pump_fun"][:24]) if not p.exists()]
-    uncovered = _copylist_gaps(f"{pfd / 'pump_fun'} (its missing hour files)", day, t0, holes)
+    uncovered = _copylist_gaps(f"{pfd / 'pump_fun'} (its missing hour files)", day, t0, holes,
+                               limit=_copylist_hole_limit(args))  # fmt: skip
     amm_hours = {t0 + 3600 * h for h, (_, p) in enumerate(paths["pump_amm"]) if p.exists()}
     curve, amm = [p for _, p in have["pump_fun"]], [p for _, p in have["pump_amm"]]
     lines = [f"  hours read: curve {len(hours['curve']['read'])} of 25, PumpSwap {len(hours['amm']['read'])} of 26"]
@@ -3539,7 +3565,7 @@ def _copylist_tape(args, cfg: Config, day) -> dict:
     record = tape_coverage(path, "tape")
     holes = cv.tape_holes(record, t0, t0 + 25 * 3600)
     why = "" if record else " (it has no `tape` coverage record)"
-    uncovered = _copylist_gaps(f"the recorder's coverage of {path}", day, t0, holes, why)
+    uncovered = _copylist_gaps(f"the recorder's coverage of {path}", day, t0, holes, why, _copylist_hole_limit(args))
     amm_cov = tape_coverage(path, AMM_RECENT_KEY)
     last = datetime.fromtimestamp(end, UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
@@ -3687,8 +3713,14 @@ def _copylist_build_day(args, cfg: Config, day, folder, source: str) -> tuple[di
         "companion_pairs": len(comp),
         "pairs_counted": len(counts.n),
         "path": str(folder / f"copies_{day}.parquet"),
+        "max_hole_secs": _copylist_hole_limit(args),
     }
     lines = [f"copylist build {day}: {copies.num_rows} copy rows from {curve_rows} curve rows -> {out['path']}", *read]
+    if out["max_hole_secs"] != COPYLIST_MAX_HOLE_SECS:
+        lines.append(
+            f"  built by hand under --max-hole-secs {out['max_hole_secs']} (the timer's bar is "
+            f"{COPYLIST_MAX_HOLE_SECS} s)"
+        )
     lines.append(f"  copy rows left out at the data end: {out['left_out_data_end']}")
     lines += _copylist_gap_lines(copies)
     used = f" ({', '.join(out['companion_days'])})" if prior else ""

@@ -62,7 +62,7 @@ def test_build_list_paper_on_fixture(env, capsys):
     assert out["hours"]["amm"] == {"read": AMM_HOURS, "missing": []}
     # every hour's file there: a whole day, nothing left out for a gap
     assert (out["left_out_gap"], out["left_out_amm_gap"], out["uncovered_secs"], out["amm_uncovered_secs"]) == (0,) * 4
-    assert out["holes"] == []
+    assert out["holes"] == [] and out["max_hole_secs"] == cli.COPYLIST_MAX_HOLE_SECS  # the timer's bar
     # the built copies are day_copies run directly on the same files with no companions
     t = prep_curve(from_pumpfundata([Path(env["pfd"]) / "pump_fun" / f"pump_fun_{DAY}_00.parquet"]))
     amm = amm_from_pumpfundata([Path(env["pfd"]) / "pump_amm" / f"pump_amm_{DAY}_00.parquet"], completes(t))
@@ -195,6 +195,43 @@ def test_a_missing_hour_of_the_day_leaves_its_copies_out(env, capsys):
     assert "7200" in cap.err and "2026-11-20 05:00:00 to 2026-11-20 06:00:00" in cap.err
     assert "2026-11-20 10:00:00 to 2026-11-20 11:00:00" in cap.err and len(cap.err.strip().splitlines()) == 1
     assert not env["root"].exists()
+
+
+def test_max_hole_secs_lets_a_build_by_hand_take_longer_holes(env, capsys):
+    """`build --max-hole-secs N` raises the most a day built by hand may miss (the vendor lacked hours that the first
+    7-day window needed, 6 Dec 2026): two curve hours missing are refused by default and built as partial with 7200,
+    the copies touching them left out and both holes named; the output says the bar it was built under. Three hours
+    are past 7200 and refused. The flag is for build only (daily, the timer's run, keeps the hour; list, paper and
+    check refuse it too), and N is 1 to 43200 (a day built by hand still holds at least half of its hours)."""
+    build(env, capsys)
+    d = date.fromisoformat(DAY)
+    whole = store.read_copies(env["root"], d)
+    shutil.rmtree(env["root"])
+    pfd = Path(env["pfd"])
+    for h in (5, 10):
+        (pfd / "pump_fun" / f"pump_fun_{DAY}_{h:02d}.parquet").unlink()
+    cap = run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], ok=2)
+    refused(cap, "7200", f"more than the {cli.COPYLIST_MAX_HOLE_SECS} s")
+    assert not env["root"].exists()
+    argv = ("build", "--day", DAY, "--pfd-dir", env["pfd"], "--max-hole-secs", "7200")
+    out = json.loads(run(env, capsys, *argv, "--json").out)
+    holes = [[DAY0 + 5 * 3600, DAY0 + 6 * 3600], [DAY0 + 10 * 3600, DAY0 + 11 * 3600]]
+    assert out["uncovered_secs"] == 7200 and out["holes"] == holes and out["max_hole_secs"] == 7200
+    st = stretches(prep_curve(from_pumpfundata([pfd / "pump_fun" / f"pump_fun_{DAY}_00.parquet"])), whole)
+    gone = {k for k, (s, e) in st.items() if any(a <= e and b >= s for a, b in holes)}
+    assert out["left_out_gap"] == len(gone) > 16  # more than the 05:00-06:00 hole alone takes out
+    got = store.read_copies(env["root"], d)
+    assert got.to_pylist() == [r for r in whole.to_pylist() if copy_key(r) not in gone]
+    assert got.schema.metadata[b"uncovered_secs"] == b"7200"
+    text = run(env, capsys, *argv).out
+    assert "--max-hole-secs 7200" in text and f"the timer's bar is {cli.COPYLIST_MAX_HOLE_SECS} s" in text
+    (pfd / "pump_fun" / f"pump_fun_{DAY}_12.parquet").unlink()
+    refused(run(env, capsys, *argv, ok=2), "10800", "more than the 7200 s")
+    for more in (("list", "--day", DAY), ("paper", "--day", DAY), ("check", "--day", DAY), ("daily",)):
+        refused(run(env, capsys, *more, "--max-hole-secs", "7200", ok=2), "--max-hole-secs", "build")
+    for bad in ("0", "43201", "-5"):
+        refused(run(env, capsys, "build", "--day", DAY, "--pfd-dir", env["pfd"], "--max-hole-secs", bad, ok=2),
+                "--max-hole-secs", bad)  # fmt: skip
 
 
 def refused(cap, *words):
