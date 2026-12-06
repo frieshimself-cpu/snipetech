@@ -632,7 +632,7 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
     day, listing = found
     floor = cfg.book.copylist_min_leader_sol
     try:  # a broken file is never used in part
-        rows, actors = book_rows(listing, floor), trader_links(listing)
+        rows, actors = book_rows(listing, floor, named_day=day), trader_links(listing)
     except Exception as exc:  # noqa: BLE001
         sig = f"[book] the copy list of {day.isoformat()} cannot be read"
         _note_daily(notes, notifier, sig, f"{sig}: {_why(exc)}; no trader is wanted", now, page)
@@ -650,7 +650,7 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
     listed = [str(e["wallet"]) for e in listing["listed"]]
     left_out = dropped_traders(dropped, listed, actors)
     if left_out:  # chosen again without them: no other wallet of a dropped wallet's trader stands in for it
-        rows = book_rows(listing, floor, left_out)
+        rows = book_rows(listing, floor, left_out, named_day=day)
     return ListRead(rows, actors, day.isoformat(), frozenset(listed), left_out)
 
 

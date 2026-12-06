@@ -64,6 +64,23 @@ def test_book_rows_refuses_a_broken_entry():
         book_rows({"listed": []}, 0.95)  # no day
 
 
+@pytest.mark.parametrize("copies", ["30", None, True, math.nan, [30]])
+def test_book_rows_refuses_copies_that_are_not_a_number(copies):
+    """A `copies` that is not a number (or none) is a broken entry, refused by the documented error (ValueError), not
+    a TypeError the run would read as something else."""
+    entry = {"wallet": "a", "mean": 0.1, "trader": "T"} | ({} if copies is None else {"copies": copies})
+    with pytest.raises(ValueError, match="copies"):
+        book_rows(_listing(listed=[entry]), 0.95)
+
+
+def test_book_rows_refuses_a_file_that_holds_another_days_list():
+    """The list of 4 Dec in the file of 5 Dec (copied by hand, or a file renamed) is broken: the run would trade an
+    older day's list as today's."""
+    assert book_rows(_listing("2026-12-05"), 0.95, named_day=date(2026, 12, 5))
+    with pytest.raises(ValueError, match="2026-12-04"):
+        book_rows(_listing("2026-12-04"), 0.95, named_day=date(2026, 12, 5))
+
+
 def _write(folder, day, text):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"list_{day}.json").write_text(text)

@@ -1103,3 +1103,19 @@ def test_a_run_finds_oktechs_wallet_by_the_name_its_creates_give(tmp_path, named
         assert [c[2] for c in _creates(svc)] == [named or "SNIPER"] * 2
     finally:
         st.close()
+
+
+def test_a_list_file_holding_another_days_list_is_not_traded(tmp_path):
+    """Today's file holds yesterday's list (its `day` says so): broken, so no trader is wanted and the owner is told
+    once a day that the file cannot be read."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *TWO, extra={"day": YESTERDAY.isoformat()})
+    svc, sent = FakeSvc(st, snipers=[_sniper(A1, "s1")]), []
+    try:
+        _run(svc, cfg, sent)
+        assert not _creates(svc) and ("stop", "s1") in svc.calls
+        broken = "[book] the copy list of 2026-11-06 cannot be read"
+        said = [line for line in "\n".join(sent).splitlines() if broken in line]
+        assert len(said) == 1 and "2026-11-05" in said[0]
+    finally:
+        st.close()

@@ -62,11 +62,15 @@ def _listing_day(listing: dict) -> date:
         raise ValueError(f"the listing has no valid day: {listing.get('day')!r}") from e
 
 
-def book_rows(listing: dict, min_leader_sol: float, leave_out: Collection[str] = ()) -> list[dict]:
+def book_rows(listing: dict, min_leader_sol: float, leave_out: Collection[str] = (),
+              named_day: date | None = None) -> list[dict]:  # fmt: skip
     """The book's rows from a listing: the best wallet of each trader (most copies, then the smallest address), best
     score first, chosen among the wallets not in `leave_out` (dropped_traders). Raises ValueError on an entry that
-    cannot be read, a left-out one included: a broken file is never used in part."""
+    cannot be read, a left-out one included, and on a listing whose day is not `named_day` (the day in its file's
+    name: an older day's list copied or renamed into it): a broken file is never used in part."""
     day = _listing_day(listing)
+    if named_day is not None and day != named_day:
+        raise ValueError(f"the file of {named_day.isoformat()} holds the list of {day.isoformat()}")
     plan = {"min_leader_sol": min_leader_sol, "lab_version": day.year * 10000 + day.month * 100 + day.day,
             "list_day": day.isoformat()}  # fmt: skip
     best: dict[str, tuple[int, str, dict]] = {}
@@ -77,7 +81,10 @@ def book_rows(listing: dict, min_leader_sol: float, leave_out: Collection[str] =
         mean = entry.get("mean")
         if isinstance(mean, bool) or not isinstance(mean, (int, float)) or not math.isfinite(mean):
             raise ValueError(f"the mean of {wallet} is not a finite number: {mean!r}")
-        copies = int(entry.get("copies") or 0)
+        copies = entry.get("copies")
+        if isinstance(copies, bool) or not isinstance(copies, (int, float)) or not math.isfinite(copies):
+            raise ValueError(f"the copies of {wallet} are not a number: {copies!r}")
+        copies = int(copies)
         trader = str(entry.get("trader") or wallet)
         row = {"wallet": wallet, "score": float(mean), "trader": trader, "copies": copies, "copy_plan": dict(plan)}
         if wallet in leave_out:
