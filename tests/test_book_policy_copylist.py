@@ -85,6 +85,19 @@ def test_copylist_caps_traders_not_wallets():
     assert [a.wallet for a in _creates(plan)] == [W1, W2]  # the two highest scores
 
 
+def test_a_live_mean_is_ranked_on_the_lists_scale():
+    """The list's mean is SOL per 1 SOL copy (its paper at 1 SOL); a wallet's live mean is SOL per buy at the copy
+    list's fill. The live row holds no sizes, so its mean is divided by the fill before the two are ranked together:
+    W2's ten live copies made 0.08 SOL each at 0.2 SOL, 0.40 per 1 SOL, above W1's listed 0.30 (and 0.08 itself is
+    below it). Verdict mode ranks the live mean as it is."""
+    live = {W2: {"wallet": W2, "n": 10, "mean_sol": 0.08, "lower_sol": 0.01, "status": "live"}}
+    plan = plan_book(_inp(live=live), _cfg(copylist_max_traders=1))
+    assert [a.wallet for a in _creates(plan)] == [W2]
+    assert plan.ranked[0]["score"] == pytest.approx(0.40) and plan.ranked[0]["basis"] == "live"
+    verdicts = plan_book(_inp(live=live), BookConfig(min_score=0.0))
+    assert {r["wallet"]: r["score"] for r in verdicts.ranked}[W2] == pytest.approx(0.08)
+
+
 def test_copylist_ignores_the_verdict_bar():
     """The list's own rule chose its wallets, so [book] min_score, the verdicts' bar, does not apply to them: not to a
     score of 0.12 under a bar of 0.5, nor to one the list scores below zero."""

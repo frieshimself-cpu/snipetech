@@ -432,9 +432,12 @@ def live_pause_reason(lv: dict | None, cfg: BookConfig) -> str | None:
     return f"live paused: n {int(lv['n'])}, mean {mean:.3f}, upper {upper:.3f}"
 
 
-def rank_wallets(qualified: list[dict], live: dict[str, dict], cfg: BookConfig) -> list[dict]:
+def rank_wallets(qualified: list[dict], live: dict[str, dict], cfg: BookConfig,
+                 live_per: float | None = None) -> list[dict]:  # fmt: skip
     """Qualified wallets by live mean (after live_n fills) else paper score; paused on live results or below min_score
-    dropped; top max_wallets."""
+    dropped; top max_wallets. `live_per`: the SOL of each live buy, when the paper score is SOL per 1 SOL copy (the
+    copy list's mean): the live mean is divided by it, so both are on one scale. The live row holds no sizes (store
+    wallet_live: n, mean, lower bound), so the mean is divided by the fill, not each trip by its own buy."""
     rows = []
     for q in qualified:
         w = q.get("wallet")
@@ -444,7 +447,7 @@ def rank_wallets(qualified: list[dict], live: dict[str, dict], cfg: BookConfig) 
         if live_pause_reason(lv, cfg):
             continue
         if (lv.get("n") or 0) >= cfg.live_n and lv.get("mean_sol") is not None:
-            score, basis = float(lv["mean_sol"]), "live"
+            score, basis = float(lv["mean_sol"]) / (live_per or 1.0), "live"
         else:
             score, basis = float(q.get("score") or 0.0), "paper"
         if score < cfg.min_score:
@@ -600,7 +603,10 @@ def plan_book(inp: BookInputs, cfg: BookConfig) -> BookPlan:
             dropped[w[:6]] = why
     # copylist mode: the list's own rule chose its wallets, so no verdict bar; the cap counts traders (a wallet each)
     rank_cfg = replace(cfg, max_wallets=cfg.copylist_max_traders, min_score=-math.inf) if copylist else cfg
-    plan.ranked = rank_wallets([q for q in inp.qualified if q.get("wallet") not in kept_paused], inp.live, rank_cfg)
+    # and its means are SOL per 1 SOL copy: a live mean, made at the copy list's fill, is put on that scale
+    per = float(cfg.copylist_fill_sol) if copylist and _positive(cfg.copylist_fill_sol) else None
+    plan.ranked = rank_wallets([q for q in inp.qualified if q.get("wallet") not in kept_paused], inp.live, rank_cfg,
+                               live_per=per)  # fmt: skip
     bookable = []
     for r in plan.ranked:
         if r["wallet"] in refused:
