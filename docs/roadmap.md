@@ -21,12 +21,17 @@ first on the server's recording and only then run live in capped batches.
     copy already holds; the paper does not count them. One sniper that follows many wallets would close it (OKTech
     playbook questions 7 and 20, unanswered).
   - The 35 % stop is not in the paper, which holds only the price at the 10 s sale.
-- **What the owner does next.**
-  1. Rent a server and send its ops URL.
-  2. Then the install, and the 0.2 SOL landing test under the standing yes (docs/live-recipe.md, "The copy list's
-     landing test at 0.2 SOL"). It needs a copy list for today or yesterday. The first list needs the 7 days before
-     it: from the bought trade files, or from about a week of the server's own tape.
-  3. If 7 or more of its 10 buys land first or one behind: copies at 1 SOL for a day, with the 2 SOL daily stop. That
+- **What the owner does next** (the details: docs/live-recipe.md, "The copy list's landing test at 0.2 SOL").
+  1. Rent a server, run the one-line install, and send its ops URL.
+  2. Paste one root command on the server, written by the session. The install cannot do this step. It sets four
+     values in place in the config file's `[book]` table (source, fill, daily cap, day stop) and the sniper wallet.
+     It also switches on the book's and the measure stage's timers. The book buys nothing until the test switches it
+     on.
+  3. A session or the server's agents then run the 0.2 SOL landing test under the standing yes. Whoever starts it
+     first checks today's list: it must be chosen from 7 days of copies, none missing (`window_days`). The code does
+     not wait for them. The 7 days come from the bought trade files, or from about a week of the server's own tape.
+     Whoever starts it also switches the book off at its 10th buy.
+  4. If 7 or more of its 10 buys land first or one behind: copies at 1 SOL for a day, with the 2 SOL daily stop. That
      is a run for profit at a bigger size, so it needs the owner's yes.
 
 ## 5 Dec, 18:20: the repo's daily copy list reproduces the research; about +23 SOL a day over the 18 whole days

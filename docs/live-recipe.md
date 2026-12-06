@@ -23,25 +23,66 @@ place and cannot show profit.
 **What runs.** The book, in copylist mode, on the sniper wallet (`[operator] wallet`, and `[oktech] wallet` for the
 snipers): one OKTech copy sniper per listed trader, at most 80, each copying its trader's buys of 0.95 SOL or more,
 0.2 SOL a buy at a 0.01 SOL bid (priority 0.001 + tip 0.009), sold 10 s after the buy with a 35 % stop behind the
-timer (docs/architecture.md, "The copy list's live copier ([book] source copylist)"). The server's config file
-(`/etc/snipetech/snipetech.toml`) must hold:
+timer (docs/architecture.md, "The copy list's live copier ([book] source copylist)"). The rest stays at the code's
+defaults: `copylist_min_leader_sol = 0.95`, `copylist_max_traders = 80`, the `copylist` arm at 0.001 + 0.009. The
+verdict reads the measure stage's fills.
 
-```toml
-[book]
-source = "copylist"
-copylist_fill_sol = 0.2
-daily_risk_sol = 2.0  # SOL bought in a UTC day: the book halts after 10 buys
-day_stop_sol = 2.0    # SOL lost in a UTC day (the file's dump of the defaults says 1.0)
+**The root step after the install (the owner's, once).** The one-line install cannot set this test up.
+- It writes every default into `/etc/snipetech/snipetech.toml` with `snipetech init` (deploy/setup.sh):
+  `source = "verdicts"`, `day_stop_sol = 1.0` and an empty `[operator] wallet`, without which neither the book nor
+  the measure stage runs (book/run.py, measure/run.py). The file is root's (mode 640); no `snipetech remote` command
+  writes it.
+- It switches on neither the book's timer nor the measure stage's (deploy/bootstrap.sh, deploy/setup.sh).
+- So the session writes the owner one root paste, run on the server after the install. It changes these values in
+  place, in the tables the file already has. It never adds a second `[book]` table, which is not valid TOML:
+  - `[book] source = "copylist"`;
+  - `[book] copylist_fill_sol = 0.2` (the default already);
+  - `[book] daily_risk_sol = 2.0` (the default already): SOL bought in a UTC day, so the book halts after 10 buys;
+  - `[book] day_stop_sol = 2.0` (the file's dump says 1.0): SOL lost in a UTC day;
+  - `[operator] wallet`: the sniper wallet's public key, which the session puts in.
+- It also switches on `snipetech-measure.timer` and `snipetech-book.timer` (every 5 minutes), and reads the values
+  back as the services do, through the package's own config loader, as the service user.
+
+The paste, its edit tried on a scratch copy of a fresh `snipetech init` file (6 Dec; a second run changes nothing):
+
+```bash
+sudo sed -i -E \
+  -e '/^\[book\]$/,/^\[/ s/^source = .*/source = "copylist"/' \
+  -e '/^\[book\]$/,/^\[/ s/^copylist_fill_sol = .*/copylist_fill_sol = 0.2/' \
+  -e '/^\[book\]$/,/^\[/ s/^daily_risk_sol = .*/daily_risk_sol = 2.0/' \
+  -e '/^\[book\]$/,/^\[/ s/^day_stop_sol = .*/day_stop_sol = 2.0/' \
+  -e '/^\[operator\]$/,/^\[/ s/^wallet = .*/wallet = "<sniper wallet>"/' \
+  /etc/snipetech/snipetech.toml
+sudo systemctl enable --now snipetech-measure.timer snipetech-book.timer
+sudo -u snipetech /opt/snipetech/.venv/bin/python -c 'from snipetech.config import Config
+c = Config.load("/etc/snipetech/snipetech.toml"); b = c.book
+print(b.source, b.copylist_fill_sol, b.daily_risk_sol, b.day_stop_sol, b.enabled, c.operator.wallet)'
 ```
 
-- The rest stays at the code's defaults: `copylist_min_leader_sol = 0.95`, `copylist_max_traders = 80`, the
-  `copylist` arm at 0.001 + 0.009. Of the four lines above, only `source` and `day_stop_sol` differ from the defaults.
-- The file is root's on the server and is set at the install: no `snipetech remote` command writes it.
-- The book is switched on (`/book on`, or `[book] enabled = true`), and the book and measure stages run (with their
-  timers every 5 minutes, else in the operator's round every 15). The verdict reads the measure stage's fills.
-- A copy list for today or yesterday exists (`list_<day>.json`, written by the hourly `copylist daily`). The first
-  list needs copies of the 7 days before it: from the bought trade files (`copylist build --source pfd`), or from
-  about a week of the server's own tape.
+The last line it prints must read `copylist 0.2 2.0 2.0 False` and then the sniper wallet; the owner pastes it back.
+
+**On and off.** `[book] enabled` stays `false` in the file: both off commands (`/book off`, `snipetech book off`)
+only delete the switch file, so they cannot undo a `true` there (book/switch.py, `book_switch`, `book_off_reply`).
+README's `enabled = true` turns the book on for good; it is not the route for this test.
+- With `enabled = false` and no switch file, every book run is dry: it buys nothing, makes and starts no sniper, and
+  only notes what it would do (book/switch.py, `book_live`; book/run.py, `effective_dry`). So the timers may run from
+  the root step on.
+- Whoever starts the test switches the book on with `snipetech remote --wait run book on`; the owner can with
+  `/book on` in Telegram. (`/book` in Telegram works once Telegram is set up and the commands or operator timer runs;
+  the install does neither.)
+
+**The start check (for whoever starts the test).** The code does not wait for 7 days of copies. The hourly
+`copylist daily` writes today's list from whatever days it has (cli.py, `_copylist_list_day`; copylist/rule.py,
+`choose`), and the book trades any list it can read; it never reads `window_days`. On a new server the first lists
+name nobody, or are chosen from fewer than 7 days.
+- So whoever starts the test first reads today's list: `snipetech remote read copylist/list_<day>.json` (the ops
+  endpoint serves the files of the data directory, where the list is, except the database and the config files:
+  ops.py, `op_read`, `_hidden`). They start only when its `window_days` shows 7 days in `found` and none in `missing`.
+- A partial day (in `window_days.partial`: built with at most an hour of holes, cli.py, `COPYLIST_MAX_HOLE_SECS`)
+  counts as found, because this test judges where the copies land, not the list's money. This entry names each
+  partial day before the start.
+- The 7 days come from the bought trade files (`copylist build --source pfd`), or from about a week of the server's
+  own tape.
 
 **Stop rules.**
 - The book halts for the rest of the UTC day once 2 SOL is bought (10 buys) or 2 SOL is lost. A halt creates and
@@ -55,8 +96,10 @@ day_stop_sol = 2.0    # SOL lost in a UTC day (the file's dump of the defaults s
   owner's OK in chat).
 - A `/risk` day stop the owner sets replaces `day_stop_sol`, and `/risk stop off` lifts the day stop and the 2 SOL cap
   of SOL bought together (book/switch.py, `book_stops`). So the test runs only while the day stop is a number.
-- The test ends at its 10th measured buy: the book is then switched off (`/book off`, or `snipetech remote --wait run
-  book off`), which stops its snipers once the wallet holds nothing. Left on, it would start again the next UTC day.
+- The test ends at its 10th measured buy. Whoever started it (a session, or the server's agents under the standing
+  yes) sends `snipetech remote --wait run book off` once `snipetech remote --wait run copylist landing` shows 10 buys;
+  the book then stops its snipers once the wallet holds nothing. The owner can end it at any time with `/book off`.
+  If nobody sends it, every later UTC day buys again, up to the daily caps, until someone does.
 - A coin still held a minute after its sale was due gets the unsold-coin watch's line, and is sold with
   `/sell <coin>`.
 
