@@ -38,6 +38,7 @@ from .classify import (
     LEADER_WINDOW_SLOTS,
     arm_from_fee,
     classify_trade,
+    copier_arm,
     copy_sniper_rows,
     leader_buy_at,
     leaders_at,
@@ -669,10 +670,12 @@ def _stale_trade(row: dict | None) -> bool:
     return bool(row.get("venue")) and not float(row.get("sol") or 0)
 
 
-def _chain_row(fill: dict, landing: dict | None, arms: dict[str, dict] | None) -> dict[str, Any]:
+def _chain_row(fill: dict, landing: dict | None, arms: dict[str, dict] | None,
+               copy_rows: list[dict] | None = None) -> dict[str, Any]:  # fmt: skip
     """A `fills` row for a trade of ours the tape does not hold, from the chain reader (`chain_landing.read_fill`;
     `landing`: a buy's `read_landing`). Its place among the coin's trades in its block (pos_in_slot) and the copied
-    wallet's curve progress are the tape's to give: unset."""
+    wallet's curve progress are the tape's to give: unset. Its arm: the sniper's that copied it, when the landing names
+    the copied wallet (`copy_rows`: copy_sniper_rows; classify.copier_arm), else the fee's."""
     row: dict[str, Any] = {
         "sig": fill["sig"], "ts": int(fill["ts"] or 0), "slot": int(fill["slot"]), "pos_in_slot": None,
         "slot_txs": None, "wallet": fill["wallet"], "wallet_copied": None, "event_kind": None, "mint": fill["mint"],
@@ -685,7 +688,19 @@ def _chain_row(fill: dict, landing: dict | None, arms: dict[str, dict] | None) -
     row.update(fill_fields(landing if landing is not None else fill))
     if landing is None:
         row["landing_src"] = None  # nothing was looked for: a sell, or a buy while no copy sniper was alive
+    copier = _copier_arm(row, copy_rows, arms)
+    if copier is not None:
+        row["bid_arm"] = copier
     return row
+
+
+def _copier_arm(row: dict, copy_rows: list[dict] | None, arms: dict[str, dict] | None) -> str | None:
+    """classify.copier_arm for a buy row whose copied wallet is known: the arm of the sniper of ours that copied it, or
+    None (a sell, no copied wallet, or the arm in doubt: the fee rule then decides)."""
+    if row.get("side") != "buy" or not row.get("wallet_copied") or not copy_rows:
+        return None
+    return copier_arm(snipers_at(copy_rows, float(row["ts"])), row["wallet_copied"], arms, row.get("priority_lamports"),
+                      row.get("tip_lamports"))  # fmt: skip
 
 
 def _hold_to_ceilings(store: Store, cfg: Config, now: float, notes, seen: list[tuple[dict, Any]], copy_rows: list[dict],
@@ -799,7 +814,8 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
             return None
 
     def store_fill(t, meta) -> dict:
-        row = classify_trade(store, t, leaders_at(copy_rows, t.ts), meta, arms=measured_arms(cfg.book), mates=mates)
+        row = classify_trade(store, t, leaders_at(copy_rows, t.ts), meta, arms=measured_arms(cfg.book), mates=mates,
+                             snipers=snipers_at(copy_rows, t.ts))  # fmt: skip
         # a buy the tape holds is a trade in SOL: its limit is in its fingerprint
         lim = limit_of(t.sig, buy_limit.meta_limit, meta, wallet, t.mint) if row["side"] == "buy" else None
         row.update(limit_fields(lim, row["tokens"], row["sol"]))
@@ -919,7 +935,7 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
                         store.drop_fill(sig)  # written as a sale of 0 SOL before 22 Nov: a coin moved out is no trade
                     continue  # a transfer, a conversion of wrapped SOL: no trade
                 landing = await place(sig, float(fill["ts"] or 0), tx) if fill["side"] == "buy" else None
-                row = _chain_row(fill, landing, measured_arms(cfg.book))
+                row = _chain_row(fill, landing, measured_arms(cfg.book), copy_rows)
                 lim = limit_of(sig, buy_limit.tx_limit, tx, wallet) if row["side"] == "buy" else None
                 row.update(limit_fields(lim, row["tokens"], row["sol"]))
                 if lim is not None:
@@ -948,7 +964,10 @@ async def run_measure(svc, cfg: Config, now: float, *, since_ts: int | None = No
             if landing is None or landing.get("error"):
                 continue
             fields = fill_fields(landing)
-            put_row({**(store.fill(row["sig"]) or row), **fields})
+            placed = {**(store.fill(row["sig"]) or row), **fields}
+            # the copied wallet the chain names says which sniper of ours copied the buy: its arm, before the fee's
+            placed["bid_arm"] = _copier_arm(placed, copy_rows, measured_arms(cfg.book)) or placed.get("bid_arm")
+            put_row(placed)
             from_chain["placed"] += fields.get("landing_src") == "chain"
         except Exception as exc:  # noqa: BLE001
             chain_error(row["sig"], exc)

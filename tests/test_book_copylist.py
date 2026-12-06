@@ -253,3 +253,122 @@ def test_a_buy_at_the_copylist_bid_is_filed_by_the_book_source(tmp_path, source,
         assert {st.fill(b)["bid_arm"] for b, _ in sigs} == {arm}
     finally:
         st.close()
+
+
+# -- a fill's arm from the sniper that copied it, before the fee rule --------------------------------------------------
+
+
+def _armed_sniper(st, sid, arm, created):
+    """A copy sniper of ours on the measure world's copied wallet, named as the book names its snipers (`arm:<arm>`);
+    `arm` None: a name with no arm on it (a sniper made by hand)."""
+    from tests.test_measure_run import LEAD
+
+    name = f"snipetech copy book {LEAD[:6]} arm:{arm}" if arm else f"snipetech copy x {LEAD[:6]}"
+    st.add_oktech_sniper({"id": sid, "external_id": sid, "kind": "copy", "source": LEAD, "name": name,
+                          "config_hash": "h", "payload": {"ctbotWallets": [{"address": LEAD}]}, "created_at": created})  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "source, arms, fee, want",
+    [
+        pytest.param("copylist", ("copylist",), (1_000_000, 0), "copylist", id="untipped-copylist-buy"),
+        pytest.param("verdicts", ("control",), (1_000_000, 0), "control", id="untipped-control-buy"),
+        pytest.param("copylist", ("copylist", "control"), (1_000_000, 0), "control", id="two-arms-fee-rule"),
+        pytest.param("copylist", (), (1_000_000, 0), "control", id="no-sniper-fee-rule"),
+        # a replacement overlaps its predecessor for the minute of grace at either end: one arm, not in doubt
+        pytest.param("copylist", ("copylist", "copylist"), (1_000_000, 0), "copylist", id="one-arm-two-snipers"),
+        # a follower with no arm on its record (made by hand) could have made the buy: the fee rule decides
+        pytest.param("copylist", ("copylist", None), (1_000_000, 0), "control", id="a-follower-without-an-arm"),
+        # far above its sniper's arm (a live test at another tip, a sniper changed by hand): no arm's, as before
+        pytest.param("verdicts", ("control",), (5_000_000, 30_000_000), "other", id="far-above-the-arm"),
+        # verdict mode never files a fill under the copy list's arm (measured_arms): a copylist sniper that outlives
+        # the switch has its buys told by the fee rule there, as before
+        pytest.param("verdicts", ("copylist",), (1_000_000, 0), "control", id="verdict-mode-copylist-sniper"),
+    ],
+)
+def test_a_buy_takes_the_arm_of_the_sniper_that_copied_it(tmp_path, source, arms, fee, want):
+    """OKTech sends a buy now and then without its tip (4 of 39 on 6 Nov, 1 of 12 on 20 Nov). Untipped, a copy list
+    buy pays 0.001 + 0, which the fee rule files under control (0.001 + 0.002), and `copylist landing` never counts
+    it. The sniper that copied the buy says its arm: when every sniper of ours alive at the buy that follows the
+    copied wallet carries one arm on its record, the fill takes it; otherwise the fee rule decides, as before."""
+    from snipetech.measure.run import run_measure
+    from tests.test_measure_run import NOW, _copy_world, _ensure, _meta, _no_failed, _svc
+
+    svc, st, cfg = _svc(tmp_path)
+    try:
+        cfg.book.source = source
+        for k, arm in enumerate(arms):
+            _armed_sniper(st, f"s{k}", arm, created=NOW - 7200)
+        sigs = _copy_world(st, coins=2, with_sniper=False)
+        metas = {b: _meta(b, priority=fee[0], tip=fee[1]) for b, _ in sigs}
+        asyncio.run(run_measure(svc, cfg, NOW, since_ts=NOW - 7200, ensure_meta=_ensure(st, metas),
+                                failed_sigs=_no_failed))  # fmt: skip
+        assert {st.fill(b)["bid_arm"] for b, _ in sigs} == {want}
+    finally:
+        st.close()
+
+
+def test_a_buy_read_off_the_chain_takes_the_arm_of_the_sniper_that_copied_it():
+    """A buy of ours the tape does not hold is read off the chain (measure/run._chain_row): the copied wallet its
+    landing names says which sniper copied it, so an untipped copy list buy is the copy list's there too."""
+    from snipetech.measure.run import _chain_row
+    from tests.test_measure_run import LEAD, ME, NOW
+
+    rows = [{"wallets": {LEAD}, "created_at": NOW - 7200, "removed_at": None, "id": "s0",
+             "name": f"snipetech copy book {LEAD[:6]} arm:copylist", "payload": {}}]  # fmt: skip
+    fill = {"sig": "S1", "ts": NOW - 3600, "slot": 1, "wallet": ME, "mint": "M", "side": "buy", "sol": 0.2,
+            "tokens": 1.0, "priority_lamports": 1_000_000, "tip_lamports": 0, "cu_limit": None, "cu_used": None,
+            "landing_service": None}  # fmt: skip
+    landing = {"venue": "pump", "leader_buy": True, "leader": LEAD, "place": 0, "price_gap_pct": 0.0,
+               "pack_ahead": [], "blocks_after": 0, "buyers_ahead": [], "highest_bid_ahead_sol": None,
+               "median_bid_ahead_sol": None, "verdict": "first"}  # fmt: skip
+    cfg = Config()
+    cfg.book.source = "copylist"
+    assert _chain_row(fill, landing, measured_arms(cfg.book), rows)["bid_arm"] == "copylist"
+    assert _chain_row(fill, landing, measured_arms(cfg.book), [])["bid_arm"] == "control"  # no record: the fee rule
+
+
+def test_a_buy_the_chain_places_after_the_tape_takes_the_arm_of_the_sniper_that_copied_it(tmp_path):
+    """A buy on the tape whose copied buy the tape missed is filed by the fee rule first (no copied wallet yet), then
+    placed from the chain (measure/run's pass over the unplaced buys): the copied wallet the chain names says its arm
+    then, so an untipped copy list buy is the copy list's here too."""
+    from snipetech.measure.run import run_measure
+    from snipetech.service import Service
+    from snipetech.solana.txmeta import TxMeta
+    from snipetech.store import Store
+    from tests.chain import Chain, swap
+    from tests.synth import Market, addr
+    from tests.test_chain_landing import S
+    from tests.test_measure_chain import T0
+
+    lead, me = addr("arm-gap-lead"), addr("arm-gap-me")
+    chain = Chain(t0=T0 + 240, slot0=S)
+    st = Store(tmp_path / "t.db")
+    cfg = Config()
+    cfg.storage.db_path = str(tmp_path / "t.db")
+    cfg.operator.wallet = me
+    cfg.book.source = "copylist"
+    svc = Service(cfg, store=st)
+    svc._rpc = chain
+    try:
+        st.add_oktech_sniper({"id": "cs2", "external_id": "cs2", "kind": "copy", "source": lead,
+                              "name": f"snipetech copy book {lead[:6]} arm:copylist", "config_hash": "h",
+                              "payload": {"ctbotWallets": [{"address": lead}]}, "created_at": T0 - 600})  # fmt: skip
+        m = Market(st, addr("arm-gap-coin"), addr("arm-gap-dev"), chain.ts(S) - 2, S - 5)
+        m.buy(m.deployer, 1.0, 0)
+        mine = m.buy(me, 0.2, 5)
+        m.commit()
+        chain.put(S, swap("arm-gap-lead", lead, m.mint, tokens=3_000_000_000, sol=3.0, priority=0.002))
+        ours = swap("arm-gap-ours", me, m.mint, tokens=190_000_000, sol=0.2, priority=0.001)  # no tip
+        ours["transaction"]["signatures"] = [mine.sig]
+        chain.put(S, ours)
+        st.add_tx_meta([TxMeta(sig=mine.sig, slot=S, block_time=0, version=0, fee_payer=me, signers=[me],
+                               n_signatures=1, fee=1_005_000, priority_lamports=1_000_000, cu_limit=100_000,
+                               cu_price=1, cu_consumed=60_000, tips=[])])  # fmt: skip
+        out = asyncio.run(run_measure(svc, cfg, chain.ts(S) + 60, since_ts=T0, move_cursor=False))
+        buy = st.fill(mine.sig)
+        assert out["from_chain"]["placed"] == 1
+        assert buy["landing_src"] == "chain" and buy["wallet_copied"] == lead
+        assert buy["bid_arm"] == "copylist"
+    finally:
+        st.close()

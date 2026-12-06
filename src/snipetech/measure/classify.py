@@ -136,6 +136,37 @@ def arm_from_fee(priority_lamports: int | None, tip_lamports: int | None, arms: 
     return OTHER_BID if prio > its_priority * over or prio + tip > (its_priority + its_tip) * over else arm
 
 
+def copier_arm(snipers: list[dict], copied: str | None, arms: dict[str, dict] | None,
+               priority_lamports: int | None, tip_lamports: int | None) -> str | None:  # fmt: skip
+    """The arm of the sniper that copied a buy, by our own record of it, or None (then the fee rule decides,
+    `arm_from_fee`). `snipers`: our copy snipers alive at the buy (`snipers_at`); those that follow `copied`, the
+    wallet the buy copied, must each carry an arm on their record (`arm:<name>` in the name, as the book names its
+    snipers) and name one arm between them: a replacement overlaps its predecessor for a minute of grace, on the same
+    arm, while a follower with no arm (made by hand) or a second arm leaves the arm in doubt. It must be an arm the
+    measure stage tells fills by (`arms`: verdict mode leaves the copy list's out), and the fill's fee must not be far
+    above that arm's bid (OTHER_BID: a live test at another tip, a sniper changed by hand). OKTech sends a buy now and
+    then without its tip, and an untipped send of an arm whose priority is at the minimum cannot be told from control's
+    by its fee: the copy list's 0.001 + 0 went under control, and `copylist landing` never counted it."""
+    if not copied or not arms:
+        return None
+    named: set[str] = set()
+    for r in snipers:
+        if copied not in (r.get("wallets") or ()):
+            continue
+        m = ARM_RE.search(str(r.get("name") or ""))
+        if m is None:
+            return None
+        named.add(m.group(1))
+    if len(named) != 1:
+        return None
+    (arm,) = named
+    if arm not in arms:
+        return None
+    if priority_lamports is not None and arm_from_fee(priority_lamports, tip_lamports, {arm: arms[arm]}) == OTHER_BID:
+        return None
+    return arm
+
+
 def arm_for(store: Store, sniper_id: str | None) -> str:
     """The bid arm a sniper runs: `arm:<name>` in its name (the book tags them so), else control."""
     if not sniper_id:
@@ -298,21 +329,19 @@ def pack_ahead(store: Store, trade: Trade, leader: str, lslot: int, lpos: int) -
 
 def classify_trade(store: Store, trade: Trade, leaders: set[str], meta: TxMeta | None, sniper_id: str | None = None,
                    bid_arm: str | None = None, arms: dict[str, dict] | None = None,
-                   mates: Callable[[str], Collection[str] | None] | None = None) -> dict[str, Any]:  # fmt: skip
+                   mates: Callable[[str], Collection[str] | None] | None = None,
+                   snipers: list[dict] | None = None) -> dict[str, Any]:  # fmt: skip
     """One `fills` row. `sol` is what left the wallet on a buy (quote + protocol fee) and what came back on a sell.
-    The arm: as given, else from the sniper's name, else from the fee paid (`arms` = the book's bid arms).
+    The arm: as given, else from the sniper's name, else from the sniper that copied the buy (`snipers`: our copy
+    snipers alive at it, `copier_arm`), else from the fee paid (`arms` = the book's bid arms).
     `trades_behind`: the other wallets' buys between the copied buy and ours, without the copied wallet's own pack,
     whose buys are counted apart (`pack_ahead`), and without its companions (`mates(wallet)`: the set the chain
     reading leaves out, chain_landing.known_mates; None or no `mates`: not known, counted); both None where no copied
     buy was found. A buy of ours that stood inside the pack is counted plainly, with `landing_verdict` "inside"."""
     rank, size = _position_in_slot(store, trade.mint, trade.slot, trade.sig)
     fees = fee_fields(meta)
-    if bid_arm is None:
-        bid_arm = (
-            arm_for(store, sniper_id)
-            if sniper_id
-            else arm_from_fee(fees["priority_lamports"], fees["tip_lamports"], arms)
-        )
+    if bid_arm is None and sniper_id:
+        bid_arm = arm_for(store, sniper_id)
     row: dict[str, Any] = {
         "sig": trade.sig, "ts": int(trade.ts), "slot": int(trade.slot), "pos_in_slot": rank, "slot_txs": size, "wallet": trade.user,
         "wallet_copied": None, "event_kind": None, "mint": trade.mint, "side": "buy" if trade.is_buy else "sell",
@@ -347,6 +376,10 @@ def classify_trade(store: Store, trade: Trade, leaders: set[str], meta: TxMeta |
             # where on its curve the leader bought (research round 2, 7 Nov: early-curve copies landed 2-4 trades behind
             # at +18-43 %, 7aPo3n's at 79-93 % of the curve 0-1 behind at +0.5-0.8 %): live landings by curve progress
             row["leader_progress"] = curve_progress(lvenue, lb)
+    if bid_arm is None:  # the copied wallet is known now: the sniper that copied it, else the fee
+        prio, tip = fees["priority_lamports"], fees["tip_lamports"]
+        bid_arm = copier_arm(snipers or [], row["wallet_copied"], arms, prio, tip) or arm_from_fee(prio, tip, arms)
+    row["bid_arm"] = bid_arm
     return row
 
 
