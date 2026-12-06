@@ -25,7 +25,16 @@ from ..operator.snapshot import rpc_balances
 from ..operator.tools import NoteSink
 from ..positions import SPENT_STATUSES, curve_plain_need, is_active
 from ..qualify.non_coin import NON_COIN_REASON, non_coin_traders
-from .copylist import COPYLIST_ARM, COPYLIST_SOURCE, book_rows, dropped_traders, latest_listing, list_file, trader_links
+from .copylist import (
+    COPYLIST_ARM,
+    COPYLIST_SOURCE,
+    book_rows,
+    dropped_traders,
+    latest_listing,
+    list_file,
+    trader_links,
+    window_short,
+)
 from .policy import (
     BOOK_NAME_RE,
     BUYING_STATUSES,
@@ -610,6 +619,11 @@ def _copylist_inputs(cfg: Config, now: float, notes: NoteSink, notifier, page: b
     except Exception as exc:  # noqa: BLE001
         sig = f"[book] the copy list of {day.isoformat()} cannot be read"
         _note_daily(notes, notifier, sig, f"{sig}: {_why(exc)}; no trader is wanted", now, page)
+        return ListRead()
+    short = window_short(listing, cfg.book.copylist_min_window_days)
+    if short is not None:  # chosen from part of its window: the paper never scored such a list
+        sig = f"[book] the copy list of {day.isoformat()} is not traded"
+        _note_daily(notes, notifier, sig, f"{sig}: {short}; no trader is wanted", now, page)
         return ListRead()
     if day == today:  # exactly yesterday's file, never an older one; one that cannot be read leaves today's links
         with contextlib.suppress(Exception):

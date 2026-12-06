@@ -4,7 +4,7 @@ file in part; and the config the copy-list source adds."""
 import asyncio
 import json
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -139,7 +139,7 @@ def test_copylist_keys_are_owner_only():
 
 
 # the copy list's own keys added since its first review: the owner's alone, whatever the strategist's overlay says
-LATER_OWNER_KEYS = {"book.copylist_stop_after_buys": 10}
+LATER_OWNER_KEYS = {"book.copylist_stop_after_buys": 10, "book.copylist_min_window_days": 7}
 
 
 @pytest.mark.parametrize("key, owners", LATER_OWNER_KEYS.items())
@@ -393,3 +393,47 @@ def test_a_buy_the_chain_places_after_the_tape_takes_the_arm_of_the_sniper_that_
         assert buy["bid_arm"] == "copylist"
     finally:
         st.close()
+
+
+# -- only a list chosen from a whole window is traded -------------------------------------------------------------------
+
+RULE_7D10 = {"name": "7d10", "window": 7, "nmin": 20, "mmin": 0.1}
+NO_WINDOW = "it does not say which days it was chosen from"
+
+
+def _days(n, before="2026-12-05"):
+    end = date.fromisoformat(before)
+    return [(end - timedelta(days=i)).isoformat() for i in range(n, 0, -1)]
+
+
+@pytest.mark.parametrize(
+    "rule, found, partial, min_days, short",
+    [
+        pytest.param(RULE_7D10, _days(7), [], 7, None, id="seven-of-seven"),
+        pytest.param(RULE_7D10, _days(6), [], 7, "it was chosen from 6 of 7 days", id="six-of-seven"),
+        # a partial day (a hole in the recorder's day) is a day found
+        pytest.param(RULE_7D10, _days(7), _days(2), 7, None, id="partial-days-count-as-found"),
+        pytest.param(RULE_7D10, _days(5), [], 5, None, id="the-owners-five-days"),
+        pytest.param({**RULE_7D10, "window": 3}, _days(3), [], 7, None, id="a-three-day-rule"),
+        pytest.param(RULE_7D10, [*_days(6), _days(6)[0]], [], 7, "it was chosen from 6 of 7 days", id="a-day-twice"),
+        pytest.param(None, _days(7), [], 7, NO_WINDOW, id="no-rule"),
+        pytest.param({**RULE_7D10, "window": "7"}, _days(7), [], 7, NO_WINDOW, id="a-window-that-is-no-number"),
+        pytest.param({**RULE_7D10, "window": True}, _days(7), [], 7, NO_WINDOW, id="a-window-that-is-a-flag"),
+        pytest.param(RULE_7D10, None, [], 7, NO_WINDOW, id="no-days"),
+    ],
+)
+def test_a_list_is_traded_only_when_chosen_from_its_whole_window(rule, found, partial, min_days, short):
+    """A list is traded only when its days found (`window_days.found`) hold at least min(its rule's window, [book]
+    copylist_min_window_days) days; one that does not say its window is not whole."""
+    from snipetech.book.copylist import window_short
+
+    listing = _listing()
+    if rule is not None:
+        listing["rule"] = rule
+    if found is not None:
+        listing["window_days"] = {"found": found, "missing": [], "partial": [{"day": d} for d in partial]}
+    assert window_short(listing, min_days) == short
+
+
+def test_the_window_key_defaults_to_seven_days():
+    assert BookConfig().copylist_min_window_days == 7

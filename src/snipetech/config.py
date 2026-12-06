@@ -519,6 +519,9 @@ class BookConfig:
     # the copy list's live test ends itself: once the bot's buys since the book was switched on (operator/BOOK_ON)
     # reach this many, a run switches the book off (book/run._test_ended); 0: never. Only the owner's
     copylist_stop_after_buys: int = 0
+    # a copy list is traded only when it was chosen from at least this many days of copies, or its rule's whole window
+    # when that is shorter (book/copylist.window_short; a partial day counts as found). Only the owner's
+    copylist_min_window_days: int = 7
 
 
 @dataclass
@@ -692,7 +695,7 @@ NEVER_TUNABLE_KEYS = frozenset({
     "book.max_buys_per_sniper", "book.retire_after_buys", "book.daily_risk_sol", "book.day_stop_sol",
     "book.equity_floor_sol", "book.max_wallets", "book.exit_mode", "book.verified_exits", "book.keep_curve_buys",
     "book.source", "book.copylist_fill_sol", "book.copylist_min_leader_sol", "book.copylist_max_traders",
-    "book.copylist_stop_after_buys",
+    "book.copylist_stop_after_buys", "book.copylist_min_window_days",
 })  # fmt: skip
 
 

@@ -25,10 +25,17 @@ THREE = (*TWO, (A3, 20, 0.12, "T3"))
 SPEC_END = ":book:0.95:hold10-stop35"  # the list's floor (copylist_min_leader_sol) and the copy list's exit
 
 
-def _list(cfg, day, *entries):
-    """The copy list of `day` where `copylist list` writes it, each entry (wallet, copies, mean, trader)."""
+RULE_7D10 = {"name": "7d10", "window": 7, "nmin": 20, "mmin": 0.1}
+
+
+def _list(cfg, day, *entries, found=None, extra=None):
+    """The copy list of `day` where `copylist list` writes it, each entry (wallet, copies, mean, trader), chosen by the
+    rule 7d10 from the seven days before it (`found`: the days it names instead; `extra`: keys over the file's)."""
     listed = [{"wallet": w, "copies": c, "mean": m, "trader": t} for w, c, m, t in entries]
-    copylist_store.write_json(copylist_store.root(cfg), "list", day, {"day": day.isoformat(), "listed": listed})
+    days = [(day - timedelta(days=i)).isoformat() for i in range(7, 0, -1)] if found is None else found
+    listing = {"day": day.isoformat(), "rule": RULE_7D10, "window_days": {"found": days, "missing": [], "partial": []},
+               "listed": listed} | (extra or {})  # fmt: skip
+    copylist_store.write_json(copylist_store.root(cfg), "list", day, listing)
 
 
 def _raw(cfg, day, text):
@@ -1005,3 +1012,47 @@ def test_the_switch_says_when_the_book_was_switched_on(tmp_path):
     book_flag(paths).write_text("on")
     os.utime(book_flag(paths), (NOW - 30, NOW - 30))
     assert book_switched_at(paths) == NOW - 30
+
+
+# -- only a list chosen from a whole window is traded ([book] copylist_min_window_days) --------------------------------
+
+NOT_TRADED = "[book] the copy list of 2026-11-06 is not traded: "
+
+
+@pytest.mark.parametrize(
+    "found, extra, why",
+    [
+        pytest.param(5, None, "it was chosen from 5 of 7 days", id="five-of-seven-days"),
+        pytest.param(7, {"rule": None}, "it does not say which days it was chosen from", id="no-window"),
+        pytest.param(7, {"window_days": None}, "it does not say which days it was chosen from", id="no-days"),
+    ],
+)
+def test_a_list_chosen_from_part_of_its_window_is_not_traded(tmp_path, found, extra, why):
+    """Today's list was chosen from 5 of its rule's 7 days (or does not say): no trader is wanted, so nothing is made
+    and the running sniper that holds nothing is stopped; the owner is told once a day which list and why."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *TWO, found=[(TODAY - timedelta(days=i)).isoformat() for i in range(found, 0, -1)], extra=extra)
+    svc, sent = FakeSvc(st, snipers=[_sniper(A1, "s1")]), []
+    try:
+        out = _run(svc, cfg, sent)
+        assert not _creates(svc) and ("stop", "s1") in svc.calls
+        said = [line for line in "\n".join(sent).splitlines() if NOT_TRADED in line]
+        assert len(said) == 1 and why in said[0] and "no trader is wanted" in said[0]
+        assert st.coverage("book:last_run")["list_day"] is None and out["dry"] is False
+        again = []
+        _run(FakeSvc(st), cfg, again, now=NOW + 300)
+        assert not any(NOT_TRADED in s for s in again)  # once a day
+    finally:
+        st.close()
+
+
+def test_the_owners_shorter_window_trades_a_list_of_fewer_days(tmp_path):
+    """[book] copylist_min_window_days = 5: a list chosen from 5 of its rule's 7 days is traded."""
+    st, cfg = _copylist(tmp_path, copylist_min_window_days=5)
+    _list(cfg, TODAY, *TWO, found=[(TODAY - timedelta(days=i)).isoformat() for i in range(5, 0, -1)])
+    svc = FakeSvc(st)
+    try:
+        _run(svc, cfg, [])
+        assert len(_creates(svc)) == 2
+    finally:
+        st.close()

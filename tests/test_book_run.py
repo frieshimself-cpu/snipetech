@@ -931,7 +931,10 @@ def test_a_live_pause_replaces_the_other_book_sources_pause_record(tmp_path, sou
 
     st, cfg = _env(tmp_path, enabled=True, source=source)
     st.set_coverage("book:paused", {L1: {"reason": "live paused", "ts": THEN} | old})
-    listing = {"day": "2026-11-06", "listed": [{"wallet": L1, "copies": 30, "mean": 0.2, "trader": "T1"}]}
+    days = ["2026-10-30", "2026-10-31", *(f"2026-11-0{d}" for d in range(1, 6))]  # the seven days before the list's
+    listing = {"day": "2026-11-06", "rule": {"name": "7d10", "window": 7, "nmin": 20, "mmin": 0.1},
+               "window_days": {"found": days, "missing": [], "partial": []},
+               "listed": [{"wallet": L1, "copies": 30, "mean": 0.2, "trader": "T1"}]}  # fmt: skip
     copylist_store.write_json(copylist_store.root(cfg), "list", date(2026, 11, 6), listing)  # today's list holds L1
     st.put_wallet_live({"wallet": L1, "n": 5, "mean_sol": -0.058, "lower_sol": -0.075, "last_fill": NOW - 60,
                         "status": "live", "updated_at": NOW})  # fmt: skip

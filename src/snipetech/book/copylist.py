@@ -41,6 +41,20 @@ def latest_listing(folder: Path, today: date) -> tuple[date, dict] | None:
     return None
 
 
+def window_short(listing: dict, min_days: int) -> str | None:
+    """Why a copy list is not traded for the days it was chosen from, or None: it is traded only when its days found
+    (`window_days.found`, written by `copylist list`; a partial day counts as found) hold at least min(its rule's
+    window, `min_days`: [book] copylist_min_window_days) days. One that does not say its window (no rule window, no
+    list of days found) is not whole. The copy list's paper scored lists chosen from whole windows."""
+    rule, days = listing.get("rule"), listing.get("window_days")
+    window = rule.get("window") if isinstance(rule, dict) else None
+    found = days.get("found") if isinstance(days, dict) else None
+    if isinstance(window, bool) or not isinstance(window, int) or window <= 0 or not isinstance(found, list):
+        return "it does not say which days it was chosen from"
+    need, n = min(window, int(min_days)), len({str(d) for d in found})
+    return f"it was chosen from {n} of {need} days" if n < need else None
+
+
 def _listing_day(listing: dict) -> date:
     try:
         return date.fromisoformat(str(listing["day"]))
