@@ -332,7 +332,10 @@ def book_lock(data_dir: str | Path):
 
 def _floor(b, a) -> float:
     """The smallest leader buy a new sniper copies: the wallet's own floor from its verdict (its opening buys, not its
-    top-ups), never below [book] min_copy_sol."""
+    top-ups), never below [book] min_copy_sol. On the copy list's arm, the list's floor exactly (the plan's, from
+    [book] copylist_min_leader_sol, the owner's only): min_copy_sol is the strategist's to tune and never moves it."""
+    if getattr(a, "arm", None) == COPYLIST_ARM:
+        return float(a.min_sol or b.copylist_min_leader_sol)
     return max(float(b.min_copy_sol), float(a.min_sol or 0.0))
 
 

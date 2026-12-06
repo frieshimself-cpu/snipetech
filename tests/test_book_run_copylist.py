@@ -136,6 +136,100 @@ def test_a_copylist_sniper_is_built_with_the_copy_lists_exit_and_bid(tmp_path):
         st.close()
 
 
+def test_the_copy_lists_floor_never_follows_min_copy_sol(tmp_path):
+    """[book] min_copy_sol is the strategist's to tune (0.1 to 2.0) and raises the verdict book's floors. The copy
+    list's floor is the owner's 0.95 exactly ([book] copylist_min_leader_sol, the one its paper scored): with
+    min_copy_sol at 1.5 a copylist create still copies the trader's buys of 0.95 SOL or more (its spec, the minSol
+    the builder makes, the owner's line), and so does the dry line. A verdict create still takes min_copy_sol."""
+    st, cfg = _copylist(tmp_path / "live", min_copy_sol=1.5)
+    _list(cfg, TODAY, *TWO)
+    svc = BuildingSvc(st, cfg)
+    try:
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{A1}{SPEC_END}",), (f"{A2}{SPEC_END}",)]
+        assert [c["ctbotWallets"][0]["minSol"] for c in svc.built.values()] == [0.95, 0.95]
+        assert f"[book] create {A1[:6]} copylist 0.2 SOL on its buys of 0.95 SOL or more" in _notes(tmp_path / "live")
+    finally:
+        st.close()
+    st, cfg = _copylist(tmp_path / "dry", min_copy_sol=1.5)
+    _list(cfg, TODAY, *TWO)
+    quiet = Notifier("T", 7, post=lambda u, d: None)
+    try:
+        asyncio.run(run_book(FakeSvc(st), cfg, NOW, notifier=quiet, dry=True, balances=lambda w: (10.0, 0.0, [])))
+        dry = f"[book dry] would create {A1[:6]} copylist (0.2 SOL on its buys of 0.95 SOL or more)"
+        assert dry in _notes(tmp_path / "dry")
+    finally:
+        st.close()
+    st, cfg = _env(tmp_path / "verdicts", enabled=True, min_copy_sol=1.5)
+    svc = FakeSvc(st)
+    try:
+        _run(svc, cfg, [])
+        assert _specs(svc) == [(f"{L1}:book:1.5:lab",), (f"{L2}:book:1.5:lab",)]
+    finally:
+        st.close()
+
+
+# every key of [autotune] bounds at the far end of its bounds, as the strategist's overlay (autotune.toml) writes it
+TUNED = """
+[book]
+fill_max_sol = 0.1
+min_score = 0.01
+explore_share = 0.3
+live_kill_n = 15
+min_copy_sol = 2.0
+
+[book.bid_arms.control]
+tip = 0.005
+
+[qualify]
+max_gap3_pct = 30
+min_n_tape = 40
+landing_pos = "+9"
+"""
+
+
+def test_no_key_the_strategist_tunes_changes_what_a_copylist_create_sends(tmp_path):
+    """The strategist may change by itself the keys of [autotune] bounds: six of [book], three of [qualify]. Each at the
+    far end of its bounds, through the overlay as Config.load applies it, changes nothing a copylist create sends (the
+    same specs, the same arguments and the same configs built for OKTech as with the owner's values) and nothing its
+    dry line says."""
+    from snipetech.config import _apply_overlay, _get_leaf, overlay_path_for
+
+    class Both(BuildingSvc, RecordingSvc):
+        """The book's call built by the real builder, its keyword arguments kept."""
+
+    def book(path, tuned):
+        st, cfg = _copylist(path)
+        if tuned:
+            overlay_path_for(cfg).write_text(TUNED)
+            _apply_overlay(cfg)
+            assert {k: _get_leaf(cfg, k) for k in cfg.autotune.bounds} == {
+                "book.fill_max_sol": 0.1, "book.min_score": 0.01, "book.explore_share": 0.3,
+                "book.bid_arms.control.tip": 0.005, "book.live_kill_n": 15, "book.min_copy_sol": 2.0,
+                "qualify.max_gap3_pct": 30, "qualify.min_n_tape": 40, "qualify.landing_pos": "+9",
+            }  # fmt: skip
+        _list(cfg, TODAY, *TWO)
+        return st, cfg
+
+    seen = {}
+    for case in ("owner", "tuned"):
+        st, cfg = book(tmp_path / case / "live", case == "tuned")
+        svc = Both(st, cfg)
+        try:
+            _run(svc, cfg, [])
+        finally:
+            st.close()
+        st, cfg = book(tmp_path / case / "dry", case == "tuned")
+        quiet = Notifier("T", 7, post=lambda u, d: None)
+        try:
+            asyncio.run(run_book(FakeSvc(st), cfg, NOW, notifier=quiet, dry=True, balances=lambda w: (10.0, 0.0, [])))
+        finally:
+            st.close()
+        dry = [line for line in _notes(tmp_path / case / "dry").splitlines() if "[book dry] would create" in line]
+        seen[case] = (_specs(svc), svc.sent_kw, svc.built, dry)
+    assert len(seen["owner"][0]) == len(seen["owner"][3]) == 2 and seen["tuned"] == seen["owner"]
+
+
 def test_run_with_no_list_wants_nobody(tmp_path):
     """No list for today or yesterday: the book wants nobody. It makes no sniper (nor for the verdicts' wallets), stops
     its sniper that holds nothing, records no list day, and a note says why, once a day."""
