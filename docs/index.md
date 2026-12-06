@@ -44,6 +44,7 @@
 | `superpowers/plans/2026-12-05-copy-list-rulings.md` | Every decision taken while building the copy list where the plan, spec or research left it open or was wrong, in order, each with what it costs if wrong | Claude |
 | `architecture.md` section "The daily copy list (copylist/)" | The modules, the files, the commands, the hourly unit, the three deviations from the research and the tape's limits | Claude |
 | `superpowers/plans/2026-12-05-copylist-live-copier.md` | The live copier's five tasks, each with its tests | Claude |
+| `superpowers/plans/2026-12-05-copylist-live-copier-rulings.md` | Every decision taken while building the live copier where the plan or spec left it open or was wrong, in order, each with what it costs if wrong | Claude |
 | `architecture.md` section "The copy list's live copier" | How the book trades the copy list, and its gaps | Claude |
 | `inbox/` | The owner's raw notes and screenshots, read-only for Claude | Owner |
 | `../README.md` | How to install and run everything, server included | Claude |

@@ -64,6 +64,27 @@ days this pricing makes +21.84 a day, against +23.58 with −0.056 on every copy
   day by itself (hourly at :47, catching up the last five days); its first real check is `copylist check` on a
   recorded day against the vendor's files.
 
+## The copier trades the best 40 traders (6 Dec)
+
+OKTech runs at most 40 snipers at once on a key (docs/oktech-audit-2026-11-06.md), so the live copier
+(docs/architecture.md, "The daily copy list") keeps one sniper for each of the best 40 traders, ranked by their wallet's
+list mean, and leaves the rest out. The paper above counts every listed trader. This check papers the same 18 whole days
+with the list cut the way the book cuts it: each trader's wallet with the most window copies, the best N by its mean.
+
+| Traders kept | SOL a day at 1 SOL | Worst day | Days down | Days better / worse than all |
+|---|---|---|---|---|
+| All (29 to 54 a day, 41 on average) | +23.31 | +11.40 | 0 | - |
+| The best 50 | +23.28 | +11.40 | 0 | 1 / 1 |
+| The best 40 | +23.15 | +11.40 | 0 | 4 / 4 |
+| The best 30 | +22.13 | +11.55 | 0 | 7 / 10 |
+| The best 20 | +20.36 | +8.01 | 0 | 3 / 15 |
+
+- 8 of the 18 days listed more than 40 traders. On those days the best 40 made +25.83 a day, everyone +26.19.
+- **What it changes:** nothing. The cap of 40 costs about 0.2 SOL a day on paper, so the +23 a day of a 1 SOL day
+  stands for the copier as built. Fewer than 30 traders starts to cost real money.
+- Code 3c803d0, the 7-day +0.10 list, one wallet per trader, each coin once, mixed pricing, a 0.01 bid, the sale 10 s
+  after the buy (the paper of 18:20). Scratchpad `capstudy/`: `scripts/cut.py` (`cut_result.json`).
+
 ## What the checks changed (10:20)
 
 **The 7-day list at 1 SOL and a 0.01 bid, mixed pricing: about +0.100 a copy over all its copies (09:30: +0.111) and
