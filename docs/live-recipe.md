@@ -4,6 +4,79 @@ The log of every live test, newest first: each entry's fills are live, with the 
 paid; paper numbers in an entry name their lab and landing. (Until 22 Nov this head, written on 5 Nov, said every
 number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
+## The copy list's landing test at 0.2 SOL: PLANNED, NOT STARTED (written 6 Dec 2026, before anything runs)
+
+**Under which yes.** The standing yes of 12 Nov (CLAUDE.md, rule 1): a live test of at most 0.2 SOL a buy and 2 SOL
+lost a day, from the sniper wallet, written here before it starts (what it tests, the sniper, the stop rule) and after
+(every fill). This test is inside both numbers, so once a server runs this code it may start without a further yes.
+Starting it is still a step of its own: its start time (UTC) is written here when it is taken. Nothing in the plan
+that built the copier (docs/superpowers/plans/2026-12-05-copylist-live-copier.md) starts it. The repo has had no
+server since 26 Nov, and no server runs this code yet; the owner is to rent one.
+
+**What it tests.** Where OKTech's copies of the daily copy list's traders land at the list's 0.01 SOL bid. The paper
+priced each copy one trade behind the copied wallet's buy, with a penalty for the real place. The test passes when 7
+or more of its first 10 buys land first or one behind. It does not test whether the list makes money. The paper's
+money is at 1 SOL a buy (about +23 SOL a day over the 18 whole days, worst day about +10;
+docs/research/2026-12-05-copy-list-holdout.md, "The repo's copy list (18:20)"). At 0.2 SOL the test measures the
+place and cannot show profit.
+
+**What runs.** The book, in copylist mode, on the sniper wallet (`[operator] wallet`, and `[oktech] wallet` for the
+snipers): one OKTech copy sniper per listed trader, at most 80, each copying its trader's buys of 0.95 SOL or more,
+0.2 SOL a buy at a 0.01 SOL bid (priority 0.001 + tip 0.009), sold 10 s after the buy with a 35 % stop behind the
+timer (docs/architecture.md, "The copy list's live copier ([book] source copylist)"). The server's config file
+(`/etc/snipetech/snipetech.toml`) must hold:
+
+```toml
+[book]
+source = "copylist"
+copylist_fill_sol = 0.2
+daily_risk_sol = 2.0  # SOL bought in a UTC day: the book halts after 10 buys
+day_stop_sol = 2.0    # SOL lost in a UTC day (the file's dump of the defaults says 1.0)
+```
+
+- The rest stays at the code's defaults: `copylist_min_leader_sol = 0.95`, `copylist_max_traders = 80`, the
+  `copylist` arm at 0.001 + 0.009. Of the four lines above, only `source` and `day_stop_sol` differ from the defaults.
+- The file is root's on the server and is set at the install: no `snipetech remote` command writes it.
+- The book is switched on (`/book on`, or `[book] enabled = true`), and the book and measure stages run (with their
+  timers every 5 minutes, else in the operator's round every 15). The verdict reads the measure stage's fills.
+- A copy list for today or yesterday exists (`list_<day>.json`, written by the hourly `copylist daily`). The first
+  list needs copies of the 7 days before it: from the bought trade files (`copylist build --source pfd`), or from
+  about a week of the server's own tape.
+
+**Stop rules.**
+- The book halts for the rest of the UTC day once 2 SOL is bought (10 buys) or 2 SOL is lost. A halt creates and
+  starts nothing, and stops the snipers once the wallet holds nothing. No sniper is stopped while the wallet holds a
+  coin.
+- Both caps are read at each book run from the measured fills. Buys made between two runs, and buys by snipers kept
+  while the wallet holds a coin (each sniper can make up to 3), come on top of the 10.
+- The owner's wallet-wide guard (`/risk`) halts the book too. With no word from the owner it trips at a 1 SOL day loss
+  or with the wallet under 10 SOL (operator/risk_guard.py). So the tighter day stop is then the guard's 1 SOL, and
+  with under 10 SOL in the wallet nothing starts. `/risk` is the owner's to change (or the cloud session's, with the
+  owner's OK in chat).
+- A `/risk` day stop the owner sets replaces `day_stop_sol`, and `/risk stop off` lifts the day stop and the 2 SOL cap
+  of SOL bought together (book/switch.py, `book_stops`). So the test runs only while the day stop is a number.
+- The test ends at its 10th measured buy: the book is then switched off (`/book off`, or `snipetech remote --wait run
+  book off`), which stops its snipers once the wallet holds nothing. Left on, it would start again the next UTC day.
+- A coin still held a minute after its sale was due gets the unsold-coin watch's line, and is sold with
+  `/sell <coin>`.
+
+**How it is read.** `snipetech remote --wait run copylist landing --since <the start, UTC>` (`--json` for every field)
+judges the first 10 buys of the `copylist` arm in the measured fills.
+- Each buy's place is `trades_behind`: the other traders' buys between the copied wallet's buy and ours, as the
+  measure stage records it. It leaves out the copied wallet's own pack and its known companions; companions not known
+  are counted, which is stricter.
+- A buy whose place is not known counts against the test, never as landed. Failed sends and sells are not buys and
+  are not counted.
+- The verdict: `waiting` (fewer than 10 buys), `pass` (7 or more first or one behind) or `fail`.
+
+**After it.** A pass leads to the owner's next step: copies at 1 SOL for a day, with the 2 SOL daily stop. That is a
+run for profit at a bigger size, so it needs the owner's yes for that step (CLAUDE.md, rule 1) and its own entry here
+before it starts, with its own settings (at 1 SOL a buy, the 2 SOL cap of SOL bought would halt it after two buys). A
+fail starts no size step.
+
+**What happened.** Nothing yet. When the test starts, this entry is written again: the start time (UTC), the
+server's commit, the snipers, and then every fill (its time, the copied wallet, its place, its result).
+
 ## The claim landing test at 0.1 SOL: PREPARED 3 Dec 2026 11:40 UTC, settings and judging corrected 12:40 UTC after the research checkers, its expectation and value shares 13:50 UTC after research run 2, two tips (0.05, then 0.002) 4 Dec 05:15 UTC after research run 7; THE OWNER'S YES 4 Dec ~09:48 UTC; made by hand on OKTech's own page (the server and its OKTech key are gone since 26 Nov); NOT YET STARTED
 
 **Under which yes.** The standing yes of 12 Nov covers it (a live test up to 0.2 SOL a buy and 2 SOL lost a day, from

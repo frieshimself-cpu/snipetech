@@ -6,6 +6,29 @@ as part of our signal, enter one step behind, and make the money where they make
 that keep running after the first seconds, with a scale-out exit. Everything below is paper-tested
 first on the server's recording and only then run live in capped batches.
 
+## 6 Dec, 01:20: the book can now trade the daily copy list; it has never run, and there is no server
+
+- **Built (5-6 Dec; docs/architecture.md, "The copy list's live copier").** With `[book] source = "copylist"`, a
+  setting only the owner changes, the book trades the daily copy list. Each run reads today's list, else yesterday's.
+  It keeps one OKTech copy sniper per listed trader, on the trader's buys of 0.95 SOL or more: 0.2 SOL a buy at the
+  list's 0.01 SOL bid, sold 10 s after the buy with a 35 % stop behind the timer. With no list it wants nobody. The
+  owner hears one message a run. `snipetech copylist landing` judges the landing test from the measured fills. The
+  default (`"verdicts"`) leaves the book as it was.
+- **Not proven.** It has never run: there has been no server since 26 Nov.
+  - The paper's money is at 1 SOL a buy (about +23 SOL a day over the 18 whole days, worst day about +10; the
+    section below). The 0.2 SOL landing test judges where the copies land, not profit.
+  - About 21 buys a day (beside about 301 once-per-coin buys a day) would be a second buy of a coin another trader's
+    copy already holds; the paper does not count them. One sniper that follows many wallets would close it (OKTech
+    playbook questions 7 and 20, unanswered).
+  - The 35 % stop is not in the paper, which holds only the price at the 10 s sale.
+- **What the owner does next.**
+  1. Rent a server and send its ops URL.
+  2. Then the install, and the 0.2 SOL landing test under the standing yes (docs/live-recipe.md, "The copy list's
+     landing test at 0.2 SOL"). It needs a copy list for today or yesterday. The first list needs the 7 days before
+     it: from the bought trade files, or from about a week of the server's own tape.
+  3. If 7 or more of its 10 buys land first or one behind: copies at 1 SOL for a day, with the 2 SOL daily stop. That
+     is a run for profit at a bigger size, so it needs the owner's yes.
+
 ## 5 Dec, 18:20: the repo's daily copy list reproduces the research; about +23 SOL a day over the 18 whole days
 
 - **Built (`snipetech copylist`; docs/research/2026-12-05-copy-list-holdout.md, "The repo's copy list").** On a server

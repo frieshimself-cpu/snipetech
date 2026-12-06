@@ -17,6 +17,8 @@ is still needed before any live step beyond the standing yes for small tests (CL
 2. A timer runs it every hour (`copylist daily`), building each day as soon as the tape's copy covers it, so the
    list never depends on a session.
 3. The live copier's route is designed here; it is built in a second plan, after the first landing test.
+   Corrected 6 Dec: the second plan built the copier on 5-6 Dec, before any landing test, because the landing test
+   runs through it (docs/superpowers/plans/2026-12-05-copylist-live-copier.md). No server runs it yet.
 
 ## Decisions
 
@@ -147,6 +149,18 @@ the first copy that covers it.
   allows 200 snipers a key).
 - **Open, for OKTech:** can one sniper follow many wallets, or skip a coin the wallet already holds (playbook questions
   7 and 20)? Either would give each coin once across traders.
+- **Built on 5-6 Dec, before any landing test** (docs/superpowers/plans/2026-12-05-copylist-live-copier.md). How it
+  works: docs/architecture.md, "The copy list's live copier ([book] source copylist)". The decisions:
+  - one wallet per trader: the trader's listed wallet with the most copies in the window, a tie going to the smallest
+    address, as the paper's `keep="trader"` chooses (+23.31 SOL a day against +22.72 for the files' order, over the
+    18 whole days at 1 SOL); a trader's wallets are linked across today's and yesterday's lists;
+  - the 35 % stop stays behind the 10 s timer, not waived: a price stop is the one exit not seen failing on a
+    sniper's last buy (oktech.py, `EXIT_MAX_STOP_LOSS`); what it does to the paper's numbers is not known;
+  - the second buys stay open: each trader's sniper buys on its own, so about 21 buys a day (16 Nov - 3 Dec, beside
+    about 301 once-per-coin buys a day) are a second buy of a coin another trader's copy holds; the paper does not
+    count them, and the OKTech questions above would close the gap;
+  - the bid (0.001 + 0.009), the fill (0.2 SOL) and the floor (0.95 SOL) go out exactly, only the owner sets them,
+    and at most 80 traders run at once.
 
 ## Testing
 
@@ -161,4 +175,5 @@ the first copy that covers it.
 ## Not in this design
 
 The SOL reading; landings other than C1 and A1; the block readings (the paper takes the checked penalty; reading the
-place from the tape's `pos` and fees comes later); the live copier's code.
+place from the tape's `pos` and fees comes later); the live copier's code (built since, by the second plan:
+docs/superpowers/plans/2026-12-05-copylist-live-copier.md).

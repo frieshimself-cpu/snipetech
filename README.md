@@ -359,6 +359,16 @@ per action per day, and calls OKTech for nothing; the owner reads a day of those
 the config file, after which every stop, create and start is a Telegram line. `--live` on the command line is
 refused while the config says disabled.
 
+**The copy list as the book's source (6 Dec; the owner's setting).** With `[book] source = "copylist"` (the default
+is `"verdicts"`) the book trades the daily copy list in place of the qualify verdicts. Each run reads today's list,
+else yesterday's (never an older one, never past a newer file that cannot be read). It keeps one wallet per listed
+trader (at most `copylist_max_traders`, 80) and gives each a copy sniper on the trader's buys of
+`copylist_min_leader_sol` (0.95 SOL) or more: `copylist_fill_sol` (0.2 SOL) a buy at the `copylist` arm's 0.01 SOL
+bid, sold 10 s after the buy with a 35 % stop behind the timer. No list means nobody is wanted. The stops above apply
+as they are, the owner hears one message a run, and only the owner sets these keys. `snipetech copylist landing`
+judges the landing test from the measured fills. How it works and what is not proven: docs/architecture.md, "The copy
+list's live copier"; the test: docs/live-recipe.md.
+
 **Events (phase 5).** `snipetech events poll` (a service, once a minute) writes the trending and graduating lists
 from SolanaTracker and Birdeye into an `events` table, once per appearance (pump.fun's own feed sits behind a
 Cloudflare browser check and is not used). `snipetech events scan` (hourly) adds the exact chain facts: the first
