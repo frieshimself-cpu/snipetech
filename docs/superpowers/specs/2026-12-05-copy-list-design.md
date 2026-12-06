@@ -146,7 +146,8 @@ the first copy that covers it.
     exception;
   - 0.2 SOL a buy in the landing test (the standing yes); 1 SOL only with the owner's yes.
 - **The book's wanted set** comes from `list_<day>.json` for an arm `copylist` (the book keeps 6 wallets today; OKTech
-  allows 200 snipers a key).
+  allows 200 snipers a key). Corrected 6 Dec: 200 is OKTech's cap on all tasks a key; it runs at most 40 at once
+  ("40 running / 200 tasks", docs/oktech-audit-2026-11-06.md), and takes 20 creates a minute.
 - **Open, for OKTech:** can one sniper follow many wallets, or skip a coin the wallet already holds (playbook questions
   7 and 20)? Either would give each coin once across traders.
 - **Built on 5-6 Dec, before any landing test** (docs/superpowers/plans/2026-12-05-copylist-live-copier.md). How it
@@ -160,7 +161,13 @@ the first copy that covers it.
     about 301 once-per-coin buys a day) are a second buy of a coin another trader's copy holds; the paper does not
     count them, and the OKTech questions above would close the gap;
   - the bid (0.001 + 0.009), the fill (0.2 SOL) and the floor (0.95 SOL) go out exactly, only the owner sets them,
-    and at most 80 traders run at once.
+    and at most 40 traders run at once, the best by list mean (80 until 6 Dec, read from the 200 tasks above). On the
+    repo's own paper at 1 SOL over the 18 whole days, the best 40 make +23.15 SOL a day against +23.31 for every
+    listed trader (worst day +11.40 for both): the cap costs about 0.2 SOL a day, under 1 %;
+  - added 6 Dec, after the final review: a run makes at most 18 snipers, and the rest wait for the next run; a list is
+    traded only when chosen from a whole window (`copylist_min_window_days`, 7 days); the landing test ends itself at
+    `copylist_stop_after_buys` buys (its paste sets 10); and the book makes, starts and stops nothing while OKTech
+    lists no wallet under the name its creates give (the address cannot be checked).
 
 ## Testing
 

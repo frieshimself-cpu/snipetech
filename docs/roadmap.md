@@ -9,29 +9,42 @@ first on the server's recording and only then run live in capped batches.
 ## 6 Dec, 01:20: the book can now trade the daily copy list; it has never run, and there is no server
 
 - **Built (5-6 Dec; docs/architecture.md, "The copy list's live copier").** With `[book] source = "copylist"`, a
-  setting only the owner changes, the book trades the daily copy list. Each run reads today's list, else yesterday's.
-  It keeps one OKTech copy sniper per listed trader, on the trader's buys of 0.95 SOL or more: 0.2 SOL a buy at the
-  list's 0.01 SOL bid, sold 10 s after the buy with a 35 % stop behind the timer. With no list it wants nobody. The
-  owner hears one message a run. `snipetech copylist landing` judges the landing test from the measured fills. The
-  default (`"verdicts"`) leaves the book as it was.
+  setting only the owner changes, the book trades the daily copy list. Each run trades today's list, else yesterday's.
+  It keeps one OKTech copy sniper per listed trader, at most 40, on the trader's buys of 0.95 SOL or more: 0.2 SOL a
+  buy at the list's 0.01 SOL bid, sold 10 s after the buy with a 35 % stop behind the timer. With no list it wants
+  nobody. The owner hears one message a run. `snipetech copylist landing` judges the landing test from the measured
+  fills. The default (`"verdicts"`) leaves the book as it was.
+- **Guards added after the final review (6 Dec).**
+  - At most 40 traders, because OKTech runs at most 40 snipers a key at once; a run makes at most 18 snipers (OKTech
+    takes 20 creates a minute), and the rest wait for the next run.
+  - A list is traded only when chosen from a whole 7-day window.
+  - The landing test ends itself at its 10th buy and tells the owner.
+  - Nothing is made, started or stopped while OKTech lists no wallet under the name the book's snipers buy from
+    (`SNIPER` unless the paste names another); the wallet's address cannot be checked.
+  - A copy OKTech sends without its tip now counts in the landing verdict (about one buy in ten would have been
+    missed).
 - **Not proven.** It has never run: there has been no server since 26 Nov.
-  - The paper's money is at 1 SOL a buy (about +23 SOL a day over the 18 whole days, worst day about +10; the
-    section below). The 0.2 SOL landing test judges where the copies land, not profit.
+  - The paper's money is at 1 SOL a buy (the repo's own paper, a 0.01 SOL bid, each coin once, the 18 whole days):
+    every listed trader +23.31 SOL a day, the best 40 the copier trades +23.15 (worst day +11.40 for both), so the cap
+    of 40 costs about 0.2 SOL a day. The 0.2 SOL landing test judges where the copies land, not profit.
   - About 21 buys a day (beside about 301 once-per-coin buys a day) would be a second buy of a coin another trader's
     copy already holds; the paper does not count them. One sniper that follows many wallets would close it (OKTech
     playbook questions 7 and 20, unanswered).
   - The 35 % stop is not in the paper, which holds only the price at the 10 s sale.
 - **What the owner does next** (the details: docs/live-recipe.md, "The copy list's landing test at 0.2 SOL").
   1. Rent a server, run the one-line install, and send its ops URL.
-  2. Paste one root command on the server, written by the session. The install cannot do this step. It sets four
-     values in place in the config file's `[book]` table (source, fill, daily cap, day stop) and the sniper wallet.
-     It also switches on the book's and the measure stage's timers. The book buys nothing until the test switches it
-     on. Before it, the owner confirms in OKTech that the wallet named `SNIPER`, which the book's snipers buy from, is
-     the sniper wallet; if not, the paste also names the right OKTech wallet.
+  2. Paste one root command on the server, written by the session. The install cannot do this step. It sets five
+     values in place in the config file's `[book]` table (source, fill, daily cap, day stop, and the test's end at 10
+     buys) and the sniper wallet. It also switches on the book's and the measure stage's timers. The book buys nothing
+     until the test switches it on. Before it, the owner confirms in OKTech that the wallet named `SNIPER`, which the
+     book's snipers buy from, is the sniper wallet; if not, the paste also names the right OKTech wallet. The book
+     checks that name itself, but not the address.
   3. A session or the server's agents then run the 0.2 SOL landing test under the standing yes. Whoever starts it
-     first checks today's list: it must be chosen from 7 days of copies, none missing (`window_days`). The code does
-     not wait for them. The 7 days come from the bought trade files, or from about a week of the server's own tape.
-     Whoever starts it also switches the book off at its 10th buy.
+     first checks today's list: it must be chosen from 7 days of copies, none missing (`window_days`); the book now
+     refuses a list chosen from fewer days too. They also check `oktech status`: room for the copier, and no book
+     sniper on another arm. The 7 days come from the bought trade files, or from about a week of the server's own
+     tape. The test ends itself at its 10th buy and tells the owner; whoever started it sends `book off` only if that
+     note did not come.
   4. If 7 or more of its 10 buys land first or one behind: copies at 1 SOL for a day, with the 2 SOL daily stop. That
      is a run for profit at a bigger size, so it needs the owner's yes.
 

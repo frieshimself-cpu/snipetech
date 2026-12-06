@@ -721,6 +721,13 @@ Why the coin matters:
     service (Jito, Helius Sender, Astralane)": not every tip service was quick.
 39. Is it `tipAmount` or `priorityFee` that moves ClaimSniper's buy earlier, does it honour `computeUnits`, and does a
     tip ever buy the place ahead of a buyer that reached the leader first?
+40. Can our key run more than 40 snipers at once? (Added 6 Dec: on 8 of the 18 whole days 16 Nov - 3 Dec the repo's
+    copy list named more than 40 traders, and the 5 Dec starter list names 86; the copier runs the best 40,
+    docs/architecture.md, "The copy list's live copier".)
+41. When a key already runs 40 snipers, how is a start past the cap refused: an error on the start call (what status
+    and message), or does the task stay idle, or start when a slot frees?
+42. Does `GET /wallets` give each wallet's address beside its name? Our code reads names only (service.py,
+    `oktech_status`), so the book can check that a wallet named `SNIPER` exists, not that it is the sniper wallet.
 
 **Feature request (4 Dec ~03:10 UTC; the owner: "I can get the oktech owner to add that in").** The owner passes it to
 OKTech's owner. With it, ClaimSniper picks the claim bots' coin by itself, and no watcher or trigger of ours is needed.
@@ -772,7 +779,9 @@ fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviousl
 
 Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
 ClaimSniper the right coin, 36 to 37 how often it can change the list, and 38 to 39 where its speed comes from (the
-way it sends, the tip or the priority fee).** **The 22 Nov plan's six, in its order: 6 (the signer check),
+way it sends, the tip or the priority fee).** **For the copy list's copier, 40 and 41 decide how many traders it can
+run and what a run past the cap sees, and 42 whether the book can check the wallet's address itself.** **The 22 Nov
+plan's six, in its order: 6 (the signer check),
 20, 10, 21, 22, and 9 with 23.** The smoke tests of 23 Nov add 24 to 26, and the 0.2 SOL test 27 to 29 and 31: each costs a live run copies, shots or exits today. Question 30 decides whether the place right behind the big wallets can be ours at all.
 The rest can wait a day.
 

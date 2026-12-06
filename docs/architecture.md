@@ -1095,14 +1095,22 @@ and verdict mode never hands out the copy list's arm. No server runs it yet: not
 (the landing test's verdict). Below, "our wallet" is the sniper wallet the book trades from.
 
 **What the book reads, and when.**
-- Each book run reads one list file: today's (`<data>/copylist/list_<day>.json`, the UTC date of the run), else
-  yesterday's. It never reads an older one.
+- Each book run trades one list file: today's (`<data>/copylist/list_<day>.json`, the UTC date of the run), else
+  yesterday's. It never reads an older one. When today's is traded, yesterday's adds its trader links, never rows
+  (below).
 - The newer of the two files decides. When it exists but cannot be read, nothing is traded that run, even if the
   older file is good. Cannot be read: not JSON, a file that holds no list of wallets (JSON null among them), an entry
-  without a wallet, a mean that is not a finite number, no valid day. A file is never read in part.
-- With no list, or one that cannot be read, the book wants nobody, so the snipers that hold nothing are stopped. One
-  note goes out a day (to the owner while the book is live, else only into the notes): "no copy list for today or
-  yesterday", or "the copy list of <day> cannot be read" with the reason.
+  without a wallet, a mean or a count of copies that is not a finite number, no valid day, or (since 6 Dec) a day that
+  is not the day in the file's name (an older day's list copied or renamed into it). A file is never read in part.
+- Since 6 Dec only a list chosen from a whole window is traded: its `window_days.found` must hold at least min(its
+  rule's window, `copylist_min_window_days`, 7 by default) days (book/copylist.py, `window_short`). A partial day
+  (built with at most an hour of holes) counts as found; a list that does not say its window counts as not whole. The
+  paper scored lists chosen from whole 7-day windows. The cost: one lost day leaves the copier with nobody to copy
+  for up to 7 days, unless the owner sets a lower number or the day is rebuilt from the bought trade files.
+- With no list, one that cannot be read, or one not chosen from a whole window, the book wants nobody, so the snipers
+  that hold nothing are stopped. One note goes out a day (to the owner while the book is live, else only into the
+  notes): "no copy list for today or yesterday", "the copy list of <day> cannot be read" with the reason, or "the copy
+  list of <day> is not traded: it was chosen from 5 of 7 days".
 - The qualify verdicts are not read in this mode. `/book status` names the list's day and how many of its traders
   the book ranks, or says there was no copy list to trade.
 
@@ -1114,8 +1122,18 @@ and verdict mode never hands out the copy list's arm. No server runs it yet: not
   with the most copies in the window, a tie going to the smallest address. On paper (the 7-day list, the 18 whole
   days, 1 SOL a copy), one wallet per trader made +23.31 SOL a day against +22.72 for the files' order
   (docs/research/2026-12-05-copy-list-holdout.md, "The repo's copy list (18:20)").
-- At most 80 traders run at once (`copylist_max_traders`), the best list mean first (a wallet's live mean once it has
-  10 live fills). The list's own rule chose them, so the verdicts' bar (`min_score`) does not apply.
+- At most 40 traders run at once (`copylist_max_traders`; 80 until 6 Dec): OKTech runs at most 40 snipers a key at
+  once, of the 200 tasks it keeps (docs/oktech-audit-2026-11-06.md, "40 running / 200 tasks"). The best list mean goes
+  first. A wallet with 10 live fills is ranked by its live mean divided by the fill, which puts it on the list's scale
+  (SOL per 1 SOL copy); the live record holds no buy sizes, so the mean is divided, not each trip. The list's own rule
+  chose them, so the verdicts' bar (`min_score`) does not apply.
+- What the cap costs on paper (the repo's own paper, rule 7d10, a 0.01 SOL bid, each coin once, 1 SOL a buy, the 18
+  whole days): every listed trader +23.31 SOL a day and the best 40 +23.15 (worst day +11.40 for both), the best 20
+  +20.36. 8 of the 18 days listed more than 40 traders. So the cap of 40 costs about 0.2 SOL a day, under 1 %.
+- A run makes at most 18 snipers (OKTech takes 20 creates a minute a key) and begins none 60 s after its first, best
+  first (book/run.py, `CREATES_PER_RUN`, `CREATE_SECS`). The rest wait for the next run, five minutes later, and the
+  run says how many wait: a first run on a list of 40 traders makes them over three runs or more. Starts are not
+  bounded: no limit of OKTech's on starts is on record.
 
 **One sniper per trader, across days.**
 - Two wallets are one trader when they share the list's trader id (a co-buying group's smallest address) in today's
@@ -1139,12 +1157,16 @@ and verdict mode never hands out the copy list's arm. No server runs it yet: not
   is off: the paper sold at 10 s whatever the copied wallet did. When this exit cannot be sent (`oktech.validate_exit`
   finds a problem), no sniper is made, never one with another exit, and one note goes out a day.
 - Owner-only (`config.never_tunable`): `book.source`, `book.copylist_fill_sol`, `book.copylist_min_leader_sol`,
-  `book.copylist_max_traders` and every `book.bid_arms.copylist.*` key. The strategist cannot change them.
+  `book.copylist_max_traders`, `book.copylist_stop_after_buys`, `book.copylist_min_window_days` and every
+  `book.bid_arms.copylist.*` key. The strategist cannot change them.
 - A setting that is not set: if `copylist_fill_sol` or `copylist_min_leader_sol` is not a positive number, copylist
-  mode books nobody. Nothing stands in for either: a floor of 0 would copy every dust buy, which the paper never
-  scored. `/book on`, the stop reasons, the agents' line and the digest say which setting is missing.
+  mode books nobody. Since 6 Dec a floor that OKTech's minSol, sent at three decimals (oktech.py), would make 0 (under
+  about 0.0005 SOL) counts as not set too. Nothing stands in for either: a floor of 0 would copy every dust buy, which
+  the paper never scored. `/book on`, the stop reasons, the agents' line and the digest say which setting is missing.
 - Like every arm, the `copylist` arm is never deleted from the defaults (config.py: a retired arm stays defined so
-  measure can still tell its old fills by their fee). If the copier is ever given up, its arm is marked retired.
+  measure can still tell its old fills by their fee). To give up the copier, set `[book] source` back to
+  `"verdicts"`: verdict mode never hands out this arm. Marking the arm retired does nothing in copylist mode
+  (policy.py, `copylist_arms`, ignores the flag).
 
 **The 35 % stop: a departure from the paper.** The paper sold every copy 10 s after the buy, with no stop. Every exit
 a live sniper runs must pass `oktech.validate_exit`, which demands a stop-loss of at most 35 % (oktech.py,
@@ -1164,6 +1186,14 @@ that trades a dollar coin or wrapped SOL is not copied, and one whose live copie
   stopped sniper made under the other source is replaced while our wallet holds nothing, so an old sniper is never
   started again on the other source's terms. With a coin held it is started, as always: it may be the one to sell it.
 
+**OKTech's wallet is checked (since 6 Dec, in both modes).** A run checks that OKTech's answer (`oktech status`) lists
+a wallet under the name the book's creates give (`[oktech] wallet`; empty: `SNIPER`; book/run.py,
+`_oktech_wallet_problem`). When it does not, or the answer names no wallets, that run makes, starts, replaces and
+stops no sniper and clears no ended task: every sniper is kept as it is, so no stop can strand a coin. The owner is
+told once a day. The address is not checked: OKTech's answer, as the repo records it, names its wallets by name alone
+(service.py, `oktech_status`), and no answer on record gives an address. So the owner's check that the wallet of that
+name is the sniper wallet stays (docs/live-recipe.md, the start check; OKTech playbook question 42).
+
 **The owner's drop.**
 - In copylist mode only the owner's own drops take a trader off the list: `snipetech book drop <wallet>` (from the
   cloud session, `snipetech remote --wait run book drop <wallet>`). Since 293a6e4 (5 Dec, 23:52 UTC) a drop also
@@ -1181,7 +1211,14 @@ that trades a dollar coin or wrapped SOL is not copied, and one whose live copie
 **One message a run.** In copylist mode the owner gets a run's lines as one Telegram message when the run ends, cut
 at 3,500 characters with "… (<n> more lines in the notes)". Forty traders would otherwise be about 80 messages in a
 first run, and two for every buy after it. Verdict mode keeps one message per line. The notes file still holds every
-line. A run cut off by its time limit (four minutes on the book's own timer) sends nothing; its lines are in the notes.
+line.
+- A run cut off on its way (since 6 Dec): `book run` turns SIGTERM (the machine ends the book's unit after four
+  minutes; `systemctl stop`) and Ctrl+C into a cancel, as the watch command does. The run adds a line that it was cut
+  off, its message still goes out (until 6 Dec it sent nothing), and the command ends with code 1. The 18 creates and
+  their 60 s keep a run well inside the four minutes.
+- What a cancel leaves is what a kill at the same moment would. A create cut off while OKTech makes it can leave a
+  sniper there with no record here: a later run starts it like any idle sniper of a wallet it ranks, and never
+  replaces it before its 3 buys (its buys are not counted without our record of it).
 
 **The known gap: about 21 second buys a day.** Each trader's sniper buys on its own. Over 16 Nov - 3 Dec (18 days),
 about 21 buys a day would have been a second buy of a coin another trader's copy already held, beside about 301
@@ -1193,16 +1230,44 @@ unanswered.
 read-only, and writes nothing: the buys of the `copylist` arm from `--since` on (`YYYY-MM-DDTHH:MM` in UTC, or unix
 seconds; by default from the arm's first fill), in time order. It judges the first 10.
 - The place is `trades_behind` as the measure stage records it: the other traders' buys between the copied wallet's
-  buy and ours. That count leaves out the copied wallet's own pack and its known companions. Companions not known are
-  counted, which is stricter.
+  buy and ours. That count leaves out the copied wallet's own pack and its known companions.
+- That place leans both ways. It is counted from the newest buy before ours of any wallet our snipers follow
+  (measure/classify.py), so on a coin two listed traders bought (about 21 a day on paper) it is counted from the later
+  one, which flatters us. Companions come from the tape's own reading of who buys together
+  (measure/chain_landing.py), not from the list's trader groups, and one the tape does not know is counted as a buyer
+  ahead, which is stricter. At 7 of 10, one such buy can decide the verdict.
+- A buy's arm (since 6 Dec) is the arm of the sniper that copied it, by our own record, before the fee rule: when the
+  snipers of ours alive at the buy that follow the copied wallet name one arm between them, the buy takes it
+  (measure/classify.py, `copier_arm`). OKTech sends a buy now and then without its tip (4 of 39 in the 6 Nov audit,
+  docs/oktech-audit-2026-11-06.md), and the copy list's 0.001 + 0 would otherwise be filed under control and never
+  counted. A sniper made by hand, two arms on one wallet, or a fee far above the arm's bid leave the buy to the fee
+  rule, as before.
 - A buy lands when it is first or one behind (`trades_behind` 0 or 1). A buy whose place is not known counts against
   the test, never as landed. Failed sends and sells are not buys, and are not counted.
 - The verdict is `waiting` while fewer than 10 buys exist, `pass` when 7 or more of the 10 landed, `fail` otherwise.
   It also gives the median place of the buys whose place is known, and each buy with its time, copied wallet and place.
-- At 0.2 SOL the test judges where the copies land, not profit. The paper's numbers (about +23 SOL a day over the 18
-  whole days, worst day about +10) are at 1 SOL a buy.
+- At 0.2 SOL the test judges where the copies land, not profit. The paper's numbers are at 1 SOL a buy: every listed
+  trader +23.31 SOL a day over the 18 whole days, the best 40 the copier trades +23.15 (worst day +11.40 for both).
 - On the server: `snipetech remote --wait run copylist landing --since <the test's start, UTC>`. The test itself, its
   settings and its stop rule: docs/live-recipe.md, "The copy list's landing test at 0.2 SOL".
+
+**The test ends itself: `[book] copylist_stop_after_buys` (since 6 Dec).** 0 by default (never); the test's root
+paste sets 10 (docs/live-recipe.md). In copylist mode, while the book is live, a run that finds that many buys of ours
+on the tape since the book was switched on (the time in the switch file, else the file's modification time;
+book/switch.py, `book_switched_at`) switches the book off in that run, as `book off` does (book/run.py,
+`_test_ended`). It then goes on as a run of a book that is off: it stops the snipers that hold nothing, keeps every one
+while our wallet holds a coin, and makes and starts nothing. It tells the owner once: "the copy list's test ended
+itself".
+- The buys are read on the tape as the book reads each sniper's buys: a send OKTech made without its tip counts, and
+  the owner's own buys (at fees no sniper of ours pays) do not. A buy of any sniper of ours counts, which errs early.
+  The tape can lag the chain: a buy it has not read yet is counted by a later run. The verdict counts only the
+  `copylist` arm's measured fills, so a buy of a sniper on another arm can leave it at `waiting` with 9; a new server
+  runs none (the start check).
+- With `[book] enabled = true` in the config file the book cannot switch itself off: a note says so once a day, and
+  nothing is counted. When the switch file cannot be removed, the run acts as off all the same and its note asks for
+  `book off`.
+- `book on` starts a new test, counted from then. Whoever started the test checks for the note, and sends `snipetech
+  remote --wait run book off` only if it did not come.
 
 **What the measure stage calls this exit.** `measure/exits.preset_name` names a timer with a stop and no copy exit
 `custom`, so this arm's fills carry the exit name `custom`. The exit shadow replays the menu's exits from each live

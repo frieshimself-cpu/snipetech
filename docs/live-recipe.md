@@ -16,16 +16,19 @@ server since 26 Nov, and no server runs this code yet; the owner is to rent one.
 **What it tests.** Where OKTech's copies of the daily copy list's traders land at the list's 0.01 SOL bid. The paper
 priced each copy one trade behind the copied wallet's buy, with a penalty for the real place. The test passes when 7
 or more of its first 10 buys land first or one behind. It does not test whether the list makes money. The paper's
-money is at 1 SOL a buy (about +23 SOL a day over the 18 whole days, worst day about +10;
-docs/research/2026-12-05-copy-list-holdout.md, "The repo's copy list (18:20)"). At 0.2 SOL the test measures the
-place and cannot show profit.
+money is at 1 SOL a buy (the repo's own paper, rule 7d10, a 0.01 SOL bid, each coin once, the 18 whole days 16 Nov -
+3 Dec): every listed trader +23.31 SOL a day, the best 40 the copier trades +23.15 (worst day +11.40 for both; 8 of
+the 18 days listed more than 40), so the cap of 40 costs about 0.2 SOL a day on paper, under 1 %. At 0.2 SOL the test
+measures the place and cannot show profit.
 
 **What runs.** The book, in copylist mode, on the sniper wallet (`[operator] wallet`, and `[oktech] wallet` for the
-snipers): one OKTech copy sniper per listed trader, at most 80, each copying its trader's buys of 0.95 SOL or more,
+snipers): one OKTech copy sniper per listed trader, at most 40, each copying its trader's buys of 0.95 SOL or more,
 0.2 SOL a buy at a 0.01 SOL bid (priority 0.001 + tip 0.009), sold 10 s after the buy with a 35 % stop behind the
-timer (docs/architecture.md, "The copy list's live copier ([book] source copylist)"). The rest stays at the code's
-defaults: `copylist_min_leader_sol = 0.95`, `copylist_max_traders = 80`, the `copylist` arm at 0.001 + 0.009. The
-verdict reads the measure stage's fills.
+timer (docs/architecture.md, "The copy list's live copier ([book] source copylist)"). 40 because OKTech runs at most 40
+snipers a key at once, of the 200 tasks it keeps (docs/oktech-audit-2026-11-06.md, "40 running / 200 tasks"); a run
+makes at most 18 (OKTech takes 20 creates a minute), best first, and the rest wait for the next run. The rest stays at
+the code's defaults: `copylist_min_leader_sol = 0.95`, `copylist_max_traders = 40`, `copylist_min_window_days = 7`,
+the `copylist` arm at 0.001 + 0.009. The verdict reads the measure stage's fills.
 
 **The root step after the install (the owner's, once).** The one-line install cannot set this test up.
 - It writes every default into `/etc/snipetech/snipetech.toml` with `snipetech init` (deploy/setup.sh):
@@ -39,6 +42,8 @@ verdict reads the measure stage's fills.
   - `[book] copylist_fill_sol = 0.2` (the default already);
   - `[book] daily_risk_sol = 2.0` (the default already): SOL bought in a UTC day, so the book halts after 10 buys;
   - `[book] day_stop_sol = 2.0` (the file's dump says 1.0): SOL lost in a UTC day;
+  - `[book] copylist_stop_after_buys = 10` (the file's dump says 0, never): the test ends itself at 10 buys (stop
+    rules, below);
   - `[operator] wallet`: the sniper wallet's public key, which the session puts in;
   - `[oktech] wallet`, only when the start check below finds OKTech's `SNIPER` wallet is not the sniper wallet: the
     sniper wallet's name in OKTech, by one more line of the same form,
@@ -46,7 +51,8 @@ verdict reads the measure stage's fills.
 - It also switches on `snipetech-measure.timer` and `snipetech-book.timer` (every 5 minutes), and reads the values
   back as the services do, through the package's own config loader, as the service user.
 
-The paste, its edit tried on a scratch copy of a fresh `snipetech init` file (6 Dec; a second run changes nothing):
+The paste, its edit tried on a scratch copy of a fresh `snipetech init` file (6 Dec, again after the line for
+`copylist_stop_after_buys`; a second run changes nothing):
 
 ```bash
 sudo sed -i -E \
@@ -54,15 +60,19 @@ sudo sed -i -E \
   -e '/^\[book\]$/,/^\[/ s/^copylist_fill_sol = .*/copylist_fill_sol = 0.2/' \
   -e '/^\[book\]$/,/^\[/ s/^daily_risk_sol = .*/daily_risk_sol = 2.0/' \
   -e '/^\[book\]$/,/^\[/ s/^day_stop_sol = .*/day_stop_sol = 2.0/' \
+  -e '/^\[book\]$/,/^\[/ s/^copylist_stop_after_buys = .*/copylist_stop_after_buys = 10/' \
   -e '/^\[operator\]$/,/^\[/ s/^wallet = .*/wallet = "<sniper wallet>"/' \
   /etc/snipetech/snipetech.toml
 sudo systemctl enable --now snipetech-measure.timer snipetech-book.timer
 sudo -u snipetech /opt/snipetech/.venv/bin/python -c 'from snipetech.config import Config
 c = Config.load("/etc/snipetech/snipetech.toml"); b = c.book
-print(b.source, b.copylist_fill_sol, b.daily_risk_sol, b.day_stop_sol, b.enabled, c.operator.wallet)'
+print(b.source, b.copylist_fill_sol, b.daily_risk_sol, b.day_stop_sol, b.copylist_stop_after_buys, b.enabled,
+      c.operator.wallet)'
 ```
 
-The last line it prints must read `copylist 0.2 2.0 2.0 False` and then the sniper wallet; the owner pastes it back.
+The last line it prints must read `copylist 0.2 2.0 2.0 10 False` and then the sniper wallet; the owner pastes it
+back. A file written by an older `snipetech init` has no `copylist_stop_after_buys` line, so the paste cannot set it
+and the line reads 0 there: the owner then adds `copylist_stop_after_buys = 10` under `[book]` by hand.
 
 **On and off.** `[book] enabled` stays `false` in the file: both off commands (`/book off`, `snipetech book off`)
 only delete the switch file, so they cannot undo a `true` there (book/switch.py, `book_switch`, `book_off_reply`).
@@ -74,52 +84,72 @@ README's `enabled = true` turns the book on for good; it is not the route for th
   `/book on` in Telegram. (`/book` in Telegram works once Telegram is set up and the commands or operator timer runs;
   the install does neither.)
 
-**The start check (for whoever starts the test).** The code does not wait for 7 days of copies. The hourly
-`copylist daily` writes today's list from whatever days it has (cli.py, `_copylist_list_day`; copylist/rule.py,
-`choose`), and the book trades any list it can read; it never reads `window_days`. On a new server the first lists
-name nobody, or are chosen from fewer than 7 days.
-- So whoever starts the test first reads today's list: `snipetech remote read copylist/list_<day>.json` (the ops
+**The start check (for whoever starts the test).** The hourly `copylist daily` writes today's list from whatever
+days it has (cli.py, `_copylist_list_day`; copylist/rule.py, `choose`). On a new server the first lists name nobody, or
+are chosen from fewer than 7 days. Since 6 Dec the book refuses such a list too: it trades one only when its
+`window_days.found` holds 7 days (`[book] copylist_min_window_days`, or the rule's window when shorter;
+book/copylist.py, `window_short`), and otherwise wants nobody and says once a day which list and why. The check stays.
+- Whoever starts the test first reads today's list: `snipetech remote read copylist/list_<day>.json` (the ops
   endpoint serves the files of the data directory, where the list is, except the database and the config files:
   ops.py, `op_read`, `_hidden`). They start only when its `window_days` shows 7 days in `found` and none in `missing`.
+- They then read `snipetech remote --wait run oktech status`. It must show room for the copier: OKTech runs at most 40
+  snipers a key at once and keeps at most 200 tasks, so the snipers running there now and the list's traders (at most
+  40) must fit in 40, and the tasks in 200. It must also show no book sniper on another arm (a name `snipetech copy
+  book … arm:control` or `arm:paid`): a verdict sniper that outlives the switch keeps its own fill, which can be above
+  0.2 SOL, until it is spent.
 - A partial day (in `window_days.partial`: built with at most an hour of holes, cli.py, `COPYLIST_MAX_HOLE_SECS`)
   counts as found, because this test judges where the copies land, not the list's money. This entry names each
   partial day before the start.
 - The 7 days come from the bought trade files (`copylist build --source pfd`), or from about a week of the server's
   own tape.
 - The wallet OKTech's snipers buy from must be the sniper wallet the paste names in `[operator] wallet`. With
-  `[oktech] wallet` empty, the book makes its snipers on the OKTech wallet named `SNIPER` (book/run.py:849; the
-  setting's comment, config.py:171, says OKTech's default wallet, but the book sends that name). `snipetech remote
-  --wait run oktech status` lists OKTech's wallets by name only (service.py:3600), so the owner confirms in OKTech
-  that the wallet named `SNIPER` has the sniper wallet's address. Otherwise the paste also sets `[oktech] wallet`.
+  `[oktech] wallet` empty, the book makes its snipers on the OKTech wallet named `SNIPER` (book/run.py, the create;
+  config.py, `[oktech] wallet`). `snipetech remote --wait run oktech status` lists OKTech's wallets by name only
+  (service.py, `oktech_status`), so the owner confirms in OKTech that the wallet named `SNIPER` has the sniper wallet's
+  address. Otherwise the paste also sets `[oktech] wallet`. Since 6 Dec the book checks the name itself: while OKTech
+  lists no wallet of that name, it makes, starts, replaces and stops no sniper, and tells the owner once a day. It
+  cannot check the address (no answer of OKTech's on record gives one), so the owner's check stays.
 - Why: the book looks only at `[operator] wallet`'s coins before it stops a sniper (book/run.py:562, :600, :922;
   policy.py:509), and the day's cap and the landing verdict count only the buys measured on that wallet
   (book/state.py:84; measure/run.py:767). A sniper buying from another wallet could be stopped before its 10 s sale,
   stranding the coin, and its buys would count toward neither the cap nor the verdict.
 
 **Stop rules.**
-- The book halts for the rest of the UTC day once 2 SOL is bought (10 buys) or 2 SOL is lost. A halt creates and
-  starts nothing, and stops the snipers once the wallet holds nothing. No sniper is stopped while the wallet holds a
-  coin.
+- The book halts for the rest of the UTC day once 2 SOL is bought (10 buys) or the day's loss reaches the day stop.
+  On a new server that is the owner's wallet-wide guard's 1 SOL (no word from the owner yet, below), before the book's
+  own 2 SOL. A halt creates and starts nothing, and stops the snipers once the wallet holds nothing. No sniper is
+  stopped while the wallet holds a coin.
 - Both caps are read at each book run from the measured fills. Buys made between two runs, and buys by snipers kept
   while the wallet holds a coin (each sniper can make up to 3), come on top of the 10.
 - The owner's wallet-wide guard (`/risk`) halts the book too. With no word from the owner it trips at a 1 SOL day loss
   or with the wallet under 10 SOL (operator/risk_guard.py). So the tighter day stop is then the guard's 1 SOL, and
   with under 10 SOL in the wallet nothing starts. `/risk` is the owner's to change (or the cloud session's, with the
-  owner's OK in chat).
+  owner's OK in chat). If the guard holds the test back, ask the owner about `/risk`, never about the wallet's SOL.
 - A `/risk` day stop the owner sets replaces `day_stop_sol`, and `/risk stop off` lifts the day stop and the 2 SOL cap
-  of SOL bought together (book/switch.py, `book_stops`). So the test runs only while the day stop is a number.
-- The test ends at its 10th measured buy. Whoever started it (a session, or the server's agents under the standing
-  yes) sends `snipetech remote --wait run book off` once `snipetech remote --wait run copylist landing` shows 10 buys;
-  the book then stops its snipers once the wallet holds nothing. The owner can end it at any time with `/book off`.
-  If nobody sends it, every later UTC day buys again, up to the daily caps, until someone does.
+  of SOL bought together (book/switch.py, `book_stops`); the code then keeps trading. So, as a rule: start the test
+  only while the day stop is a number, and if `/risk stop off` is sent while it runs, switch the book off
+  (`snipetech remote --wait run book off`).
+- The test ends itself at its 10th buy (`copylist_stop_after_buys = 10`, set by the paste; book/run.py, `_test_ended`).
+  The book run that finds 10 buys of ours on the tape since the book was switched on switches the book off, stops its
+  snipers once the wallet holds nothing, makes and starts nothing, and tells the owner once: "the copy list's test
+  ended itself". A send OKTech made without its tip counts; the owner's own buys do not. Whoever started the test (a
+  session, or the server's agents under the standing yes) checks for that note, and sends `snipetech remote --wait run
+  book off` only if it did not come. The owner can end it at any time with `/book off`. With `[book] enabled = true`
+  the book cannot switch itself off, and a note says so.
 - A coin still held a minute after its sale was due gets the unsold-coin watch's line, and is sold with
   `/sell <coin>`.
 
 **How it is read.** `snipetech remote --wait run copylist landing --since <the start, UTC>` (`--json` for every field)
 judges the first 10 buys of the `copylist` arm in the measured fills.
 - Each buy's place is `trades_behind`: the other traders' buys between the copied wallet's buy and ours, as the
-  measure stage records it. It leaves out the copied wallet's own pack and its known companions; companions not known
-  are counted, which is stricter.
+  measure stage records it. It leaves out the copied wallet's own pack and its known companions.
+- That place leans both ways. It is counted from the newest buy before ours of any wallet our snipers follow, so on a
+  coin two listed traders bought (about 21 buys a day on paper) it is counted from the later one, which flatters us.
+  Companions come from the tape's own reading of who buys together, not from the list's trader groups, and a
+  companion the tape does not know is counted as a buyer ahead, which is stricter. At 7 of 10, one such buy can
+  decide the verdict.
+- A buy's arm is the arm of the sniper that copied it, before the fee rule: OKTech sends a buy now and then without
+  its tip, and such a buy (0.001 + 0) would otherwise be filed under control and not counted.
 - A buy whose place is not known counts against the test, never as landed. Failed sends and sells are not buys and
   are not counted.
 - The verdict: `waiting` (fewer than 10 buys), `pass` (7 or more first or one behind) or `fail`.
