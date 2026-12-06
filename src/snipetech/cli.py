@@ -1587,14 +1587,18 @@ def build_parser() -> argparse.ArgumentParser:
     sp = cmd(
         "copylist",
         "the daily copy list (copylist/), read-only research: it trades nothing and is not `oktech copylist`, which "
-        "creates OKTech copy snipers. build = a day's copies and companion counts from the bought hourly files "
+        "creates OKTech copy snipers (the book trades the list when [book] source is copylist). landing = the "
+        "verdict of the first 10 measured buys of the copylist arm: pass when 7 or more landed first or one behind "
+        "the copied wallet (reads the fills, writes nothing). build = a day's copies and companion counts from the bought hourly files "
         "or the tape (holds a lab slot); list = who is listed on a day by a rule, from the copies of the days before "
         "it; paper = each rule's list papered on the day's own copies, kept by file and by trader; check = a day's "
         "copies from both sources compared, nothing written (holds a lab slot); daily = the hourly unit's run: each "
         "of the last days still missing built from the tape, today's list, the days built papered. Files in "
         "<data>/copylist/",
     )
-    sp.add_argument("action", choices=["build", "list", "paper", "check", "daily"])
+    sp.add_argument("action", choices=["build", "list", "paper", "check", "daily", "landing"])
+    sp.add_argument("--since", help="landing: YYYY-MM-DDTHH:MM (UTC) or unix seconds; the buys from then on "
+                    "(default: from the arm's first fill)")  # fmt: skip
     sp.add_argument("--day", help="YYYY-MM-DD (UTC), today or yesterday: every action but daily, which reads the date "
                     "itself (yesterday is the last day it builds, today the day it lists)")  # fmt: skip
     sp.add_argument("--source", choices=["pfd", "tape"], default="pfd", help="build: where the trades come from "
@@ -3339,6 +3343,8 @@ def _copylist(args, cfg: Config) -> int:
     from .copylist import store as cs
 
     try:
+        if args.action == "landing":
+            return _copylist_landing(args, cfg)
         folder = cs.root(cfg)
         if args.action == "daily":
             if args.day is not None:
@@ -3359,6 +3365,63 @@ def _copylist(args, cfg: Config) -> int:
     except ValueError as exc:
         print(f"copylist {args.action}: {exc}", file=sys.stderr)
         return 2
+
+
+def _copylist_since(text: str) -> int:
+    """landing's --since: YYYY-MM-DDTHH:MM (UTC) or unix seconds; ValueError in words otherwise."""
+    from datetime import UTC, datetime
+
+    try:
+        if text.strip().isdigit():
+            return int(text)
+        return int(datetime.strptime(text, "%Y-%m-%dT%H:%M").replace(tzinfo=UTC).timestamp())
+    except ValueError:
+        raise ValueError(f"--since is YYYY-MM-DDTHH:MM (UTC) or unix seconds, not {text!r}") from None
+
+
+def _copylist_landing(args, cfg: Config) -> int:
+    """`copylist landing [--since WHEN]`: the landing test's verdict from the copylist arm's measured buys (the
+    `fills` table, read-only), the first 10 judged (copylist/landing.py). Writes nothing."""
+    import sqlite3
+    from datetime import UTC, datetime
+
+    from .book.copylist import COPYLIST_ARM
+    from .copylist.landing import landing_verdict
+    from .store import Store
+
+    if args.day is not None:
+        raise ValueError("landing reads the measured fills; --day is for build, list, paper and check")
+    since = _copylist_since(args.since) if args.since is not None else 0
+    try:
+        store = Store(cfg.storage.db_path, readonly=True)  # never creates or changes the file
+    except (OSError, sqlite3.Error) as exc:
+        print(f"copylist landing: cannot read {cfg.storage.db_path}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        found = store._q(
+            "SELECT ts, sig, wallet_copied, trades_behind FROM fills WHERE bid_arm = ? AND side = 'buy' AND ts >= ? "
+            "ORDER BY ts, slot, pos_in_slot, sig",
+            (COPYLIST_ARM, since),
+        )
+    finally:
+        store.close()
+    rows = [{"ts": t, "sig": s, "wallet_copied": w, "trades_behind": b} for t, s, w, b in found]
+    out = landing_verdict(rows)
+    median = out["median_behind"]
+    lines = [
+        f"landing test: {out['verdict']}",
+        (
+            f"  fills {out['fills']}, judged {out['judged']}, first or one behind {out['first_or_one_behind']} "
+            f"(7 of 10 passes), place unknown {out['unknown']}, median behind {'-' if median is None else f'{median:g}'}"
+        ),
+    ]
+    if not rows:
+        lines.append("  no copylist buy measured yet" + (" since then" if since else ""))
+    for r in out["rows"]:
+        when = datetime.fromtimestamp(r["ts"], UTC).strftime("%Y-%m-%d %H:%M:%S")
+        place = "unknown" if r["trades_behind"] is None else f"{r['trades_behind']} behind"
+        lines.append(f"  {when} UTC  {str(r['sig'])[:8]}  copied {str(r['wallet_copied'] or '-')[:8]}  {place}")
+    return _copylist_say(args, out, lines)
 
 
 def _copylist_hour(ts: float) -> str:
