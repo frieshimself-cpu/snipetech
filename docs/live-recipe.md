@@ -6,7 +6,26 @@ number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
 
 ## The copy list's landing test at 0.2 SOL: PLANNED, NOT STARTED (written 6 Dec 2026, before anything runs)
 
-**The state on the new server (6 Dec 17:10 UTC), before the start.**
+**The state on the new server (6 Dec 17:30 UTC): the book is on, before the first buy.**
+- **Book on, 6 Dec 17:28:13 UTC** (`remote --wait run book on`, code 5505d84). The start check passed. Today's list
+  (17:26, rule 7d10): 84 wallets, 59 traders; window 7 days found, 0 missing, 2 partial (4 Dec with 32,400 s of
+  its curve uncovered, 5 Dec with 10,800 s); the book trades the best 40 traders. `oktech status` (17:27): the key
+  may create and start, 0 of 40 running, 33 of 200 tasks (old test snipers, all idle or finished, none of the book),
+  wallets SNIPER, MAIN, THIS, TECH NOW DEPLOY. The day stop is a number: 5 SOL. The book said: 0.2 SOL a buy at a
+  0.01 bid, sold 10 s after the buy with a 35 % stop, at most 2 SOL a day at risk, stops after a 5 SOL day loss.
+  Its run of 17:25 (before the switch) halted on the floor. The guard's 10 SOL floor (SOL and coins) holds it:
+  while the wallet is under it, the book makes and starts nothing. The first run after the wallet passes it makes
+  the snipers (18 a run) and starts them. The first buy's time is the test's start; the verdict is
+  `copylist landing --since 2026-12-06T17:28` (or from the arm's first fill, its default).
+- **Companions rebuilt, 17:16-17:26 UTC.** The curve files of 22-28 Nov were bought for their pairs alone (168
+  credits), and every day 22 Nov - 5 Dec was built again, oldest first. The window's days now know a trader's other
+  wallets from 7 to 13 earlier days (7,396 to 10,669 pairs; before: 0 to 6 days). The first pass's list had 83
+  wallets and 57 traders.
+- **Overnight (code 5505d84, deployed 17:27).** At 00:47 UTC on 7 Dec the daily writes the 7 Dec list from 6 of 7
+  days. The tape began 6 Dec 16:19, so 6 Dec is built by hand from the vendor's files after 02:00 (its last hours:
+  7 Dec 00 on the curve, 01 on PumpSwap), and the 7 Dec list is then written again. Until then the 6 Dec list
+  stands in, so the copier keeps trading (docs/architecture.md, the copier, "Overnight"). Without that build the
+  8 Dec list is short too and has no whole list to stand in: nobody would be copied.
 - **The owner's yes, 6 Dec ~16:53 UTC:** "ok do everything ig, ill put sol in later tho". It answered the step as
   asked: 0.2 SOL a copy from the sniper wallet 6VFrZ15Vi3cfZCL2MxiSrFBMdqphamoCmh8bc1UJF6at, each copy sold 10 s
   after the buy, the test ending after about 10 buys, at most 2 SOL lost a day. The session switches the book on once
@@ -22,12 +41,12 @@ number here was paper at about 1 trade behind and 0.0035 SOL a transaction.)
   They are built by hand with `copylist build --max-hole-secs 32400` and `10800` (code f933cbe), exactly their holes.
   Both are partial days: the copies whose stretch touches the gap are left out, and the list names both days.
   Without them the first whole window would have been 13 Dec.
-- **Companions are thin on a new server.** This server holds no pairs before 29 Nov. So the window's days know a
-  trader's other wallets from 0 to 6 earlier days; the paper used 28. The list can keep a wallet whose copies an
-  unknown companion flatters. The measure stage reads companions from the tape, which began 6 Dec 16:19, so a buy
-  behind the leader's own other wallets can read as behind outsiders. That makes the verdict stricter. Each judged
-  buy carries a `companions` field. A buy marked unknown, with buyers ahead, is read by hand against the copy
-  list's own pairs before the verdict stands.
+- **Companions are thinner on a new server.** This server holds no pairs before 22 Nov. So the window's days know a
+  trader's other wallets from 7 to 13 earlier days (after the rebuild above); the paper used 28. The list can keep a
+  wallet whose copies an unknown companion flatters. The measure stage reads companions from the tape, which began
+  6 Dec 16:19, so a buy behind the leader's own other wallets can read as behind outsiders. That makes the verdict
+  stricter. Each judged buy carries a `companions` field. A buy marked unknown, with buyers ahead, is read by hand
+  against the copy list's own pairs before the verdict stands.
 
 **Under which yes.** The standing yes of 12 Nov (CLAUDE.md, rule 1): a live test of at most 0.2 SOL a buy and 2 SOL
 lost a day, from the sniper wallet, written here before it starts (what it tests, the sniper, the stop rule) and after
