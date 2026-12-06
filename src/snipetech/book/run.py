@@ -435,23 +435,45 @@ def _lines_that_fit(texts: list[str], limit: int) -> int:
     return best
 
 
+CUT_OFF = ("[book] this run was cut off before it ended (the four-minute limit on a book run, or a stop): the lines "
+           "before this one are what it did, and the next run goes on from what OKTech lists")  # fmt: skip
+
+
 async def run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None = None, dry: bool | None = None,
                    balances: Callable | None = None, notes: NoteSink | None = None) -> dict[str, Any]:  # fmt: skip
     """One book run under the book lock; a run that finds another in progress does nothing. In copylist mode the owner
-    gets the run's lines as one message when it ends (RunMessage); verdict mode sends each line as it goes."""
+    gets the run's lines as one message when it ends (RunMessage); verdict mode sends each line as it goes. A run
+    cancelled on its way (`book run` turns SIGTERM, the machine's end of the unit after four minutes, into a cancel)
+    tells the owner so (CUT_OFF), and in copylist mode its one message still goes out. What a cancel leaves is what a
+    kill at the same moment would: a create cut off while OKTech makes it can leave a sniper there with no record here
+    (a later run starts it as ranked and idle, and never replaces it before its cap)."""
     try:
         with book_lock(Path(cfg.storage.db_path).resolve().parent):
-            if cfg.book.source != COPYLIST_SOURCE:
-                return await _run_book(svc, cfg, now, notifier=notifier, dry=dry, balances=balances, notes=notes)
-            message = RunMessage(
-                notifier or from_env(OperatorPaths(Path(cfg.storage.db_path).resolve().parent).ensure())
-            )
+            message = None
+            if cfg.book.source == COPYLIST_SOURCE:
+                message = RunMessage(
+                    notifier or from_env(OperatorPaths(Path(cfg.storage.db_path).resolve().parent).ensure())
+                )
             try:
-                return await _run_book(svc, cfg, now, notifier=message, dry=dry, balances=balances, notes=notes)
+                return await _run_book(svc, cfg, now, notifier=message or notifier, dry=dry, balances=balances,
+                                       notes=notes)  # fmt: skip
+            except asyncio.CancelledError:
+                _cut_off(cfg, now, message or notifier, notes)
+                raise
             finally:
-                message.flush()
+                if message is not None:
+                    message.flush()
     except BookBusy as exc:
         return {"dry": True, "skipped": str(exc), "actions": {}, "ranked": 0}
+
+
+def _cut_off(cfg: Config, now: float, notifier, notes: NoteSink | None) -> None:
+    """The owner's line for a run cancelled on its way, in the notes and to the owner (in copylist mode in the run's
+    one message). It never raises: the cancel goes on."""
+    with contextlib.suppress(Exception):
+        paths = OperatorPaths(Path(cfg.storage.db_path).resolve().parent).ensure()
+        line = (notes or NoteSink(paths, now=lambda: now)).write(CUT_OFF, "decision")
+        (notifier or from_env(paths)).send(line)
 
 
 NO_LIST = "[book] no copy list for today or yesterday"

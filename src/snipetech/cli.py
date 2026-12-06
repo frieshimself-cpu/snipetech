@@ -4626,14 +4626,23 @@ def _main(args) -> int:
         svc = Service(cfg)
 
         async def go():
+            # SIGTERM (the unit's end after four minutes, systemctl stop) and Ctrl+C cancel the run, as for the watch
+            # command: the run's `finally` still sends the owner its message, where the signal's default killed it
+            main = asyncio.current_task()
+            loop = asyncio.get_running_loop()
+            for signum in (signal.SIGINT, signal.SIGTERM):
+                loop.add_signal_handler(signum, main.cancel)
             try:
                 return await run_book(svc, cfg, time.time(), dry=(False if args.live else None))
+            except asyncio.CancelledError:
+                return {"dry": True, "cut_off": "the run was cut off by a signal before it ended"}
             finally:
                 await svc.close()
                 svc.store.close()
 
-        print(json.dumps(asyncio.run(go()), indent=1, default=str))
-        return 0
+        out = asyncio.run(go())
+        print(json.dumps(out, indent=1, default=str))
+        return 1 if out.get("cut_off") else 0
     if args.cmd == "strategist":
         from .strategist.run import run_strategist
 

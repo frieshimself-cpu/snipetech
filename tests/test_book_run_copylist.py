@@ -748,6 +748,76 @@ def test_a_run_message_is_one_message_cut_at_3500_characters():
     assert msg.flush() is False and len(sent) == 2  # what was sent is gone
 
 
+CUT_OFF = "[book] this run was cut off before it ended"
+
+
+def test_a_run_cancelled_on_its_way_still_sends_its_message(tmp_path):
+    """`book run` turns SIGTERM (the machine ends the book's unit after four minutes) into a cancel of the run. The
+    run's one message still goes out: what the run did, and a line saying it was cut off."""
+
+    class Hangs(FakeSvc):
+        hanging = False
+
+        async def oktech_copylist(self, specs, wallet, **kw):
+            if _creates(self):  # OKTech never answers the second create
+                self.hanging = True
+                await asyncio.Event().wait()
+            return await super().oktech_copylist(specs, wallet, **kw)
+
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *TWO)
+    svc, sent = Hangs(st), []
+    post = Notifier("T", 7, post=lambda u, d: sent.append(d["text"]))
+
+    async def go():
+        task = asyncio.ensure_future(run_book(svc, cfg, NOW, notifier=post, balances=lambda w: (10.0, 0.0, [])))
+        for _ in range(500):
+            await asyncio.sleep(0.01)
+            if svc.hanging:
+                break
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    try:
+        asyncio.run(go())
+        assert svc.hanging and len(sent) == 1
+        assert f"[book] create {A1[:6]} copylist" in sent[0] and CUT_OFF in sent[0]
+        assert CUT_OFF in _notes(tmp_path)
+    finally:
+        st.close()
+
+
+def test_book_run_turns_sigterm_into_a_cancel_of_the_run(tmp_path, monkeypatch, capsys):
+    """SIGTERM while `book run` runs cancels the run (the watch command's way), so the run's `finally` still sends the
+    owner's message; the command prints that the run was cut off and exits 1."""
+    import json
+    import os
+    import signal
+
+    from snipetech import cli
+    from snipetech.book import run as R
+
+    async def hangs(svc, cfg, now, **kw):
+        os.kill(os.getpid(), signal.SIGTERM)
+        await asyncio.sleep(30)
+        raise AssertionError("SIGTERM did not end the run")
+
+    def no_handler(signum, frame):
+        raise RuntimeError("book run installed no SIGTERM handler")
+
+    st, cfg = _copylist(tmp_path)
+    st.close()
+    monkeypatch.setattr(R, "run_book", hangs)
+    old = signal.signal(signal.SIGTERM, no_handler)
+    try:
+        code = cli.main(["--db", cfg.storage.db_path, "book", "run"])
+    finally:
+        signal.signal(signal.SIGTERM, old)
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and "cut off" in out["cut_off"]
+
+
 def test_a_once_a_day_line_is_told_once_the_run_message_is_taken(tmp_path):
     """A line every run would send again (a create OKTech refuses) is told once a day, and counts as told only once
     Telegram has taken the run's one message: with Telegram down at the end of a run it goes out with the next run's
