@@ -671,6 +671,27 @@ def test_book_drop_writes_the_ban_and_the_owners_drop(tmp_path, capsys):
         st.close()
 
 
+DROPPED = "…: dropped. The book never copies it again, whatever its verdict says; its sniper is stopped by the book's "
+DROPPED += "next pass once it holds nothing."
+
+
+def test_book_drop_says_the_traders_other_wallets_leave_the_copy_list_with_it(tmp_path, capsys):
+    """In copylist mode the drop's reply says that the wallet's trader leaves the list with it: no other wallet of that
+    trader is copied in its place (copylist.dropped_traders). Verdict mode's reply is the one it always was."""
+    from snipetech import cli
+
+    st, cfg = _copylist(tmp_path)
+    st.close()
+    listed, verdicts = tmp_path / "copylist.toml", tmp_path / "verdicts.toml"
+    listed.write_text('[book]\nsource = "copylist"\n')
+    verdicts.write_text("")
+    assert cli.main(["--config", str(listed), "--db", cfg.storage.db_path, "book", "drop", A1]) == 0
+    said = capsys.readouterr().out
+    assert said.startswith(f"{A1[:6]}{DROPPED} ") and "its trader's other wallets leave the copy list with it" in said
+    assert cli.main(["--config", str(verdicts), "--db", cfg.storage.db_path, "book", "drop", A2]) == 0
+    assert capsys.readouterr().out == f"{A2[:6]}{DROPPED}\n"
+
+
 def test_a_wallet_the_list_does_not_name_is_not_on_the_copy_list(tmp_path):
     """The stop of a sniper whose wallet the copy list does not name says so, not that it dropped out of a ranking."""
     st, cfg = _copylist(tmp_path)

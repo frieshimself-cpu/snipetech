@@ -4563,6 +4563,7 @@ def _main(args) -> int:
         if args.action == "drop":
             if not args.value:
                 raise SystemExit("book drop: give the wallet")
+            from .book.copylist import COPYLIST_SOURCE
             from .book.state import record_owner_drop
             from .store import Store
 
@@ -4576,8 +4577,11 @@ def _main(args) -> int:
                 record_owner_drop(store, wallet, now)  # copylist mode reads only the owner's drops
             finally:
                 store.close()
+            # copylist mode drops the wallet's whole trader (book/copylist.dropped_traders): the reply says so
+            mates = (" On the copy list its trader's other wallets leave the copy list with it: no other wallet of "
+                     "that trader is copied in its place.") if cfg.book.source == COPYLIST_SOURCE else ""  # fmt: skip
             print(f"{wallet[:6]}…: dropped. The book never copies it again, whatever its verdict says; its sniper is "
-                  "stopped by the book's next pass once it holds nothing.")  # fmt: skip
+                  f"stopped by the book's next pass once it holds nothing.{mates}")  # fmt: skip
             return 0
         if args.action == "fresh":
             from .book.switch import book_fresh, book_fresh_file
