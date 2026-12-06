@@ -168,14 +168,14 @@ class OktechConfig:
     """OKTech Sniper API (`snipetech oktech ...`). The key comes from $OKS_KEY, never this file."""
 
     base_url: str = "https://oktech.me/api/sniper-api/v1"
-    wallet: str = ""  # which imported OKTech wallet buys (name); empty = your OKTech default wallet
+    wallet: str = ""  # the imported OKTech wallet that buys, by name; empty: the book asks OKTech for its wallet SNIPER
     tip_share: float = 0.7  # how a recommended bribe splits into tip (rest: priority fee)
     copy_exit_threshold_percent: float = 50.0  # ctbot: sell when the copied wallet sells at least this much
     copy_min_wallets: int = 1  # ctbot: copied wallets that must buy within the window
     copy_time_window_ms: int = 10_000
     jetstream: bool = True  # ctbot speedMode
     preconf: bool = True  # the account is approved; OKTech ignores the flag on task types it gates (harmless to ask)
-    max_snipers: int = 20  # never plan more than this many (OKTech runs at most 20 at once)
+    max_snipers: int = 20  # the older sync never plans more than this many (OKTech now runs at most 40 at once)
     # verdict snipers (`oktech push`): capped like every other sniper, and never bigger than this per buy
     verdict_max_buys: int = 5
     max_buy_sol: float = 1.0
@@ -513,7 +513,9 @@ class BookConfig:
     source: str = "verdicts"
     copylist_fill_sol: float = 0.2  # SOL of each buy of a copy-list sniper
     copylist_min_leader_sol: float = 0.95  # copy only a listed wallet's buys of at least this size (SOL)
-    copylist_max_traders: int = 80  # most traders (one wallet each) the copy list runs at once
+    # most traders (one wallet each) the copy list runs at once: OKTech runs at most 40 snipers a key at once (40
+    # running of its 200 tasks, docs/oktech-audit-2026-11-06.md)
+    copylist_max_traders: int = 40
 
 
 @dataclass

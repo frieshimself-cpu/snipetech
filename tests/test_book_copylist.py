@@ -118,9 +118,10 @@ def test_copylist_exit_passes_validate_exit():
 
 
 def test_book_config_copylist_defaults():
+    """At most 40 traders at once: OKTech runs at most 40 snipers a key at once (40 running of 200 tasks)."""
     b = BookConfig()
     assert b.source == "verdicts" and Config().book.source == "verdicts"
-    assert (b.copylist_fill_sol, b.copylist_min_leader_sol, b.copylist_max_traders) == (0.2, 0.95, 80)
+    assert (b.copylist_fill_sol, b.copylist_min_leader_sol, b.copylist_max_traders) == (0.2, 0.95, 40)
     assert COPYLIST_ARM == "copylist" and b.bid_arms["copylist"] == {"priority": 0.001, "tip": 0.009}
 
 
