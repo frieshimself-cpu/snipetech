@@ -39,7 +39,10 @@ verdict reads the measure stage's fills.
   - `[book] copylist_fill_sol = 0.2` (the default already);
   - `[book] daily_risk_sol = 2.0` (the default already): SOL bought in a UTC day, so the book halts after 10 buys;
   - `[book] day_stop_sol = 2.0` (the file's dump says 1.0): SOL lost in a UTC day;
-  - `[operator] wallet`: the sniper wallet's public key, which the session puts in.
+  - `[operator] wallet`: the sniper wallet's public key, which the session puts in;
+  - `[oktech] wallet`, only when the start check below finds OKTech's `SNIPER` wallet is not the sniper wallet: the
+    sniper wallet's name in OKTech, by one more line of the same form,
+    `-e '/^\[oktech\]$/,/^\[/ s/^wallet = .*/wallet = "<its OKTech name>"/'`.
 - It also switches on `snipetech-measure.timer` and `snipetech-book.timer` (every 5 minutes), and reads the values
   back as the services do, through the package's own config loader, as the service user.
 
@@ -83,6 +86,15 @@ name nobody, or are chosen from fewer than 7 days.
   partial day before the start.
 - The 7 days come from the bought trade files (`copylist build --source pfd`), or from about a week of the server's
   own tape.
+- The wallet OKTech's snipers buy from must be the sniper wallet the paste names in `[operator] wallet`. With
+  `[oktech] wallet` empty, the book makes its snipers on the OKTech wallet named `SNIPER` (book/run.py:849; the
+  setting's comment, config.py:171, says OKTech's default wallet, but the book sends that name). `snipetech remote
+  --wait run oktech status` lists OKTech's wallets by name only (service.py:3600), so the owner confirms in OKTech
+  that the wallet named `SNIPER` has the sniper wallet's address. Otherwise the paste also sets `[oktech] wallet`.
+- Why: the book looks only at `[operator] wallet`'s coins before it stops a sniper (book/run.py:562, :600, :922;
+  policy.py:509), and the day's cap and the landing verdict count only the buys measured on that wallet
+  (book/state.py:84; measure/run.py:767). A sniper buying from another wallet could be stopped before its 10 s sale,
+  stranding the coin, and its buys would count toward neither the cap nor the verdict.
 
 **Stop rules.**
 - The book halts for the rest of the UTC day once 2 SOL is bought (10 buys) or 2 SOL is lost. A halt creates and

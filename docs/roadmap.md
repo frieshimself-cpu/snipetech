@@ -26,7 +26,8 @@ first on the server's recording and only then run live in capped batches.
   2. Paste one root command on the server, written by the session. The install cannot do this step. It sets four
      values in place in the config file's `[book]` table (source, fill, daily cap, day stop) and the sniper wallet.
      It also switches on the book's and the measure stage's timers. The book buys nothing until the test switches it
-     on.
+     on. Before it, the owner confirms in OKTech that the wallet named `SNIPER`, which the book's snipers buy from, is
+     the sniper wallet; if not, the paste also names the right OKTech wallet.
   3. A session or the server's agents then run the 0.2 SOL landing test under the standing yes. Whoever starts it
      first checks today's list: it must be chosen from 7 days of copies, none missing (`window_days`). The code does
      not wait for them. The 7 days come from the bought trade files, or from about a week of the server's own tape.
