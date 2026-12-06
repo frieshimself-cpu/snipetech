@@ -344,6 +344,13 @@ def _line(a) -> str:
     return " ".join(b for b in bits if b) + f" — {a.reason}"
 
 
+# OKTech takes 20 creates a minute a key (oktech.apply waits after each 18), and the machine ends the book's unit after
+# four minutes: a run makes at most this many snipers, best first, and the rest wait for the next run (a first copylist
+# run wants up to 40, [book] copylist_max_traders)
+CREATES_PER_RUN = 18
+# and begins no create past this many seconds after its first one. A create already sent is never cut off: one cut off
+# while OKTech makes it can leave a sniper there with no record here
+CREATE_SECS = 60.0
 UNSENT = "unsent"  # the source of _sent_exit's marker: that create is skipped, and no other exit is sent in its place
 NOT_MADE = "[book] the copy list's snipers are not made"  # the run's one line for the creates skipped for their exit
 
@@ -818,6 +825,8 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
 
     caps = book_mcaps(OperatorPaths(Path(cfg.storage.db_path).resolve().parent))
     unsent: list[str] = []  # why each create skipped for its exit was (only the copy list's arm and exit go unsent)
+    made, until, wait = 0, None, ""  # creates sent this run, when the time for them ends, why the rest wait
+    waiting = 0
     for a in plan.actions:
         if a.kind == "create" and a.wallet and a.arm:
             if a.wallet in not_replaced:
@@ -828,6 +837,15 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
             if ex is not None and ex.source == UNSENT:  # no sniper rather than one with another exit
                 unsent.append(ex.reason)
                 continue
+            if not wait and made >= CREATES_PER_RUN:
+                wait = f"a run makes at most {CREATES_PER_RUN} (OKTech takes 20 creates a minute)"
+            elif not wait and until is not None and time.monotonic() >= until:
+                wait = f"the run's {CREATE_SECS:g} s for making snipers is spent"
+            if wait:  # the plan lists its creates best first: the rest are made by the next run
+                waiting += 1
+                continue
+            until = time.monotonic() + CREATE_SECS if until is None else until
+            made += 1
             # lab goes by name, exactly the call the book always made; a wallet's own exit and the copy list's are sent
             # as exit_params, under their names
             own = ex is not None and ex.source in ("wallet", COPYLIST_EXIT.source)
@@ -867,6 +885,8 @@ async def _run_book(svc, cfg: Config, now: float, *, notifier: Notifier | None =
     if unsent:  # the copy list's one exit (and arm) for every create: one line for the run, once a day
         _note_daily(notes, notifier, NOT_MADE, f"{NOT_MADE}: {unsent[0]}; no other exit is sent in its place "
                     f"({len(unsent)} skipped)", now, True)  # fmt: skip
+    if waiting:
+        notifier.send(notes.write(f"[book] {waiting} more sniper(s) wait for the next run: {wait}", "decision"))
     for sid, a in new_ids:
         try:
             await svc.oktech_task("start", sid)

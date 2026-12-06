@@ -359,6 +359,47 @@ def test_run_sends_one_message(tmp_path):
         st.close()
 
 
+TWENTY = tuple((addr(f"cap-{i:02d}"), 30, 0.50 - i * 0.01, f"T{i}") for i in range(20))  # best mean first
+
+
+def test_a_run_makes_at_most_18_snipers_best_first(tmp_path):
+    """OKTech takes 20 creates a minute a key, and the machine ends the book's unit after four minutes. A first run on
+    a list of 20 traders makes the 18 best by list mean and starts them; a line of the run's (in its one message, or
+    past its cut in the notes) says 2 wait for the next run, which makes them."""
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *TWENTY)
+    svc, sent = FakeSvc(st), []
+    try:
+        _run(svc, cfg, sent)
+        assert _specs(svc) == [(f"{w}{SPEC_END}",) for w, *_ in TWENTY[:18]]
+        assert len([c for c in svc.calls if c[0] == "start"]) == 18 and len(sent) == 1
+        line = "[decision] [book] 2 more sniper(s) wait for the next run: a run makes at most 18 (OKTech takes 20"
+        assert line in _notes(tmp_path)
+        made = [_sniper(w, f"s{k}") for k, (w, *_) in enumerate(TWENTY[:18])]
+        nxt = FakeSvc(st, snipers=made)
+        _run(nxt, cfg, [], now=NOW + 300)
+        assert _specs(nxt) == [(f"{w}{SPEC_END}",) for w, *_ in TWENTY[18:]]
+    finally:
+        st.close()
+
+
+def test_a_run_stops_making_snipers_once_its_time_for_them_is_spent(tmp_path, monkeypatch):
+    """Creates also have a time budget, counted from the run's first create: past it no create is begun (one already
+    sent is never cut off) and the rest wait for the next run, best first."""
+    from snipetech.book import run as R
+
+    monkeypatch.setattr(R, "CREATE_SECS", 0.0)
+    st, cfg = _copylist(tmp_path)
+    _list(cfg, TODAY, *THREE)
+    svc, sent = FakeSvc(st), []
+    try:
+        _run(svc, cfg, sent)
+        assert _specs(svc) == [(f"{A1}{SPEC_END}",)]
+        assert "[book] 2 more sniper(s) wait for the next run: the run's 0 s for making snipers is spent" in sent[0]
+    finally:
+        st.close()
+
+
 def test_verdict_run_still_sends_each_line(tmp_path):
     """The same plan in verdict mode (two creates, two starts) sends one message a line, as always; a copy list on
     disk changes nothing there."""

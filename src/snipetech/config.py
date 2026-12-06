@@ -514,7 +514,7 @@ class BookConfig:
     copylist_fill_sol: float = 0.2  # SOL of each buy of a copy-list sniper
     copylist_min_leader_sol: float = 0.95  # copy only a listed wallet's buys of at least this size (SOL)
     # most traders (one wallet each) the copy list runs at once: OKTech runs at most 40 snipers a key at once (40
-    # running of its 200 tasks, docs/oktech-audit-2026-11-06.md)
+    # running of its 200 tasks, docs/oktech-audit-2026-11-06.md); a run makes at most 18 (book/run.CREATES_PER_RUN)
     copylist_max_traders: int = 40
 
 
