@@ -777,6 +777,21 @@ fast" / "it's based on the claim event" / "yea it's competitive" / "yes obviousl
   is it the tip or the priority fee that moves your buy earlier?" The first version also said "The claim bots' fastest
   buys are Jito bundles", which Y1's checker found wrong; the questions are the same.
 
+**Feature request for the copy list's copier (6 Dec ~15:40 UTC; the owner asked what OKTech's owner could add).**
+Given to the owner to pass on, most useful first:
+1. One copy sniper that follows many wallets (40 to 90) and buys each coin once across all of them, its wallet list
+   editable in place (questions 7, 20, 40). It would close the copier's known gap (about 21 second buys a day the
+   paper does not count, docs/architecture.md) and the 40-sniper cap, and end the daily delete and create.
+2. Always send the tip the sniper is given (question 27): about one copy in ten went out without it in November.
+3. Always fire the timed sale (questions 9 and 24): about 4 of 15 one-shot copies got none in November.
+4. Skip buys made in a coin's create block, and creates the followed wallet did not sign (questions 6 and 20). The
+   copier's paper leaves launch copies out: 8.6 a day on the 7d10 list over 16 Nov - 3 Dec (2.6 % of its copies; the
+   cap study's paper files, `launch_left_out`).
+5. Copy only SOL-paired pump.fun and PumpSwap buys (questions 5 and 31).
+6. The way a copy is sent: which routes, several at once, which one landed; and whether a copy can ride right behind
+   the followed wallet's own transaction (questions 30 and 38, asked for copy mode).
+7. Each wallet's address in `GET /wallets` (question 42).
+
 Questions 1, 2, 3, 4 and 5 decide the real-size copy. **For the claim plan, 32 to 35 decide whether a watcher can feed
 ClaimSniper the right coin, 36 to 37 how often it can change the list, and 38 to 39 where its speed comes from (the
 way it sends, the tip or the priority fee).** **For the copy list's copier, 40 and 41 decide how many traders it can
